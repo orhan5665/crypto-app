@@ -1,0 +1,298 @@
+{
+    "appTitle": "Advanced Crypto Strategy App",
+    "serviceStatusActive": "Service Active",
+    "serviceStatusInactive": "Service Inactive",
+    "tabMarket": "Market",
+    "tabChart": "Chart",
+    "tabAnalysis": "Analysis",
+    "tabTrades": "Trades",
+    "tabSettings": "Settings",
+    "tabStrategy": "Strategy",
+    "tabBackground": "Background",
+    "noStrategy": "No strategy",
+    "strategySettings": "Strategy Settings",
+    "parameters": "Parameters",
+    "save": "Save",
+    "reset": "Reset",
+    "aiOptimize": "AI Optimize",
+    "run": "Run",
+    "loadingData": "Loading data...",
+    "quickTest": "Quick Test",
+    "longOnly": "Long Only",
+    "fullTest": "Full Test",
+    "longShort": "Long/Short",
+    "saveStrategy": "Save Strategy",
+    "saveStrategyConfirmation": "Do you want to save this strategy with the current parameters?",
+    "strategyName": "Strategy Name",
+    "strategyNameHint": "e.g., EMA_12_26_optimized",
+    "parametersToSave": "Parameters to be saved:",
+    "cancel": "Cancel",
+    "strategySaved": "{strategyName} saved! You can find it in the strategy list.",
+    "@strategySaved": {
+        "placeholders": {
+            "strategyName": {
+                "type": "String"
+            }
+        }
+    },
+    "saveError": "Save error: {error}",
+    "@saveError": {
+        "placeholders": {
+            "error": {
+                "type": "String"
+            }
+        }
+    },
+    "runBacktestFirst": "Run a backtest first for analysis.",
+    "netProfit": "Net Profit",
+    "totalReturn": "Total Return",
+    "winRate": "Win Rate",
+    "tradeCount": "Trade Count",
+    "profitFactor": "Profit Factor",
+    "sharpeRatio": "Sharpe Ratio",
+    "equityCurve": "Equity Curve",
+    "geminiApiKey": "Gemini API Key",
+    "manageApiKey": "Manage your API key for AI features",
+    "backtestSettings": "Backtest Settings",
+    "backtestSettingsDescription": "These settings affect the backtest simulation",
+    "initialCapital": "Initial Capital: ${capital}",
+    "@initialCapital": {
+        "placeholders": {
+            "capital": {
+                "type": "String"
+            }
+        }
+    },
+    "positionSize": "Position Size: {size}% of Capital",
+    "@positionSize": {
+        "placeholders": {
+            "size": {
+                "type": "String"
+            }
+        }
+    },
+    "positionSizeInfo": "100% = Entire capital in one position (no leverage)",
+    "slippage": "Slippage: {percentage}%",
+    "@slippage": {
+        "placeholders": {
+            "percentage": {
+                "type": "String"
+            }
+        }
+    },
+    "slippageInfo": "Difference between order price and execution price",
+    "commission": "Commission: {percentage}% (Per Trade)",
+    "@commission": {
+        "placeholders": {
+            "percentage": {
+                "type": "String"
+            }
+        }
+    },
+    "commissionInfo": "Binance: ~0.1% | Futures: ~0.04%",
+    "exampleTrade": "Example Trade",
+    "capital": "Capital",
+    "btcPrice": "BTC Price",
+    "positionValue": "Position Value",
+    "btcAmount": "BTC Amount",
+    "actualEntry": "Actual Entry",
+    "totalCommission": "Total Commission",
+    "yes": "Yes",
+    "no": "No",
+    "restoreDefaults": "Restore to Default Values",
+    "restoreDefaultsConfirmation": "All parameters will be reset to their default values.",
+    "restoreDefaultsWarning": "All your parameter changes will be undone.",
+    "parametersReset": "Parameters have been reset to default values",
+    "error": "Error: {error}",
+    "@error": {
+        "placeholders": {
+            "error": {
+                "type": "String"
+            }
+        }
+    },
+    "runInBackground": "Run in Background",
+    "runInBackgroundConfirmation": "The {strategyName} strategy will be run in the background with the current parameters.",
+    "@runInBackgroundConfirmation": {
+        "placeholders": {
+            "strategyName": {
+                "type": "String"
+            }
+        }
+    },
+    "thisActionWill": "This action will do the following:",
+    "stopBackgroundService": "Stop the background service",
+    "saveCurrentParameters": "Save the current parameters",
+    "activateStrategy": "Activate the strategy",
+    "restartService": "Restart the service",
+    "parametersToActivate": "Parameters to be Activated:",
+    "andMoreParameters": "...and {count} more parameters",
+    "@andMoreParameters": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "backgroundServiceNotSupported": "Background service is only supported on Android and iOS. Please test on a mobile device.",
+    "tradingBotActive": "Trading Bot Active",
+    "tradingBotRunning": "{strategyName} is running...",
+    "@tradingBotRunning": {
+        "placeholders": {
+            "strategyName": {
+                "type": "String"
+            }
+        }
+    },
+    "strategyRunningInBackground": "{strategyName} is running in the background service with the current settings",
+    "@strategyRunningInBackground": {
+        "placeholders": {
+            "strategyName": {
+                "type": "String"
+            }
+        }
+    },
+    "background": "BACKGROUND",
+    "genericError": "Error",
+    "unknownError": "Unknown error",
+    "ok": "OK",
+    "aiOptimization": "AI Optimization",
+    "optimizationCancelled": "Optimization cancelled",
+    "optimizationError": "Optimization error: {error}",
+    "@optimizationError": {
+        "placeholders": {
+            "error": {
+                "type": "String"
+            }
+        }
+    },
+    "optimizationSettings": "Optimization Settings",
+    "optimizationAlgorithm": "Optimization Algorithm",
+    "whichMethodToUse": "Which method would you like to use?",
+    "aiGemini": "AI (Gemini)",
+    "gridSearch": "Grid Search",
+    "genetic": "Genetic",
+    "aiDescription": "🤖 AI: Gemini artificial intelligence suggests the best parameters (Fast)",
+    "gridDescription": "📊 Grid: Systematically tests all combinations (Most comprehensive)",
+    "geneticDescription": "🧬 Genetic: Finds the optimum with an evolutionary algorithm (Balanced)",
+    "targetMetric": "Target Metric",
+    "whichMetricToMaximize": "Which metric do you want the optimization to maximize?",
+    "profit": "Profit",
+    "testCount": "Test Count",
+    "howManyCombinations": "How many different parameter combinations should be tested?",
+    "testCountLabel": "{count} Tests",
+    "@testCountLabel": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "moreTestsMeanBetterResults": "More tests = Better results but longer time",
+    "start": "Start",
+    "aiOptimizationResult": "AI Optimization Result",
+    "bestPerformance": "Best Performance",
+    "optimizedParameters": "Optimized Parameters",
+    "allTestResults": "All Test Results",
+    "xCombinationsTested": "{count} different combinations were tested",
+    "@xCombinationsTested": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "testNumberDetails": "Test #{number} Details",
+    "@testNumberDetails": {
+        "placeholders": {
+            "number": {
+                "type": "int"
+            }
+        }
+    },
+    "metrics": "Metrics",
+    "detailedReport": "Detailed Report",
+    "parametersApplied": "✅ Parameters have been applied automatically!",
+    "close": "Close",
+    "resultsCopied": "Results copied to clipboard!",
+    "copy": "Copy",
+    "apiKeyRequired": "Gemini API key is required for AI optimization.",
+    "apiKey": "API Key",
+    "apiKeyHint": "AIza...",
+    "apiKeySecurelyStored": "The API key will be securely stored on your device.",
+    "pleaseEnterApiKey": "Please enter the API key",
+    "apiKeySaved": "API key saved!",
+    "tradingSettingsChanged": "Trading Settings Changed",
+    "tradingSettingsDescription": "Leverage, trade amount, and trading mode can now be set for each strategy individually. Use the button below to edit your active strategies.",
+    "editStrategies": "Edit Strategies",
+    "binanceFuturesApi": "Binance Futures API",
+    "testnetMode": "Testnet Mode",
+    "mainnetMode": "Mainnet Mode",
+    "configured": "Configured",
+    "notConfigured": "Not Configured",
+    "balance": "Balance",
+    "trading": "Trading",
+    "active": "Active",
+    "passive": "Passive",
+    "globalAutoTrading": "Global Auto Trading",
+    "globalAutoTradingDescription": "Main switch for all strategies (if off, no strategy can trade)",
+    "globalTradingEnabled": "✅ Global trading enabled",
+    "globalTradingDisabled": "⏸️ Global trading disabled",
+    "editApiSettings": "Edit API Settings",
+    "setupApiSettings": "Set Up API Settings",
+    "backgroundServiceActive": "Background Service Active",
+    "backgroundServiceInactive": "Background Service Inactive",
+    "backgroundServiceRunning": "Signals are being tracked in the background",
+    "pressButtonToStart": "Press the button above to start the service",
+    "stop": "Stop",
+    "activeStrategies": "Active Strategies",
+    "backgroundServiceWorking": "Your background service is running and your strategies are tracking signals.",
+    "viewActiveStrategies": "View Active Strategies",
+    "lastSignals": "Last Signals",
+    "clear": "Clear",
+    "noSignalsYet": "No signals yet",
+    "signalsWillBeShownHere": "Background service signals will be shown here",
+    "signalInfo": "{symbol} - {type} @ ${price}",
+    "@signalInfo": {
+        "placeholders": {
+            "symbol": { "type": "String" },
+            "type": { "type": "String" },
+            "price": { "type": "String" }
+        }
+    },
+    "strategySignalTime": "{strategyName} • {timeAgo}",
+    "@strategySignalTime": {
+        "placeholders": {
+            "strategyName": { "type": "String" },
+            "timeAgo": { "type": "String" }
+        }
+    },
+    "xMoreSignals": "+{count} more signals",
+    "@xMoreSignals": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "backgroundServiceSettings": "Background Service Settings",
+    "backgroundServiceSettingsDescription": "The background service uses the strategy and symbol selected on the chart screen.",
+    "setInChartTab": "Set in Chart Tab",
+    "minutesAgo": "{minutes} minutes ago",
+    "@minutesAgo": {
+        "placeholders": {
+            "minutes": {
+                "type": "int"
+            }
+        }
+    },
+    "hoursAgo": "{hours} hours ago",
+    "@hoursAgo": {
+        "placeholders": {
+            "hours": {
+                "type": "int"
+            }
+        }
+    },
+    "signalsFollowing": "Signals are being tracked in the background..."
+}

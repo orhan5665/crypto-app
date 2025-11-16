@@ -1,0 +1,298 @@
+{
+    "appTitle": "Gelişmiş Kripto Strateji Uygulaması",
+    "serviceStatusActive": "Servis Aktif",
+    "serviceStatusInactive": "Servis Kapalı",
+    "tabMarket": "Market",
+    "tabChart": "Grafik",
+    "tabAnalysis": "Analiz",
+    "tabTrades": "İşlemler",
+    "tabSettings": "Ayarlar",
+    "tabStrategy": "Strateji",
+    "tabBackground": "Arkaplan",
+    "noStrategy": "Strateji yok",
+    "strategySettings": "Strateji Ayarları",
+    "parameters": "Parametreler",
+    "save": "Kaydet",
+    "reset": "Sıfırla",
+    "aiOptimize": "AI Optimize",
+    "run": "Çalıştır",
+    "loadingData": "Veri yükleniyor...",
+    "quickTest": "Hızlı Test",
+    "longOnly": "Long Only",
+    "fullTest": "Tam Test",
+    "longShort": "Long/Short",
+    "saveStrategy": "Stratejiyi Kaydet",
+    "saveStrategyConfirmation": "Mevcut parametrelerle bu stratejiyi kaydetmek istiyor musunuz?",
+    "strategyName": "Strateji Adı",
+    "strategyNameHint": "Örn: EMA_12_26_optimized",
+    "parametersToSave": "Kaydedilecek parametreler:",
+    "cancel": "İptal",
+    "strategySaved": "{strategyName} kaydedildi! Strateji listesinde bulabilirsiniz.",
+    "@strategySaved": {
+        "placeholders": {
+            "strategyName": {
+                "type": "String"
+            }
+        }
+    },
+    "saveError": "Kaydetme hatası: {error}",
+    "@saveError": {
+        "placeholders": {
+            "error": {
+                "type": "String"
+            }
+        }
+    },
+    "runBacktestFirst": "Analiz için önce backtest çalıştırın.",
+    "netProfit": "Net Kar",
+    "totalReturn": "Toplam Getiri",
+    "winRate": "Kazanma Oranı",
+    "tradeCount": "İşlem Sayısı",
+    "profitFactor": "Profit Factor",
+    "sharpeRatio": "Sharpe Ratio",
+    "equityCurve": "Sermaye Eğrisi",
+    "geminiApiKey": "Gemini API Key",
+    "manageApiKey": "Manage your API key for AI features",
+    "backtestSettings": "Backtest Ayarları",
+    "backtestSettingsDescription": "Bu ayarlar backtest simülasyonunu etkiler",
+    "initialCapital": "Başlangıç Sermayesi: ${capital}",
+    "@initialCapital": {
+        "placeholders": {
+            "capital": {
+                "type": "String"
+            }
+        }
+    },
+    "positionSize": "Pozisyon Boyutu: {size}% Sermaye",
+    "@positionSize": {
+        "placeholders": {
+            "size": {
+                "type": "String"
+            }
+        }
+    },
+    "positionSizeInfo": "100% = Tüm sermaye bir pozisyonda (kaldıraçsız)",
+    "slippage": "Slippage: {percentage}%",
+    "@slippage": {
+        "placeholders": {
+            "percentage": {
+                "type": "String"
+            }
+        }
+    },
+    "slippageInfo": "Emir fiyatı ile gerçekleşme fiyatı arasındaki fark",
+    "commission": "Komisyon: {percentage}% (Her İşlem)",
+    "@commission": {
+        "placeholders": {
+            "percentage": {
+                "type": "String"
+            }
+        }
+    },
+    "commissionInfo": "Binance: ~0.1% | Futures: ~0.04%",
+    "exampleTrade": "Örnek İşlem",
+    "capital": "Sermaye",
+    "btcPrice": "BTC Fiyatı",
+    "positionValue": "Pozisyon Değeri",
+    "btcAmount": "BTC Miktarı",
+    "actualEntry": "Gerçek Entry",
+    "totalCommission": "Toplam Komisyon",
+    "yes": "Evet",
+    "no": "Hayır",
+    "restoreDefaults": "Varsayılan Değerlere Dön",
+    "restoreDefaultsConfirmation": "Tüm parametreler varsayılan değerlerine sıfırlanacak.",
+    "restoreDefaultsWarning": "Yaptığınız tüm parametre değişiklikleri geri alınacak.",
+    "parametersReset": "Parametreler varsayılan değerlere sıfırlandı",
+    "error": "Hata: {error}",
+    "@error": {
+        "placeholders": {
+            "error": {
+                "type": "String"
+            }
+        }
+    },
+    "runInBackground": "Arkaplanda Çalıştır",
+    "runInBackgroundConfirmation": "{strategyName} stratejisi güncel parametrelerle arkaplanda çalıştırılacak.",
+    "@runInBackgroundConfirmation": {
+        "placeholders": {
+            "strategyName": {
+                "type": "String"
+            }
+        }
+    },
+    "thisActionWill": "Bu işlem şunları yapacak:",
+    "stopBackgroundService": "Arkaplan servisini durduracak",
+    "saveCurrentParameters": "Güncel parametreleri kaydedecek",
+    "activateStrategy": "Stratejiyi aktif edecek",
+    "restartService": "Servisi yeniden başlatacak",
+    "parametersToActivate": "Aktif Edilecek Parametreler:",
+    "andMoreParameters": "...ve {count} parametre daha",
+    "@andMoreParameters": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "backgroundServiceNotSupported": "Arka plan servisi sadece Android ve iOS'ta destekleniyor. Lütfen mobil cihazda test edin.",
+    "tradingBotActive": "Trading Bot Aktif",
+    "tradingBotRunning": "{strategyName} çalışıyor...",
+"@tradingBotRunning": {
+        "placeholders": {
+            "strategyName": {
+                "type": "String"
+            }
+        }
+    },
+    "strategyRunningInBackground": "{strategyName} güncel ayarlarıyla arkaplan servisinde çalışıyor",
+    "@strategyRunningInBackground": {
+        "placeholders": {
+            "strategyName": {
+                "type": "String"
+            }
+        }
+    },
+    "background": "ARKAPLAN",
+    "genericError": "Hata",
+    "unknownError": "Bilinmeyen hata",
+    "ok": "Tamam",
+    "aiOptimization": "AI Optimizasyon",
+    "optimizationCancelled": "Optimizasyon iptal edildi",
+    "optimizationError": "Optimizasyon hatası: {error}",
+    "@optimizationError": {
+        "placeholders": {
+            "error": {
+                "type": "String"
+            }
+        }
+    },
+    "optimizationSettings": "Optimizasyon Ayarları",
+    "optimizationAlgorithm": "Optimizasyon Algoritması",
+    "whichMethodToUse": "Hangi yöntemi kullanmak istersiniz?",
+    "aiGemini": "AI (Gemini)",
+    "gridSearch": "Grid Search",
+    "genetic": "Genetic",
+    "aiDescription": "🤖 AI: Gemini yapay zekası en iyi parametreleri önerir (Hızlı)",
+    "gridDescription": "📊 Grid: Tüm kombinasyonları sistematik test eder (En kapsamlı)",
+    "geneticDescription": "🧬 Genetic: Evrimsel algoritma ile optimum bulur (Dengeli)",
+    "targetMetric": "Hedef Metrik",
+    "whichMetricToMaximize": "Optimizasyonun hangi metriği maksimize etmesini istiyorsunuz?",
+    "profit": "Kar (Profit)",
+    "testCount": "Test Sayısı",
+    "howManyCombinations": "Kaç farklı parametre kombinasyonu test edilsin?",
+    "testCountLabel": "{count} Test",
+    "@testCountLabel": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "moreTestsMeanBetterResults": "Daha fazla test = Daha iyi sonuç ama daha uzun süre",
+    "start": "Başlat",
+    "aiOptimizationResult": "AI Optimizasyon Sonucu",
+    "bestPerformance": "En İyi Performans",
+    "optimizedParameters": "Optimize Edilmiş Parametreler",
+    "allTestResults": "Tüm Test Sonuçları",
+    "xCombinationsTested": "{count} farklı kombinasyon test edildi",
+    "@xCombinationsTested": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "testNumberDetails": "Test #{number} Detayları",
+    "@testNumberDetails": {
+        "placeholders": {
+            "number": {
+                "type": "int"
+            }
+        }
+    },
+    "metrics": "Metrikler",
+    "detailedReport": "Detaylı Rapor",
+    "parametersApplied": "✅ Parametreler otomatik olarak uygulandı!",
+    "close": "Kapat",
+    "resultsCopied": "Sonuçlar panoya kopyalandı!",
+    "copy": "Kopyala",
+    "apiKeyRequired": "AI optimizasyon için Gemini API key gereklidir.",
+    "apiKey": "API Key",
+    "apiKeyHint": "AIza...",
+    "apiKeySecurelyStored": "API key güvenli bir şekilde cihazınızda saklanacaktır.",
+    "pleaseEnterApiKey": "Lütfen API key girin",
+    "apiKeySaved": "API key kaydedildi!",
+    "tradingSettingsChanged": "Trading Ayarları Değişti",
+    "tradingSettingsDescription": "Kaldıraç, işlem miktarı ve trading modu artık her strateji için ayrı ayrı ayarlanabilir. Aktif stratejilerinizi düzenlemek için aşağıdaki butonu kullanın.",
+    "editStrategies": "Stratejileri Düzenle",
+    "binanceFuturesApi": "Binance Futures API",
+    "testnetMode": "Testnet Modu",
+    "mainnetMode": "Mainnet Modu",
+"configured": "Yapılandırıldı",
+    "notConfigured": "Yapılandırılmadı",
+    "balance": "Bakiye",
+    "trading": "Trading",
+    "active": "Aktif",
+    "passive": "Pasif",
+    "globalAutoTrading": "Global Otomatik Trading",
+    "globalAutoTradingDescription": "Tüm stratejiler için ana anahtar (kapalıysa hiçbir strateji işlem yapamaz)",
+    "globalTradingEnabled": "✅ Global trading aktif edildi",
+    "globalTradingDisabled": "⏸️ Global trading durduruldu",
+    "editApiSettings": "API Ayarlarını Düzenle",
+    "setupApiSettings": "API Ayarlarını Yap",
+    "backgroundServiceActive": "Arkaplan Servisi Aktif",
+    "backgroundServiceInactive": "Arkaplan Servisi Kapalı",
+    "backgroundServiceRunning": "Sinyaller arka planda takip ediliyor",
+    "pressButtonToStart": "Servisi başlatmak için yukarıdaki butona basın",
+    "stop": "Durdur",
+    "activeStrategies": "Aktif Stratejiler",
+    "backgroundServiceWorking": "Arkaplan servisiniz çalışıyor ve stratejileriniz sinyalleri takip ediyor.",
+    "viewActiveStrategies": "Aktif Stratejileri Görüntüle",
+    "lastSignals": "Son Sinyaller",
+    "clear": "Temizle",
+    "noSignalsYet": "Henüz sinyal yok",
+    "signalsWillBeShownHere": "Arkaplan servisi sinyalleri burada gösterilecek",
+    "signalInfo": "{symbol} - {type} @ ${price}",
+    "@signalInfo": {
+        "placeholders": {
+            "symbol": { "type": "String" },
+            "type": { "type": "String" },
+            "price": { "type": "String" }
+        }
+    },
+    "strategySignalTime": "{strategyName} • {timeAgo}",
+    "@strategySignalTime": {
+        "placeholders": {
+            "strategyName": { "type": "String" },
+            "timeAgo": { "type": "String" }
+        }
+    },
+    "xMoreSignals": "+{count} sinyal daha",
+    "@xMoreSignals": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "backgroundServiceSettings": "Arkaplan Servisi Ayarları",
+    "backgroundServiceSettingsDescription": "Arkaplan servisi, grafik ekranında seçili olan strateji ve sembolü kullanır.",
+    "setInChartTab": "Grafik Sekmesinde Ayarla",
+    "minutesAgo": "{minutes} dakika önce",
+    "@minutesAgo": {
+        "placeholders": {
+            "minutes": {
+                "type": "int"
+            }
+        }
+    },
+    "hoursAgo": "{hours} saat önce",
+    "@hoursAgo": {
+        "placeholders": {
+            "hours": {
+                "type": "int"
+            }
+        }
+    },
+    "signalsFollowing": "Sinyaller arka planda takip ediliyor..."
+}

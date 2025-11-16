@@ -875,9 +875,9 @@ class _AdvancedChartWidgetState extends State<AdvancedChartWidget> {
         final candle = widget.candleData.firstWhere(
           (c) => c.timestamp == signal.timestamp,
         );
-        // Etiket marker'ın altında olacak
+        // Etiket marker'ın altında olacak (daha uzak)
         final priceRange = candle.high - candle.low;
-        final yPosition = signal.price - (priceRange * 0.15);
+        final yPosition = signal.price - (priceRange * 0.5); // Offset artırıldı
 
         annotations.add(
           CartesianChartAnnotation(
@@ -917,9 +917,9 @@ class _AdvancedChartWidgetState extends State<AdvancedChartWidget> {
         final candle = widget.candleData.firstWhere(
           (c) => c.timestamp == signal.timestamp,
         );
-        // Etiket marker'ın üstünde olacak
+        // Etiket marker'ın üstünde olacak (daha uzak)
         final priceRange = candle.high - candle.low;
-        final yPosition = signal.price + (priceRange * 0.15);
+        final yPosition = signal.price + (priceRange * 0.5); // Offset artırıldı
 
         annotations.add(
           CartesianChartAnnotation(
