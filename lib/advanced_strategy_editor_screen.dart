@@ -8,11 +8,11 @@ class AdvancedStrategyEditorScreen extends StatefulWidget {
   final Map<String, String>? savedStrategies;
 
   const AdvancedStrategyEditorScreen({
-    Key? key,
+    super.key,
     required this.initialCode,
     required this.onSave,
     this.savedStrategies,
-  }) : super(key: key);
+  });
 
   @override
   State<AdvancedStrategyEditorScreen> createState() =>
@@ -29,11 +29,8 @@ class _AdvancedStrategyEditorScreenState
   List<CodeError> _errors = [];
   Timer? _analysisTimer;
   int _cursorLine = 0;
-  String _selectedTab = 'editor';
-  bool _sidePanelOpen = false;
   double _fontSize = 14.0;
   List<Map<String, String>> _savedStrategies = [];
-  String _strategyName = '';
 
   @override
   void initState() {
@@ -347,125 +344,15 @@ class _AdvancedStrategyEditorScreenState
     );
   }
 
-  // Syntax Highlighting
-  List<TextSpan> _getHighlightedCode() {
-    final lines = _codeController.text.split('\n');
-    final spans = <TextSpan>[];
-
-    final keywords = [
-      'List', 'Map', 'String', 'int', 'double', 'bool', 'final', 'var',
-      'for', 'if', 'else', 'return', 'void', 'async', 'await', 'dynamic',
-      'const', 'class', 'extends', 'implements', 'new', 'this', 'super'
-    ];
-
-    for (int lineIdx = 0; lineIdx < lines.length; lineIdx++) {
-      final line = lines[lineIdx];
-
-      if (lineIdx > 0) {
-        spans.add(const TextSpan(text: '\n'));
-      }
-
-      if (line.trim().isEmpty) {
-        continue;
-      }
-
-      int start = 0;
-      for (int i = 0; i < line.length; i++) {
-        // String
-        if (line[i] == '"' || line[i] == "'") {
-          final quote = line[i];
-          int end = i + 1;
-          while (end < line.length && line[end] != quote) {
-            if (line[end] == '\\') end += 2;
-            else end += 1;
-          }
-          end++;
-
-          if (start < i) {
-            spans.add(_highlightKeywords(line.substring(start, i), keywords));
-          }
-          spans.add(TextSpan(
-            text: line.substring(i, end),
-            style: const TextStyle(color: Colors.green, fontFamily: 'monospace', fontSize: 13),
-          ));
-          i = end - 1;
-          start = end;
-        }
-        // Comment
-        else if (i < line.length - 1 && line[i] == '/' && line[i + 1] == '/') {
-          if (start < i) {
-            spans.add(_highlightKeywords(line.substring(start, i), keywords));
-          }
-          spans.add(TextSpan(
-            text: line.substring(i),
-            style: const TextStyle(color: Colors.grey, fontFamily: 'monospace', fontSize: 13),
-          ));
-          break;
-        }
-      }
-
-      if (start < line.length) {
-        spans.add(_highlightKeywords(line.substring(start), keywords));
-      }
-    }
-
-    return spans;
-  }
-
-  TextSpan _highlightKeywords(String text, List<String> keywords) {
-    final spans = <TextSpan>[];
-    int start = 0;
-
-    for (final keyword in keywords) {
-      int index = text.indexOf(keyword);
-      while (index != -1) {
-        final isWord = (index == 0 || !_isWordChar(text[index - 1])) &&
-            (index + keyword.length >= text.length ||
-                !_isWordChar(text[index + keyword.length]));
-
-        if (isWord) {
-          if (start < index) {
-            spans.add(TextSpan(
-              text: text.substring(start, index),
-              style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 13),
-            ));
-          }
-          spans.add(TextSpan(
-            text: keyword,
-            style: const TextStyle(
-              color: Colors.blueAccent,
-              fontWeight: FontWeight.bold,
-              fontFamily: 'monospace',
-              fontSize: 13,
-            ),
-          ));
-          start = index + keyword.length;
-        }
-        index = text.indexOf(keyword, index + 1);
-      }
-    }
-
-    if (start < text.length) {
-      spans.add(TextSpan(
-        text: text.substring(start),
-        style: const TextStyle(color: Colors.white, fontFamily: 'monospace', fontSize: 13),
-      ));
-    }
-
-    return TextSpan(children: spans.isNotEmpty ? spans : [const TextSpan(text: '')]);
-  }
-
-  bool _isWordChar(String char) {
-    final code = char.codeUnitAt(0);
-    return (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code == 95;
-  }
 
   @override
   Widget build(BuildContext context) {
-    return WillPopScope(
-      onWillPop: () async {
-        widget.onSave(_codeController.text);
-        return true;
+    return PopScope(
+      canPop: true,
+      onPopInvokedWithResult: (bool didPop, dynamic result) {
+        if (didPop) {
+          widget.onSave(_codeController.text);
+        }
       },
       child: Scaffold(
         backgroundColor: const Color(0xFF1e1e1e),
@@ -526,11 +413,6 @@ class _AdvancedStrategyEditorScreenState
       color: const Color(0xFF252526),
       child: TabBar(
         controller: _tabController,
-        onTap: (index) {
-          setState(() {
-            _selectedTab = ['editor', 'templates', 'console', 'problems'][index];
-          });
-        },
         tabs: const [
           Tab(icon: Icon(Icons.edit_note, size: 18), text: 'Editör'),
           Tab(icon: Icon(Icons.flash_on, size: 18), text: 'Şablonlar'),
@@ -847,7 +729,7 @@ class _AdvancedStrategyEditorScreenState
                     ),
                   ),
                 );
-              }).toList(),
+              }),
               const Divider(color: Color(0xFF3e3e42)),
               const SizedBox(height: 16),
               const Text(

@@ -142,7 +142,7 @@ class _StrategyHomePageState extends State<StrategyHomePage>
   late ZoomPanBehavior _zoomPanBehavior;
   late TrackballBehavior _trackballBehavior;
   bool _hasLoadedChartData = false;
-  bool _isParamsPanelExpanded = true; // Parametre paneli açık mı?
+  bool _isParamsPanelExpanded = false; // Parametre paneli açılışta kapalı
 
   @override
   void initState() {
@@ -479,29 +479,48 @@ class _StrategyHomePageState extends State<StrategyHomePage>
   Widget _buildChartTab(BuildContext context, TradingBotService botService, StrategyStorageService strategyService) {
     final screenSize = MediaQuery.of(context).size;
     final double chartH = screenSize.height * 0.4;
-    return SingleChildScrollView(
-      child: Column(
-        children: [
-          // ✅ 1. ANLIK FİYAT + CANLI VERİ GÖSTERGESİ
-          _buildPriceHeader(botService),
 
-          // ✅ 2. STRATEJI KONTROL PANELI
-          _buildStrategyControlsPanel(botService, strategyService),
+    return Stack(
+      children: [
+        // Scrollable content
+        SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: 60), // Backtest butonları için alan
+          child: Column(
+            children: [
+              // ✅ 1. ANLIK FİYAT + CANLI VERİ GÖSTERGESİ
+              _buildPriceHeader(botService),
 
-          // ✅ 3. YENİ: KOMPAKT PARAMETRE PANELİ (Collapsible)
-          if (botService.strategyParams.isNotEmpty)
-            _buildCollapsibleParamsPanel(botService),
+              // ✅ 2. STRATEJI KONTROL PANELI
+              _buildStrategyControlsPanel(botService, strategyService),
 
-          // ✅ 4. GRAFIK - Expanded ile tam alan kapla
-          SizedBox(
-            height: chartH,
-            child: _buildChartWidget(botService),
+              // ✅ 3. YENİ: KOMPAKT PARAMETRE PANELİ (Collapsible)
+              if (botService.strategyParams.isNotEmpty)
+                _buildCollapsibleParamsPanel(botService),
+
+              // ✅ 4. GRAFIK
+              SizedBox(
+                height: chartH,
+                child: _buildChartWidget(botService),
+              ),
+
+              // ✅ 5. İSTATİSTİKLER (eğer test sonucu varsa)
+              if (botService.report != null)
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: _buildQuickStatsRow(botService.report!),
+                ),
+            ],
           ),
+        ),
 
-          // ✅ 5. YENİ: GELİŞMİŞ ALT AKSIYON BARI
-          _buildEnhancedBottomActionBar(botService),
-        ],
-      ),
+        // SABİT BACKTEST BUTONU (Alt kısımda)
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: _buildStickyBacktestBar(botService),
+        ),
+      ],
     );
   }
 
@@ -854,6 +873,88 @@ class _StrategyHomePageState extends State<StrategyHomePage>
       indicators: const [], // Şimdilik boş, ileride eklenebilir
       zoomPanBehavior: _zoomPanBehavior,
       trackballBehavior: _trackballBehavior,
+    );
+  }
+
+  /// ✅ YENİ: Sabit Backtest Barı (ekranın altında sabit kalır)
+  Widget _buildStickyBacktestBar(TradingBotService botService) {
+    return Container(
+      height: 50,
+      decoration: BoxDecoration(
+        color: const Color(0xFF1e222d),
+        border: Border(
+          top: BorderSide(color: Colors.white.withValues(alpha: 0.2), width: 1),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.3),
+            blurRadius: 8,
+            offset: const Offset(0, -2),
+          ),
+        ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Row(
+          children: [
+            // Backtest mod seçici (Long/Short toggle)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              decoration: BoxDecoration(
+                color: Colors.blue.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: Colors.blue.withValues(alpha: 0.3)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.swap_vert, size: 14, color: Colors.blue.withValues(alpha: 0.7)),
+                  const SizedBox(width: 4),
+                  Text(
+                    'Long/Short',
+                    style: TextStyle(fontSize: 10, color: Colors.blue.withValues(alpha: 0.9)),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(width: 8),
+
+            // Backtest butonu
+            Expanded(
+              child: ElevatedButton.icon(
+                onPressed: botService.isTesting || botService.isLoadingData
+                    ? null
+                    : () => botService.runBacktest(BacktestMode.LongShort),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.green.withValues(alpha: 0.15),
+                  foregroundColor: Colors.greenAccent,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    side: BorderSide(color: Colors.green.withValues(alpha: 0.4)),
+                  ),
+                ),
+                icon: botService.isTesting
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          valueColor: AlwaysStoppedAnimation<Color>(Colors.greenAccent),
+                        ),
+                      )
+                    : const Icon(Icons.science_outlined, size: 16),
+                label: Text(
+                  botService.isTesting ? 'Test Yapılıyor...' : 'Backtest Çalıştır',
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -2758,17 +2859,21 @@ class _StrategyHomePageState extends State<StrategyHomePage>
               }
 
               await aiOptimizerService.saveApiKey(apiKey);
+
+              if (!context.mounted) return;
               Navigator.pop(context);
 
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('API key kaydedildi!'),
-                  backgroundColor: Colors.green,
-                ),
-              );
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('API key kaydedildi!'),
+                    backgroundColor: Colors.green,
+                  ),
+                );
 
-              // Optimizasyonu tekrar çalıştır
-              _runAiOptimization(botService);
+                // Optimizasyonu tekrar çalıştır
+                _runAiOptimization(botService);
+              }
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF8A2BE2),
@@ -2998,7 +3103,7 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                                       }
                                     }
                                   : null,
-                              activeColor: Colors.green,
+                              activeTrackColor: Colors.green,
                             ),
                           ],
                           const Divider(height: 24),
