@@ -3,9 +3,15 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'models.dart';
 import 'strategy_templates.dart';
+import 'package:crypto_app/models/strategy_interface.dart';
 
+/// Strateji persistence servisi
+///
+/// Bu servis sadece SharedPreferences ile veri okuma/yazma işlemlerinden sorumludur.
+/// İş mantığı StrategyManager'da bulunur.
 class StrategyStorageService extends ChangeNotifier {
   static const String _storageKey = 'saved_strategies';
+  static const String _activeStrategyKey = 'active_strategy_id';
   List<SavedStrategy> _strategies = [];
 
   List<SavedStrategy> get strategies => _strategies;
@@ -26,8 +32,8 @@ class StrategyStorageService extends ChangeNotifier {
 
     final builtInStrategies = [
       SavedStrategy(
-        id: 'builtin_ema_crossover',
-        name: 'EMA Crossover',
+        id: 'ema_crossover',
+        name: '📈 EMA Crossover',
         description: 'Kısa ve uzun vadeli EMA kesişimlerine dayalı trend takip stratejisi',
         code: StrategyTemplates.emaCrossoverTemplate,
         createdAt: now,
@@ -37,8 +43,8 @@ class StrategyStorageService extends ChangeNotifier {
         tags: ['EMA', 'Trend', 'Crossover'],
       ),
       SavedStrategy(
-        id: 'builtin_rsi_oversold',
-        name: 'RSI Oversold/Overbought',
+        id: 'rsi_oversold',
+        name: '📊 RSI Oversold/Overbought',
         description: 'RSI aşırı alım/satım seviyelerine göre işlem yapan strateji',
         code: StrategyTemplates.rsiOversoldTemplate,
         createdAt: now,
@@ -48,8 +54,8 @@ class StrategyStorageService extends ChangeNotifier {
         tags: ['RSI', 'Momentum', 'Mean Reversion'],
       ),
       SavedStrategy(
-        id: 'builtin_macd_signal',
-        name: 'MACD Sinyal',
+        id: 'macd_signal',
+        name: '📉 MACD Sinyal',
         description: 'MACD histogram ve sinyal çizgisi kesişimlerine dayalı strateji',
         code: StrategyTemplates.macdSignalTemplate,
         createdAt: now,
@@ -59,8 +65,8 @@ class StrategyStorageService extends ChangeNotifier {
         tags: ['MACD', 'Trend', 'Momentum'],
       ),
       SavedStrategy(
-        id: 'builtin_bb_breakout',
-        name: 'Bollinger Bands Breakout',
+        id: 'bb_breakout',
+        name: '📊 Bollinger Bands Breakout',
         description: 'Bollinger Bantları kırılımlarına göre işlem yapan volatilite stratejisi',
         code: StrategyTemplates.bollingerBreakoutTemplate,
         createdAt: now,
@@ -68,6 +74,28 @@ class StrategyStorageService extends ChangeNotifier {
         isBuiltIn: true,
         category: 'volatility',
         tags: ['Bollinger Bands', 'Volatility', 'Breakout'],
+      ),
+      SavedStrategy(
+        id: 'aggressive_rsi',
+        name: '🚀 Agresif RSI',
+        description: 'Daha hassas RSI seviyeleriyle sık sinyal üretir',
+        code: StrategyTemplates.emptyTemplate, // Kod template olarak verilecek
+        createdAt: now,
+        updatedAt: now,
+        isBuiltIn: true,
+        category: 'momentum',
+        tags: ['RSI', 'Aggressive', 'Frequent'],
+      ),
+      SavedStrategy(
+        id: 'test_every_candle',
+        name: '🔥 Her Mum Sinyal (TEST)',
+        description: 'Her X mumda bir sinyal üretir - test için',
+        code: StrategyTemplates.emptyTemplate,
+        createdAt: now,
+        updatedAt: now,
+        isBuiltIn: true,
+        category: 'test',
+        tags: ['Test', 'Debug', 'Frequent'],
       ),
     ];
 
@@ -277,5 +305,59 @@ class StrategyStorageService extends ChangeNotifier {
     final tagList = tags.toList();
     tagList.sort();
     return tagList;
+  }
+
+  // ============================================
+  // YENİ METODLAR - StrategyManager için
+  // ============================================
+
+  /// IStrategy'yi kaydet (persistence)
+  Future<void> persistStrategy(IStrategy strategy) async {
+    try {
+      // Sadece kullanıcı stratejilerini kaydet
+      if (strategy.source == StrategySource.user) {
+        final savedStrategy = SavedStrategy(
+          id: strategy.id,
+          name: strategy.name,
+          description: strategy.description,
+          code: strategy.code,
+          createdAt: strategy.createdAt,
+          updatedAt: strategy.updatedAt,
+          isBuiltIn: false,
+          category: strategy.category,
+          tags: strategy.tags,
+        );
+
+        await saveStrategy(savedStrategy);
+      }
+    } catch (e) {
+      debugPrint('IStrategy persist hatası: $e');
+      rethrow;
+    }
+  }
+
+  /// Aktif strateji ID'sini kaydet
+  Future<void> saveActiveStrategyId(String id) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_activeStrategyKey, id);
+      debugPrint('[Storage] Aktif strateji kaydedildi: $id');
+    } catch (e) {
+      debugPrint('[Storage] Aktif strateji kaydetme hatası: $e');
+      rethrow;
+    }
+  }
+
+  /// Aktif strateji ID'sini yükle
+  Future<String?> loadActiveStrategyId() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final id = prefs.getString(_activeStrategyKey);
+      debugPrint('[Storage] Aktif strateji yüklendi: $id');
+      return id;
+    } catch (e) {
+      debugPrint('[Storage] Aktif strateji yükleme hatası: $e');
+      return null;
+    }
   }
 }

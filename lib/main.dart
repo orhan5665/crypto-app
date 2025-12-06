@@ -7,7 +7,6 @@ import 'package:crypto_app/paper_trading_service.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:syncfusion_flutter_charts/charts.dart';
 import 'package:intl/intl.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'trading_bot_service.dart';
@@ -30,12 +29,16 @@ import 'package:crypto_app/screens/api_key_manager_screen.dart';
 import 'package:crypto_app/services/ai_optimizer_service.dart';
 import 'package:flutter/services.dart';
 import 'package:crypto_app/widgets/advanced_chart_widget.dart';
+import 'package:crypto_app/widgets/strategy_settings_sheet.dart';
+import 'package:crypto_app/screens/strategy_guide_screen.dart';
+import 'package:crypto_app/services/guide_service.dart';
 
 final NotificationService notificationService = NotificationService();
 final WatchlistService watchlistService = WatchlistService();
 final PaperTradingService paperTradingService = PaperTradingService();
 final OrderBookService orderBookService = OrderBookService();
-final AdvancedNotificationService advancedNotificationService = AdvancedNotificationService();
+final AdvancedNotificationService advancedNotificationService =
+    AdvancedNotificationService();
 final StrategyStorageService strategyStorageService = StrategyStorageService();
 final BinanceFuturesService binanceFuturesService = BinanceFuturesService();
 final AiOptimizerService aiOptimizerService = AiOptimizerService();
@@ -139,39 +142,22 @@ class _StrategyHomePageState extends State<StrategyHomePage>
   late TabController _tabController;
   Timer? _chartUpdateTimer;
   Timer? _initialLoadTimer;
-  late ZoomPanBehavior _zoomPanBehavior;
-  late TrackballBehavior _trackballBehavior;
   bool _hasLoadedChartData = false;
   bool _isParamsPanelExpanded = false; // Parametre paneli açılışta kapalı
+  bool _showScrollToEndButton = false; // "En sona git" butonu görünürlüğü
+  bool _hasSetInitialZoom = false; // İlk zoom yapıldı mı?
 
   @override
   void initState() {
     super.initState();
+
+    // 📚 İlk açılış kontrolü - Rehberi göster
+    _checkAndShowGuide();
     WidgetsBinding.instance.addObserver(this);
     _tabController = TabController(length: 7, vsync: this);
 
     // Tab değişikliklerini dinle
     _tabController.addListener(_onTabChanged);
-
-    // Zoom ve Pan davranışlarını başlat
-    _zoomPanBehavior = ZoomPanBehavior(
-      enablePinching: true,
-      enablePanning: true,
-      zoomMode: ZoomMode.x,
-      enableSelectionZooming: true,
-      enableDoubleTapZooming: true,
-      enableMouseWheelZooming: true,
-      maximumZoomLevel: 0.05,
-    );
-
-    _trackballBehavior = TrackballBehavior(
-      enable: true,
-      activationMode: ActivationMode.singleTap,
-      tooltipSettings: const InteractiveTooltip(
-        enable: true,
-        format: 'point.x\nO: point.open\nH: point.high\nL: point.low\nC: point.close',
-      ),
-    );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final botService = Provider.of<TradingBotService>(context, listen: false);
@@ -209,6 +195,127 @@ class _StrategyHomePageState extends State<StrategyHomePage>
     }
   }
 
+  /// 📚 İlk açılış kontrolü ve rehber gösterme
+  Future<void> _checkAndShowGuide() async {
+    // Ekran yüklendikten sonra kontrol et
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final hasViewed = await GuideService.hasViewedGuide();
+      final isFirstLaunch = await GuideService.isFirstLaunch();
+
+      if (!hasViewed || isFirstLaunch) {
+        // 1 saniye bekle, UI hazır olsun
+        await Future.delayed(const Duration(seconds: 1));
+
+        if (mounted) {
+          _showGuideDialog();
+        }
+      }
+    });
+  }
+
+  /// 📚 Rehber giriş diyalogu
+  void _showGuideDialog() {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.menu_book, color: Colors.blue, size: 32),
+            SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                '📚 Strateji Rehberine Hoş Geldiniz!',
+                style: TextStyle(fontSize: 18),
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Smart Adaptive Multi-Regime Strategy kullanımı hakkında kapsamlı rehberi görüntülemek ister misiniz?',
+              style: TextStyle(fontSize: 16),
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.blue.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.blue.withOpacity(0.3)),
+              ),
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '✨ Rehber İçeriği:',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  SizedBox(height: 8),
+                  Text('• 4 Piyasa Rejimi Açıklaması'),
+                  Text('• Gelişmiş Özellikler (HTF, Fibonacci, Order Flow)'),
+                  Text('• Parametre Optimizasyonu'),
+                  Text('• Kullanım Senaryoları'),
+                  Text('• Risk Yönetimi İpuçları'),
+                  Text('• Sık Sorulan Sorular'),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              await GuideService.markGuideAsViewed();
+              if (mounted) {
+                Navigator.of(context).pop();
+              }
+            },
+            child: const Text('Daha Sonra'),
+          ),
+          ElevatedButton.icon(
+            onPressed: () async {
+              await GuideService.markGuideAsViewed();
+              if (mounted) {
+                Navigator.of(context).pop();
+                _openGuide();
+              }
+            },
+            icon: const Icon(Icons.book),
+            label: const Text('Rehberi Göster'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.blue,
+              foregroundColor: Colors.white,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 📚 Rehberi aç
+  void _openGuide() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const StrategyGuideScreen(),
+      ),
+    );
+  }
+
+  /// ✅ YENİ: Strateji Ayarları ve Backtest Bottom Sheet'i aç
+  void _showStrategySettingsSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => const StrategySettingsSheet(),
+    );
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -224,7 +331,7 @@ class _StrategyHomePageState extends State<StrategyHomePage>
 
   void _startChartUpdateTimer() {
     _chartUpdateTimer?.cancel();
-    _chartUpdateTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+    _chartUpdateTimer = Timer.periodic(const Duration(seconds: 2), (timer) {
       if (_tabController.index == 1 && mounted) {
         setState(() {});
       }
@@ -251,7 +358,8 @@ class _StrategyHomePageState extends State<StrategyHomePage>
       androidNotificationOptions: AndroidNotificationOptions(
         channelId: 'foreground_service',
         channelName: 'Foreground Service Notification',
-        channelDescription: 'This notification appears when the foreground service is running.',
+        channelDescription:
+            'This notification appears when the foreground service is running.',
         onlyAlertOnce: true,
       ),
       iosNotificationOptions: const IOSNotificationOptions(
@@ -341,11 +449,20 @@ class _StrategyHomePageState extends State<StrategyHomePage>
         centerTitle: true,
         automaticallyImplyLeading: false,
         actions: [
+          // 📚 Rehber butonu
+          IconButton(
+            icon: const Icon(Icons.menu_book, color: Colors.blue),
+            tooltip: 'Strateji Rehberi',
+            onPressed: _openGuide,
+          ),
           Consumer<TradingBotService>(
             builder: (context, botService, child) {
               if (botService.lastError != null) {
                 return IconButton(
-                  icon: const Icon(Icons.error_outline, color: Colors.redAccent),
+                  icon: const Icon(
+                    Icons.error_outline,
+                    color: Colors.redAccent,
+                  ),
                   onPressed: () => _showErrorDialog(context, botService),
                 );
               }
@@ -371,6 +488,7 @@ class _StrategyHomePageState extends State<StrategyHomePage>
         builder: (context, botService, strategyService, child) {
           return TabBarView(
             controller: _tabController,
+            physics: const NeverScrollableScrollPhysics(), // Tab swipe'ı kapat, grafik kaydırma öncelikli
             children: [
               MarketListScreen(
                 onCoinTap: (tabIndex) {
@@ -389,9 +507,16 @@ class _StrategyHomePageState extends State<StrategyHomePage>
       ),
     );
   }
-  Widget _buildStrategyDropdown(TradingBotService botService, StrategyStorageService strategyStorageService) {
+
+  Widget _buildStrategyDropdown(
+    TradingBotService botService,
+    StrategyStorageService strategyStorageService,
+  ) {
     // ✅ StrategyManager'dan TÜM stratejileri al (built-in + user)
-    final strategyManager = Provider.of<StrategyManager>(context, listen: false);
+    final strategyManager = Provider.of<StrategyManager>(
+      context,
+      listen: false,
+    );
     final allStrategies = strategyManager.allStrategies;
 
     // Seçili stratejinin geçerli olup olmadığını kontrol et
@@ -399,7 +524,10 @@ class _StrategyHomePageState extends State<StrategyHomePage>
 
     // Eğer mevcut değer geçersizse, güvenli bir değer kullan
     if (allStrategies.isEmpty) {
-      return const Text('Strateji yok', style: TextStyle(color: Colors.white70));
+      return const Text(
+        'Strateji yok',
+        style: TextStyle(color: Colors.white70),
+      );
     }
 
     final currentStrategy = strategyManager.getStrategyById(currentValue);
@@ -447,12 +575,12 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                       // Strateji tipi göstergesi
                       Icon(
                         strategy.source == StrategySource.builtin
-                          ? Icons.code
-                          : Icons.edit,
+                            ? Icons.code
+                            : Icons.edit,
                         size: 14,
                         color: strategy.source == StrategySource.builtin
-                          ? Colors.blue
-                          : Colors.orange,
+                            ? Colors.blue
+                            : Colors.orange,
                       ),
                       const SizedBox(width: 6),
                       Expanded(
@@ -475,8 +603,11 @@ class _StrategyHomePageState extends State<StrategyHomePage>
     );
   }
 
-
-  Widget _buildChartTab(BuildContext context, TradingBotService botService, StrategyStorageService strategyService) {
+  Widget _buildChartTab(
+    BuildContext context,
+    TradingBotService botService,
+    StrategyStorageService strategyService,
+  ) {
     final screenSize = MediaQuery.of(context).size;
     final double chartH = screenSize.height * 0.4;
 
@@ -484,7 +615,8 @@ class _StrategyHomePageState extends State<StrategyHomePage>
       children: [
         // Scrollable content
         SingleChildScrollView(
-          padding: const EdgeInsets.only(bottom: 60), // Backtest butonları için alan
+          padding: const EdgeInsets.only(bottom: 60),
+          // Backtest butonları için alan
           child: Column(
             children: [
               // ✅ 1. ANLIK FİYAT + CANLI VERİ GÖSTERGESİ
@@ -498,35 +630,63 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                 _buildCollapsibleParamsPanel(botService),
 
               // ✅ 4. GRAFIK
-              SizedBox(
-                height: chartH,
-                child: _buildChartWidget(botService),
-              ),
-
-              // ✅ 5. İSTATİSTİKLER (eğer test sonucu varsa)
-              if (botService.report != null)
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: _buildQuickStatsRow(botService.report!),
-                ),
+              SizedBox(height: chartH, child: _buildChartWidget(botService)),
+              SizedBox(height: 50,)
             ],
           ),
         ),
+
+
 
         // SABİT BACKTEST BUTONU (Alt kısımda)
         Positioned(
           left: 0,
           right: 0,
           bottom: 0,
-          child: _buildStickyBacktestBar(botService),
+          child: Column(children:[
+            // ✅ 5. İSTATİSTİKLER (eğer test sonucu varsa)
+            if (botService.report != null)
+              Padding(
+                padding: const EdgeInsets.all(2),
+                child: _buildQuickStatsRow(botService.report!),
+              ),
+            _buildStickyBacktestBar(botService)
+          ] ),
         ),
       ],
     );
   }
 
   Widget _buildPriceHeader(TradingBotService botService) {
-    final List<String> supportedSymbols = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'ATOMUSDT', 'ADAUSDT', 'DOGEUSDT'];
-    final List<String> supportedIntervals = ['1m', '5m', '15m', '1h', '4h', '1d'];
+    final List<String> supportedSymbols = [
+      'BTCUSDT',
+      'ETHUSDT',
+      'SOLUSDT',
+      'BNBUSDT',
+      'XRPUSDT',
+      'ADAUSDT',
+      'DOGEUSDT',
+      'AVAXUSDT',
+      'DOTUSDT',
+      'LINKUSDT',
+      'MATICUSDT',
+      'SHIBUSDT',
+      'LTCUSDT',
+      'TRXUSDT',
+      'UNIUSDT',
+      'ATOMUSDT',
+      'ETCUSDT',
+      'XLMUSDT',
+    ];
+    final List<String> supportedIntervals = [
+      '1m',
+      '3m',
+      '5m',
+      '15m',
+      '1h',
+      '4h',
+      '1d',
+    ];
 
     // Eğer currentSymbol listede yoksa, listeye ekle (dynamic semboller için)
     final currentSymbol = botService.currentSymbol;
@@ -576,28 +736,38 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                   onChanged: (String? newValue) {
                     if (newValue != null) botService.updateSymbolUI(newValue);
                   },
-                  items: supportedSymbols.map<DropdownMenuItem<String>>((String value) {
-                    return DropdownMenuItem<String>(value: value, child: Text(value));
+                  items: supportedSymbols.map<DropdownMenuItem<String>>((
+                    String value,
+                  ) {
+                    return DropdownMenuItem<String>(
+                      value: value,
+                      child: Text(value),
+                    );
                   }).toList(),
                   underline: const SizedBox.shrink(),
-                  style: const TextStyle(fontSize: 13, color: Colors.white, fontWeight: FontWeight.w600),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                  ),
                   dropdownColor: const Color(0xFF1e222d),
                   isDense: true,
                 ),
                 const SizedBox(width: 4),
-                Container(
-                  width: 1,
-                  height: 16,
-                  color: Colors.white24,
-                ),
+                Container(width: 1, height: 16, color: Colors.white24),
                 const SizedBox(width: 4),
                 DropdownButton<String>(
                   value: botService.currentInterval,
                   onChanged: (String? newValue) {
                     if (newValue != null) botService.updateIntervalUI(newValue);
                   },
-                  items: supportedIntervals.map<DropdownMenuItem<String>>((String value) {
-                    return DropdownMenuItem<String>(value: value, child: Text(value));
+                  items: supportedIntervals.map<DropdownMenuItem<String>>((
+                    String value,
+                  ) {
+                    return DropdownMenuItem<String>(
+                      value: value,
+                      child: Text(value),
+                    );
                   }).toList(),
                   underline: const SizedBox.shrink(),
                   style: const TextStyle(fontSize: 12, color: Colors.white70),
@@ -635,7 +805,8 @@ class _StrategyHomePageState extends State<StrategyHomePage>
 
   Widget _buildPriceChange(TradingBotService botService) {
     final current = botService.chartData.last.close;
-    final previous = botService.chartData[botService.chartData.length - 2].close;
+    final previous =
+        botService.chartData[botService.chartData.length - 2].close;
     final change = current - previous;
     final changePercent = (change / previous) * 100;
     final isPositive = change >= 0;
@@ -661,7 +832,10 @@ class _StrategyHomePageState extends State<StrategyHomePage>
   }
 
   /// ✅ YENİ: Kompakt strateji kontrol paneli (sadece dropdown ve ayarlar butonu)
-  Widget _buildStrategyControlsPanel(TradingBotService botService, StrategyStorageService strategyService) {
+  Widget _buildStrategyControlsPanel(
+    TradingBotService botService,
+    StrategyStorageService strategyService,
+  ) {
     return Container(
       color: Colors.grey.withValues(alpha: 0.05),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -672,19 +846,17 @@ class _StrategyHomePageState extends State<StrategyHomePage>
             style: TextStyle(fontSize: 12, color: Colors.white70),
           ),
           const SizedBox(width: 8),
-          Expanded(
-            child: _buildStrategyDropdown(botService, strategyService),
-          ),
+          Expanded(child: _buildStrategyDropdown(botService, strategyService)),
           const SizedBox(width: 8),
           SizedBox(
             width: 40,
             height: 40,
             child: IconButton(
-              icon: const Icon(Icons.settings, size: 18),
-              tooltip: 'Strateji Ayarları',
+              icon: const Icon(Icons.tune, size: 18),
+              tooltip: 'Strateji Ayarları ve Backtest',
               padding: EdgeInsets.zero,
               onPressed: () {
-                _tabController.animateTo(5);
+                _showStrategySettingsSheet(context);
               },
             ),
           ),
@@ -700,9 +872,7 @@ class _StrategyHomePageState extends State<StrategyHomePage>
       curve: Curves.easeInOut,
       decoration: BoxDecoration(
         color: const Color(0xFF1e222d).withValues(alpha: 0.95),
-        border: const Border(
-          bottom: BorderSide(color: Colors.white12),
-        ),
+        border: const Border(bottom: BorderSide(color: Colors.white12)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -718,11 +888,7 @@ class _StrategyHomePageState extends State<StrategyHomePage>
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               child: Row(
                 children: [
-                  Icon(
-                    Icons.tune,
-                    color: Colors.blue,
-                    size: 18,
-                  ),
+                  Icon(Icons.tune, color: Colors.blue, size: 18),
                   const SizedBox(width: 8),
                   const Text(
                     'Parametreler',
@@ -734,7 +900,9 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                   ),
                   const Spacer(),
                   Icon(
-                    _isParamsPanelExpanded ? Icons.expand_less : Icons.expand_more,
+                    _isParamsPanelExpanded
+                        ? Icons.expand_less
+                        : Icons.expand_more,
                     color: Colors.white70,
                     size: 20,
                   ),
@@ -762,7 +930,8 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                           icon: Icons.save_outlined,
                           label: 'Kaydet',
                           color: Colors.green,
-                          onPressed: () => _saveStrategyWithCurrentParams(botService),
+                          onPressed: () =>
+                              _saveStrategyWithCurrentParams(botService),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -771,7 +940,8 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                           icon: Icons.restart_alt,
                           label: 'Sıfırla',
                           color: Colors.orange,
-                          onPressed: () => _resetParametersToDefaults(botService),
+                          onPressed: () =>
+                              _resetParametersToDefaults(botService),
                         ),
                       ),
                     ],
@@ -854,7 +1024,6 @@ class _StrategyHomePageState extends State<StrategyHomePage>
     );
   }
 
-
   Widget _buildChartWidget(TradingBotService botService) {
     if (botService.isLoadingData) {
       return const Center(child: CircularProgressIndicator());
@@ -862,17 +1031,57 @@ class _StrategyHomePageState extends State<StrategyHomePage>
 
     if (botService.chartData.isEmpty) {
       return const Center(
-        child: Text('Veri yükleniyor...', style: TextStyle(color: Colors.white70)),
+        child: Text(
+          'Veri yükleniyor...',
+          style: TextStyle(color: Colors.white70),
+        ),
       );
     }
 
+    // Chart ilk yüklendiğinde son 150 mumu göster (sadece bir kere)
+    if (!_hasSetInitialZoom && botService.chartData.isNotEmpty && _hasLoadedChartData) {
+      // Chart engine otomatik olarak son mumları gösterir
+      _hasSetInitialZoom = true;
+      // setState'i build sonrasına ertele
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          setState(() => _showScrollToEndButton = true);
+        }
+      });
+    }
+
     // AdvancedChartWidget ile fiyat etiketleri ve tıklanabilir sinyaller
-    return AdvancedChartWidget(
-      candleData: botService.chartData,
-      signals: botService.signals,
-      indicators: const [], // Şimdilik boş, ileride eklenebilir
-      zoomPanBehavior: _zoomPanBehavior,
-      trackballBehavior: _trackballBehavior,
+    return Stack(
+      children: [
+        AdvancedChartWidget(
+          candles: botService.chartData,
+          signals: botService.signals,
+          winningTrades: botService.winningTradeLines,
+          losingTrades: botService.losingTradeLines,
+          indicators: botService.indicatorLines,
+          showVolume: false,
+          backgroundColor: const Color(0xFF1E1E1E),
+        ),
+        // "Grafiği Yenile" butonu - en güncel verileri göster
+        if (_showScrollToEndButton)
+          Positioned(
+            right: 16,
+            top: 16,
+            child: FloatingActionButton.small(
+              onPressed: () async {
+                // Grafiği yenile - veriyi tekrar çek ve son 150 muma zoom yap
+                _hasSetInitialZoom = false;
+                await botService.fetchChartData();
+                if (mounted) {
+                  setState(() {});
+                }
+              },
+              backgroundColor: Colors.green.withValues(alpha: 0.8),
+              tooltip: 'Grafiği yenile ve en güncel mumları göster',
+              child: const Icon(Icons.refresh, size: 20),
+            ),
+          ),
+      ],
     );
   }
 
@@ -897,29 +1106,6 @@ class _StrategyHomePageState extends State<StrategyHomePage>
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         child: Row(
           children: [
-            // Backtest mod seçici (Long/Short toggle)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              decoration: BoxDecoration(
-                color: Colors.blue.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: Colors.blue.withValues(alpha: 0.3)),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.swap_vert, size: 14, color: Colors.blue.withValues(alpha: 0.7)),
-                  const SizedBox(width: 4),
-                  Text(
-                    'Long/Short',
-                    style: TextStyle(fontSize: 10, color: Colors.blue.withValues(alpha: 0.9)),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(width: 8),
-
             // Backtest butonu
             Expanded(
               child: ElevatedButton.icon(
@@ -930,10 +1116,15 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                   backgroundColor: Colors.green.withValues(alpha: 0.15),
                   foregroundColor: Colors.greenAccent,
                   elevation: 0,
-                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 8,
+                    horizontal: 12,
+                  ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8),
-                    side: BorderSide(color: Colors.green.withValues(alpha: 0.4)),
+                    side: BorderSide(
+                      color: Colors.green.withValues(alpha: 0.4),
+                    ),
                   ),
                 ),
                 icon: botService.isTesting
@@ -942,13 +1133,20 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                         height: 14,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          valueColor: AlwaysStoppedAnimation<Color>(Colors.greenAccent),
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            Colors.greenAccent,
+                          ),
                         ),
                       )
                     : const Icon(Icons.science_outlined, size: 16),
                 label: Text(
-                  botService.isTesting ? 'Test Yapılıyor...' : 'Backtest Çalıştır',
-                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+                  botService.isTesting
+                      ? 'Test Yapılıyor...'
+                      : 'Backtest Çalıştır',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ),
@@ -958,114 +1156,15 @@ class _StrategyHomePageState extends State<StrategyHomePage>
     );
   }
 
-  /// ✅ YENİ: Gelişmiş Alt Aksiyon Barı (Test butonları + Stats)
-  Widget _buildEnhancedBottomActionBar(TradingBotService botService) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1e222d),
-        border: Border(
-          top: BorderSide(color: Colors.white.withOpacity(0.1)),
-        ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Stats (eğer test sonucu varsa)
-          if (botService.report != null) ...[
-            _buildQuickStatsRow(botService.report!),
-            const SizedBox(height: 12),
-          ],
-
-          // Test Butonları - 3'lü kompakt layout
-          Row(
-            children: [
-              Expanded(
-                child: _buildTestButton(
-                  icon: Icons.science_outlined,
-                  label: 'Hızlı Test',
-                  subtitle: 'Long Only',
-                  color: Colors.green,
-                  isLoading: botService.isTesting,
-                  onPressed: botService.isTesting || botService.isLoadingData
-                      ? null
-                      : () => botService.runBacktest(BacktestMode.Normal),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildTestButton(
-                  icon: Icons.swap_vert,
-                  label: 'Tam Test',
-                  subtitle: 'Long/Short',
-                  color: Colors.blue,
-                  isLoading: botService.isTesting,
-                  onPressed: botService.isTesting || botService.isLoadingData
-                      ? null
-                      : () => botService.runBacktest(BacktestMode.LongShort),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// Kompakt test butonu
-  Widget _buildTestButton({
-    required IconData icon,
-    required String label,
-    required String subtitle,
-    required Color color,
-    required VoidCallback? onPressed,
-    bool isLoading = false,
-  }) {
-    return ElevatedButton(
-      onPressed: onPressed,
-      style: ElevatedButton.styleFrom(
-        backgroundColor: color.withValues(alpha: 0.1),
-        foregroundColor: color,
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-        elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-          side: BorderSide(color: color.withValues(alpha: 0.3)),
-        ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (isLoading)
-            SizedBox(
-              width: 20,
-              height: 20,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                valueColor: AlwaysStoppedAnimation<Color>(color),
-              ),
-            )
-          else
-            Icon(icon, size: 20),
-          const SizedBox(height: 4),
-          Text(
-            label,
-            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-          ),
-          Text(
-            subtitle,
-            style: TextStyle(fontSize: 9, color: color.withValues(alpha: 0.7)),
-          ),
-        ],
-      ),
-    );
-  }
 
   /// ✅ YENİ: Mevcut parametrelerle strateji kaydet
-  Future<void> _saveStrategyWithCurrentParams(TradingBotService botService) async {
+  Future<void> _saveStrategyWithCurrentParams(
+    TradingBotService botService,
+  ) async {
     // Strateji adı için dialog göster
     final nameController = TextEditingController(
-      text: '${botService.selectedDartStrategy}_custom_${DateTime.now().millisecondsSinceEpoch ~/ 1000}',
+      text:
+          '${botService.selectedDartStrategy}_custom_${DateTime.now().millisecondsSinceEpoch ~/ 1000}',
     );
 
     final confirmed = await showDialog<bool>(
@@ -1113,26 +1212,36 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                   ),
                   const SizedBox(height: 8),
                   ...botService.strategyParams
-                      .where((param) => param.name.toLowerCase() != 'confidence')  // Exclude confidence
+                      .where(
+                        (param) => param.name.toLowerCase() != 'confidence',
+                      ) // Exclude confidence
                       .map((param) {
-                    final value = botService.currentParamValues[param.name] ?? param.defaultValue;
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            param.label,
-                            style: const TextStyle(fontSize: 10, color: Colors.white60),
+                        final value =
+                            botService.currentParamValues[param.name] ??
+                            param.defaultValue;
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                param.label,
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  color: Colors.white60,
+                                ),
+                              ),
+                              Text(
+                                value.toString(),
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
                           ),
-                          Text(
-                            value.toString(),
-                            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600),
-                          ),
-                        ],
-                      ),
-                    );
-                  }),
+                        );
+                      }),
                 ],
               ),
             ),
@@ -1158,10 +1267,15 @@ class _StrategyHomePageState extends State<StrategyHomePage>
 
     if (confirmed == true && mounted) {
       try {
-        final strategyManager = Provider.of<StrategyManager>(context, listen: false);
+        final strategyManager = Provider.of<StrategyManager>(
+          context,
+          listen: false,
+        );
 
         // Aktif stratejiyi al
-        final activeStrategy = strategyManager.getStrategyById(botService.selectedDartStrategy);
+        final activeStrategy = strategyManager.getStrategyById(
+          botService.selectedDartStrategy,
+        );
         if (activeStrategy == null) {
           throw Exception('Aktif strateji bulunamadı');
         }
@@ -1172,7 +1286,8 @@ class _StrategyHomePageState extends State<StrategyHomePage>
           // Skip confidence - it's metadata only
           if (param.name.toLowerCase() == 'confidence') continue;
 
-          final rawValue = botService.currentParamValues[param.name] ?? param.defaultValue;
+          final rawValue =
+              botService.currentParamValues[param.name] ?? param.defaultValue;
           // Ensure proper numeric types when saving
           currentParams[param.name] = _parseParamValue(rawValue, param.type);
         }
@@ -1186,7 +1301,8 @@ class _StrategyHomePageState extends State<StrategyHomePage>
           id: newId,
           name: nameController.text.trim(),
           category: 'Saved',
-          defaultParams: currentParams,  // Mevcut parametreler varsayılan olarak kaydedilir
+          defaultParams: currentParams,
+          // Mevcut parametreler varsayılan olarak kaydedilir
           createdAt: now,
           updatedAt: now,
         );
@@ -1202,7 +1318,9 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                   const Icon(Icons.check_circle, color: Colors.white),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text('${nameController.text} kaydedildi! Strateji listesinde bulabilirsiniz.'),
+                    child: Text(
+                      '${nameController.text} kaydedildi! Strateji listesinde bulabilirsiniz.',
+                    ),
                   ),
                 ],
               ),
@@ -1219,9 +1337,7 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                 children: [
                   const Icon(Icons.error, color: Colors.white),
                   const SizedBox(width: 8),
-                  Expanded(
-                    child: Text('Kaydetme hatası: $e'),
-                  ),
+                  Expanded(child: Text('Kaydetme hatası: $e')),
                 ],
               ),
               backgroundColor: Colors.red,
@@ -1235,8 +1351,7 @@ class _StrategyHomePageState extends State<StrategyHomePage>
   Widget _buildAnalysisTab(BuildContext context, TradingBotService botService) {
     final report = botService.report;
     if (report == null) {
-      return const Center(
-          child: Text('Analiz için önce backtest çalıştırın.'));
+      return const Center(child: Text('Analiz için önce backtest çalıştırın.'));
     }
 
     return SingleChildScrollView(
@@ -1255,69 +1370,35 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                 childAspectRatio: 2.5,
                 children: [
                   _buildMetricTile(
-                      'Net Kar',
-                      '\$${report.totalNetProfit.toStringAsFixed(2)}',
-                      report.totalNetProfit > 0 ? Colors.green : Colors.red),
+                    'Net Kar',
+                    '\$${report.totalNetProfit.toStringAsFixed(2)}',
+                    report.totalNetProfit > 0 ? Colors.green : Colors.red,
+                  ),
                   _buildMetricTile(
-                      'Toplam Getiri',
-                      '%${report.totalReturn.toStringAsFixed(2)}',
-                      report.totalReturn > 0 ? Colors.green : Colors.red),
+                    'Toplam Getiri',
+                    '%${report.totalReturn.toStringAsFixed(2)}',
+                    report.totalReturn > 0 ? Colors.green : Colors.red,
+                  ),
                   _buildMetricTile(
-                      'Kazanma Oranı',
-                      '%${report.winRate.toStringAsFixed(1)}',
-                      Colors.blue),
-                  _buildMetricTile('İşlem Sayısı',
-                      report.totalTrades.toString(), Colors.white),
-                  _buildMetricTile('Profit Factor',
-                      report.profitFactor.toStringAsFixed(2), Colors.orange),
-                  _buildMetricTile('Sharpe Ratio',
-                      report.sharpeRatio.toStringAsFixed(2), Colors.purple),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Sermaye Eğrisi',
-                      style:
-                      TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    height: 250,
-                    child: SfCartesianChart(
-                      primaryXAxis: NumericAxis(isVisible: false),
-                      primaryYAxis: NumericAxis(
-                        numberFormat: NumberFormat.simpleCurrency(decimalDigits: 0, name: '\$'),
-                        axisLine: const AxisLine(width: 0),
-                        labelStyle: const TextStyle(color: Colors.white70, fontSize: 10),
-                      ),
-                      plotAreaBackgroundColor: Colors.transparent,
-                      plotAreaBorderWidth: 0,
-                      series: <CartesianSeries>[
-                        SplineAreaSeries<double, int>(
-                          dataSource: report.equityCurve,
-                          xValueMapper: (value, index) => index,
-                          yValueMapper: (value, _) => value,
-                          color: Colors.blue,
-                          borderWidth: 2,
-                          borderColor: Colors.blue,
-                          gradient: LinearGradient(
-                            colors: [
-                              Colors.blue.withValues(alpha: 0.3),
-                              Colors.blue.withValues(alpha: 0.05),
-                            ],
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                          ),
-                        )
-                      ],
-                    ),
-                  )
+                    'Kazanma Oranı',
+                    '%${report.winRate.toStringAsFixed(1)}',
+                    Colors.blue,
+                  ),
+                  _buildMetricTile(
+                    'İşlem Sayısı',
+                    report.totalTrades.toString(),
+                    Colors.white,
+                  ),
+                  _buildMetricTile(
+                    'Profit Factor',
+                    report.profitFactor.toStringAsFixed(2),
+                    Colors.orange,
+                  ),
+                  _buildMetricTile(
+                    'Sharpe Ratio',
+                    report.sharpeRatio.toStringAsFixed(2),
+                    Colors.purple,
+                  ),
                 ],
               ),
             ),
@@ -1326,6 +1407,7 @@ class _StrategyHomePageState extends State<StrategyHomePage>
       ),
     );
   }
+
   Widget _buildRiskTab(BuildContext context, TradingBotService botService) {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16.0),
@@ -1362,7 +1444,10 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                       SizedBox(width: 8),
                       Text(
                         'Backtest Ayarları',
-                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ],
                   ),
@@ -1400,7 +1485,8 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                     min: 10,
                     max: 100,
                     divisions: 9,
-                    label: '${botService.positionSizePercent.toStringAsFixed(0)}%',
+                    label:
+                        '${botService.positionSizePercent.toStringAsFixed(0)}%',
                     onChanged: (value) {
                       botService.setPositionSizePercent(value);
                     },
@@ -1442,7 +1528,8 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                     min: 0.0,
                     max: 0.5,
                     divisions: 50,
-                    label: '${botService.commissionPercent.toStringAsFixed(2)}%',
+                    label:
+                        '${botService.commissionPercent.toStringAsFixed(2)}%',
                     onChanged: (value) {
                       botService.setCommissionPercent(value);
                     },
@@ -1472,7 +1559,10 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                       SizedBox(width: 8),
                       Text(
                         'Örnek İşlem',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ],
                   ),
@@ -1508,7 +1598,10 @@ class _StrategyHomePageState extends State<StrategyHomePage>
       children: [
         _buildInfoRow('Sermaye', '\$${capital.toStringAsFixed(0)}'),
         _buildInfoRow('BTC Fiyatı', '\$${btcPrice.toStringAsFixed(0)}'),
-        _buildInfoRow('Pozisyon Değeri', '\$${positionValue.toStringAsFixed(0)} (${posSize.toStringAsFixed(0)}%)'),
+        _buildInfoRow(
+          'Pozisyon Değeri',
+          '\$${positionValue.toStringAsFixed(0)} (${posSize.toStringAsFixed(0)}%)',
+        ),
         _buildInfoRow('BTC Miktarı', '${btcAmount.toStringAsFixed(4)} BTC'),
         const Divider(height: 16),
         _buildInfoRow('Slippage', '+\$${entrySlippage.toStringAsFixed(2)}'),
@@ -1533,9 +1626,11 @@ class _StrategyHomePageState extends State<StrategyHomePage>
       ),
     );
   }
+
   Widget _buildStrategyTab(BuildContext context, TradingBotService botService) {
     return const StrategyListScreen();
   }
+
   /// ✅ Parametre değerini güvenli şekilde formatla
   /// Parametre değerini doğru numerik tipe çevirir (aritmetik işlemler için)
   num _parseParamValue(dynamic value, String type) {
@@ -1571,7 +1666,13 @@ class _StrategyHomePageState extends State<StrategyHomePage>
     try {
       // Null check
       if (value == null) {
-        return type == 'int' ? '0' : type == 'double' ? '0.0' : type == 'bool' ? 'false' : '';
+        return type == 'int'
+            ? '0'
+            : type == 'double'
+            ? '0.0'
+            : type == 'bool'
+            ? 'false'
+            : '';
       }
 
       // Eğer değer zaten doğru tipte ise direkt kullan
@@ -1591,14 +1692,21 @@ class _StrategyHomePageState extends State<StrategyHomePage>
         }
       } else if (type == 'bool') {
         if (value is bool) return value ? 'Evet' : 'Hayır';
-        if (value is String) return value.toLowerCase() == 'true' ? 'Evet' : 'Hayır';
+        if (value is String)
+          return value.toLowerCase() == 'true' ? 'Evet' : 'Hayır';
       }
 
       // Fallback: toString()
       return value.toString();
     } catch (e) {
       // Hata durumunda güvenli default
-      return type == 'int' ? '0' : type == 'double' ? '0.0' : type == 'bool' ? 'Hayır' : '';
+      return type == 'int'
+          ? '0'
+          : type == 'double'
+          ? '0.0'
+          : type == 'bool'
+          ? 'Hayır'
+          : '';
     }
   }
 
@@ -1613,128 +1721,174 @@ class _StrategyHomePageState extends State<StrategyHomePage>
       runSpacing: 6,
       alignment: WrapAlignment.center,
       children: botService.strategyParams
-          .where((param) => param.name.toLowerCase() != 'confidence')  // Exclude confidence - it's metadata only
+          .where(
+            (param) => param.name.toLowerCase() != 'confidence',
+          ) // Exclude confidence - it's metadata only
           .map((param) {
-        return IntrinsicWidth(
-          child: Container(
-            constraints: const BoxConstraints(minWidth: 140, maxWidth: 180),
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-            decoration: BoxDecoration(
-              color: const Color(0xFF1e222d),
-              borderRadius: BorderRadius.circular(4),
-              border: Border.all(color: Colors.white12),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  param.label,
-                  style: const TextStyle(fontSize: 9, color: Colors.white60, fontWeight: FontWeight.w500),
-                  overflow: TextOverflow.ellipsis,
+            return IntrinsicWidth(
+              child: Container(
+                constraints: const BoxConstraints(minWidth: 140, maxWidth: 180),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1e222d),
+                  borderRadius: BorderRadius.circular(4),
+                  border: Border.all(color: Colors.white12),
                 ),
-                const SizedBox(height: 2),
-                if (param.type == 'bool')
-                  SizedBox(
-                    height: 24,
-                    child: Switch(
-                      value: botService.currentParamValues[param.name] ?? false,
-                      onChanged: (val) => botService.updateParamValue(param.name, val),
-                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      param.label,
+                      style: const TextStyle(
+                        fontSize: 9,
+                        color: Colors.white60,
+                        fontWeight: FontWeight.w500,
+                      ),
+                      overflow: TextOverflow.ellipsis,
                     ),
-                  )
-                else
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      // Azalt butonu
+                    const SizedBox(height: 2),
+                    if (param.type == 'bool')
                       SizedBox(
-                        width: 24,
                         height: 24,
-                        child: IconButton(
-                          icon: const Icon(Icons.remove, size: 12),
-                          padding: EdgeInsets.zero,
-                          onPressed: () {
-                            final rawValue = botService.currentParamValues[param.name] ?? param.defaultValue;
-                            final currentValue = _parseParamValue(rawValue, param.type);
-                            final step = param.type == 'int' ? 1 : 0.1;
-                            final newValue = param.type == 'int'
-                              ? (currentValue as int) - step.toInt()
-                              : (currentValue as double) - step;
-                            botService.updateParamValue(param.name, newValue);
-                            botService.paramControllers[param.name]?.text = newValue.toString();
-                          },
-                          style: IconButton.styleFrom(
-                            backgroundColor: Colors.red.withValues(alpha: 0.15),
-                            foregroundColor: Colors.red.shade300,
-                          ),
+                        child: Switch(
+                          value:
+                              botService.currentParamValues[param.name] ??
+                              false,
+                          onChanged: (val) =>
+                              botService.updateParamValue(param.name, val),
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
                         ),
-                      ),
-                      const SizedBox(width: 4),
-                      // Değer gösterimi
-                      Expanded(
-                        child: Container(
-                          height: 24,
-                          alignment: Alignment.center,
-                          padding: const EdgeInsets.symmetric(horizontal: 2),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF131722),
-                            borderRadius: BorderRadius.circular(3),
+                      )
+                    else
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          // Azalt butonu
+                          SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: IconButton(
+                              icon: const Icon(Icons.remove, size: 12),
+                              padding: EdgeInsets.zero,
+                              onPressed: () {
+                                final rawValue =
+                                    botService.currentParamValues[param.name] ??
+                                    param.defaultValue;
+                                final currentValue = _parseParamValue(
+                                  rawValue,
+                                  param.type,
+                                );
+                                final step = param.type == 'int' ? 1 : 0.1;
+                                final newValue = param.type == 'int'
+                                    ? (currentValue as int) - step.toInt()
+                                    : (currentValue as double) - step;
+                                botService.updateParamValue(
+                                  param.name,
+                                  newValue,
+                                );
+                                botService.paramControllers[param.name]?.text =
+                                    newValue.toString();
+                              },
+                              style: IconButton.styleFrom(
+                                backgroundColor: Colors.red.withValues(
+                                  alpha: 0.15,
+                                ),
+                                foregroundColor: Colors.red.shade300,
+                              ),
+                            ),
                           ),
-                          child: Text(
-                            _formatParamValue(botService.currentParamValues[param.name] ?? param.defaultValue, param.type),
-                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-                            textAlign: TextAlign.center,
-                            overflow: TextOverflow.ellipsis,
+                          const SizedBox(width: 4),
+                          // Değer gösterimi
+                          Expanded(
+                            child: Container(
+                              height: 24,
+                              alignment: Alignment.center,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF131722),
+                                borderRadius: BorderRadius.circular(3),
+                              ),
+                              child: Text(
+                                _formatParamValue(
+                                  botService.currentParamValues[param.name] ??
+                                      param.defaultValue,
+                                  param.type,
+                                ),
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                textAlign: TextAlign.center,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      // Arttır butonu
-                      SizedBox(
-                        width: 24,
-                        height: 24,
-                        child: IconButton(
-                          icon: const Icon(Icons.add, size: 12),
-                          padding: EdgeInsets.zero,
-                          onPressed: () {
-                            final rawValue = botService.currentParamValues[param.name] ?? param.defaultValue;
-                            final currentValue = _parseParamValue(rawValue, param.type);
-                            final step = param.type == 'int' ? 1 : 0.1;
-                            final newValue = param.type == 'int'
-                              ? (currentValue as int) + step.toInt()
-                              : (currentValue as double) + step;
-                            botService.updateParamValue(param.name, newValue);
-                            botService.paramControllers[param.name]?.text = newValue.toString();
-                          },
-                          style: IconButton.styleFrom(
-                            backgroundColor: Colors.green.withValues(alpha: 0.15),
-                            foregroundColor: Colors.green.shade300,
+                          const SizedBox(width: 4),
+                          // Arttır butonu
+                          SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: IconButton(
+                              icon: const Icon(Icons.add, size: 12),
+                              padding: EdgeInsets.zero,
+                              onPressed: () {
+                                final rawValue =
+                                    botService.currentParamValues[param.name] ??
+                                    param.defaultValue;
+                                final currentValue = _parseParamValue(
+                                  rawValue,
+                                  param.type,
+                                );
+                                final step = param.type == 'int' ? 1 : 0.1;
+                                final newValue = param.type == 'int'
+                                    ? (currentValue as int) + step.toInt()
+                                    : (currentValue as double) + step;
+                                botService.updateParamValue(
+                                  param.name,
+                                  newValue,
+                                );
+                                botService.paramControllers[param.name]?.text =
+                                    newValue.toString();
+                              },
+                              style: IconButton.styleFrom(
+                                backgroundColor: Colors.green.withValues(
+                                  alpha: 0.15,
+                                ),
+                                foregroundColor: Colors.green.shade300,
+                              ),
+                            ),
                           ),
-                        ),
+                        ],
                       ),
-                    ],
-                  ),
-              ],
-            ),
-          ),
-        );
-      }).toList(),
+                  ],
+                ),
+              ),
+            );
+          })
+          .toList(),
     );
   }
+
   Widget _buildQuickStatsRow(DetailedPerformanceReport report) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceAround,
       children: [
         _buildQuickStat(
-            'Total Getiri',
-            '${report.totalReturn.toStringAsFixed(1)}%',
-            report.totalReturn > 0 ? Colors.green : Colors.red),
-        _buildQuickStat('Win Rate', '${report.winRate.toStringAsFixed(1)}%',
-            Colors.blue),
+          'Total Getiri',
+          '${report.totalReturn.toStringAsFixed(1)}%',
+          report.totalReturn > 0 ? Colors.green : Colors.red,
+        ),
         _buildQuickStat(
-            'İşlemler', '${report.totalTrades}', Colors.white70),
+          'Win Rate',
+          '${report.winRate.toStringAsFixed(1)}%',
+          Colors.blue,
+        ),
+        _buildQuickStat('İşlemler', '${report.totalTrades}', Colors.white70),
       ],
     );
   }
@@ -1742,15 +1896,23 @@ class _StrategyHomePageState extends State<StrategyHomePage>
   Widget _buildQuickStat(String label, String value, Color color) {
     return Column(
       children: [
-        Text(label,
-            style: const TextStyle(color: Colors.white70, fontSize: 12)),
+        Text(
+          label,
+          style: const TextStyle(color: Colors.white70, fontSize: 12),
+        ),
         const SizedBox(height: 4),
-        Text(value,
-            style: TextStyle(
-                color: color, fontSize: 16, fontWeight: FontWeight.bold)),
+        Text(
+          value,
+          style: TextStyle(
+            color: color,
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
       ],
     );
   }
+
   Widget _buildMetricTile(String label, String value, Color color) {
     return Container(
       padding: const EdgeInsets.all(8),
@@ -1763,14 +1925,21 @@ class _StrategyHomePageState extends State<StrategyHomePage>
         children: [
           FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text(value,
-                style: TextStyle(
-                    color: color, fontSize: 16, fontWeight: FontWeight.bold)),
+            child: Text(
+              value,
+              style: TextStyle(
+                color: color,
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           ),
           const SizedBox(height: 4),
-          Text(label,
-              style: const TextStyle(fontSize: 12, color: Colors.white70),
-              textAlign: TextAlign.center),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 12, color: Colors.white70),
+            textAlign: TextAlign.center,
+          ),
         ],
       ),
     );
@@ -1789,7 +1958,10 @@ class _StrategyHomePageState extends State<StrategyHomePage>
           children: [
             Icon(Icons.restart_alt, color: Colors.orange, size: 28),
             const SizedBox(width: 12),
-            const Text('Varsayılan Değerlere Dön', style: TextStyle(fontSize: 14),),
+            const Text(
+              'Varsayılan Değerlere Dön',
+              style: TextStyle(fontSize: 14),
+            ),
           ],
         ),
         content: Column(
@@ -1865,10 +2037,7 @@ class _StrategyHomePageState extends State<StrategyHomePage>
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Hata: $e'),
-            backgroundColor: Colors.red,
-          ),
+          SnackBar(content: Text('Hata: $e'), backgroundColor: Colors.red),
         );
       }
     }
@@ -1913,7 +2082,11 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                       const SizedBox(width: 8),
                       const Text(
                         'Bu işlem şunları yapacak:',
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.blue),
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.blue,
+                        ),
                       ),
                     ],
                   ),
@@ -1944,43 +2117,59 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                         const SizedBox(width: 8),
                         const Text(
                           'Aktif Edilecek Parametreler:',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white70),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white70,
+                          ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 8),
                     ...botService.strategyParams
-                        .where((param) => param.name.toLowerCase() != 'confidence')  // Exclude confidence
+                        .where(
+                          (param) => param.name.toLowerCase() != 'confidence',
+                        ) // Exclude confidence
                         .take(5)
                         .map((param) {
-                      final value = botService.currentParamValues[param.name] ?? param.defaultValue;
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              '${param.label}:',
-                              style: const TextStyle(fontSize: 11, color: Colors.white60),
+                          final value =
+                              botService.currentParamValues[param.name] ??
+                              param.defaultValue;
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  '${param.label}:',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: Colors.white60,
+                                  ),
+                                ),
+                                Text(
+                                  value.toString(),
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: Colors.greenAccent,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
                             ),
-                            Text(
-                              value.toString(),
-                              style: const TextStyle(
-                                fontSize: 11,
-                                color: Colors.greenAccent,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }).toList(),
+                          );
+                        })
+                        .toList(),
                     if (botService.strategyParams.length > 5)
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
                         child: Text(
                           '...ve ${botService.strategyParams.length - 5} parametre daha',
-                          style: const TextStyle(fontSize: 10, color: Colors.white38, fontStyle: FontStyle.italic),
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: Colors.white38,
+                            fontStyle: FontStyle.italic,
+                          ),
                         ),
                       ),
                   ],
@@ -2015,7 +2204,9 @@ class _StrategyHomePageState extends State<StrategyHomePage>
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Arka plan servisi sadece Android ve iOS\'ta destekleniyor. Lütfen mobil cihazda test edin.'),
+            content: Text(
+              'Arka plan servisi sadece Android ve iOS\'ta destekleniyor. Lütfen mobil cihazda test edin.',
+            ),
             backgroundColor: Colors.orange,
             duration: Duration(seconds: 4),
           ),
@@ -2084,10 +2275,7 @@ class _StrategyHomePageState extends State<StrategyHomePage>
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Hata: $e'),
-            backgroundColor: Colors.red,
-          ),
+          SnackBar(content: Text('Hata: $e'), backgroundColor: Colors.red),
         );
       }
     }
@@ -2099,15 +2287,16 @@ class _StrategyHomePageState extends State<StrategyHomePage>
       padding: const EdgeInsets.only(left: 8, top: 4),
       child: Row(
         children: [
-          Icon(Icons.check_circle, size: 14, color: Colors.green.withValues(alpha: 0.7)),
+          Icon(
+            Icons.check_circle,
+            size: 14,
+            color: Colors.green.withValues(alpha: 0.7),
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               text,
-              style: const TextStyle(
-                fontSize: 12,
-                color: Colors.white70,
-              ),
+              style: const TextStyle(fontSize: 12, color: Colors.white70),
             ),
           ),
         ],
@@ -2117,22 +2306,27 @@ class _StrategyHomePageState extends State<StrategyHomePage>
 
   void _showErrorDialog(BuildContext context, TradingBotService botService) {
     showDialog(
-        context: context,
-        builder: (context) => AlertDialog(
-          backgroundColor: const Color(0xFF2a2e39),
-          title: const Text('Hata'),
-          content: Text(botService.lastError ?? 'Bilinmeyen hata'),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Tamam'))
-          ],
-        ));
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF2a2e39),
+        title: const Text('Hata'),
+        content: Text(botService.lastError ?? 'Bilinmeyen hata'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Tamam'),
+          ),
+        ],
+      ),
+    );
   }
 
   // ✅ YENİ: AI Optimizasyonunu çalıştırır ve sonucu gösterir
   Future<void> _runAiOptimization(TradingBotService botService) async {
-    final aiOptimizerService = Provider.of<AiOptimizerService>(context, listen: false);
+    final aiOptimizerService = Provider.of<AiOptimizerService>(
+      context,
+      listen: false,
+    );
     final hasApiKey = await aiOptimizerService.hasApiKey();
 
     if (!hasApiKey) {
@@ -2153,7 +2347,9 @@ class _StrategyHomePageState extends State<StrategyHomePage>
           canPop: false, // Geri tuşunu devre dışı bırak
           child: AlertDialog(
             backgroundColor: const Color(0xFF1e222d),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
             title: const Row(
               children: [
                 Icon(Icons.auto_awesome, color: Color(0xFF8A2BE2)),
@@ -2232,15 +2428,15 @@ class _StrategyHomePageState extends State<StrategyHomePage>
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(message),
-            backgroundColor: e.toString().contains('iptal') ? Colors.orange : Colors.red,
+            backgroundColor: e.toString().contains('iptal')
+                ? Colors.orange
+                : Colors.red,
           ),
         );
         print('Optimizasyon hatası: $e');
       }
     }
   }
-
-
 
   // ✅ YENİ: Optimizasyon ayarları dialog'u
   Future<Map<String, dynamic>?> _showOptimizationSettingsDialog() async {
@@ -2253,12 +2449,14 @@ class _StrategyHomePageState extends State<StrategyHomePage>
       builder: (context) => StatefulBuilder(
         builder: (context, setState) => AlertDialog(
           backgroundColor: const Color(0xFF1e222d),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
           title: const Row(
             children: [
               Icon(Icons.settings, color: Color(0xFF8A2BE2)),
               SizedBox(width: 12),
-              Text('Optimizasyon Ayarları'),
+              Text('AI Tuning'),
             ],
           ),
           content: SingleChildScrollView(
@@ -2308,7 +2506,8 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                       selected: selectedAlgorithm == 'grid',
                       selectedColor: Colors.blue,
                       onSelected: (selected) {
-                        if (selected) setState(() => selectedAlgorithm = 'grid');
+                        if (selected)
+                          setState(() => selectedAlgorithm = 'grid');
                       },
                     ),
                     ChoiceChip(
@@ -2323,7 +2522,8 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                       selected: selectedAlgorithm == 'genetic',
                       selectedColor: Colors.green,
                       onSelected: (selected) {
-                        if (selected) setState(() => selectedAlgorithm = 'genetic');
+                        if (selected)
+                          setState(() => selectedAlgorithm = 'genetic');
                       },
                     ),
                   ],
@@ -2340,8 +2540,8 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                     selectedAlgorithm == 'ai'
                         ? '🤖 AI: Gemini yapay zekası en iyi parametreleri önerir (Hızlı)'
                         : selectedAlgorithm == 'grid'
-                            ? '📊 Grid: Tüm kombinasyonları sistematik test eder (En kapsamlı)'
-                            : '🧬 Genetic: Evrimsel algoritma ile optimum bulur (Dengeli)',
+                        ? '📊 Grid: Tüm kombinasyonları sistematik test eder (En kapsamlı)'
+                        : '🧬 Genetic: Evrimsel algoritma ile optimum bulur (Dengeli)',
                     style: const TextStyle(fontSize: 11, color: Colors.white60),
                   ),
                 ),
@@ -2381,7 +2581,8 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                       selected: selectedMetric == 'winrate',
                       selectedColor: const Color(0xFF8A2BE2),
                       onSelected: (selected) {
-                        if (selected) setState(() => selectedMetric = 'winrate');
+                        if (selected)
+                          setState(() => selectedMetric = 'winrate');
                       },
                     ),
                     ChoiceChip(
@@ -2389,7 +2590,8 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                       selected: selectedMetric == 'profitfactor',
                       selectedColor: const Color(0xFF8A2BE2),
                       onSelected: (selected) {
-                        if (selected) setState(() => selectedMetric = 'profitfactor');
+                        if (selected)
+                          setState(() => selectedMetric = 'profitfactor');
                       },
                     ),
                   ],
@@ -2424,11 +2626,17 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                   decoration: BoxDecoration(
                     color: Colors.orange.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.orange.withValues(alpha: 0.3)),
+                    border: Border.all(
+                      color: Colors.orange.withValues(alpha: 0.3),
+                    ),
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.info_outline, color: Colors.orange, size: 20),
+                      const Icon(
+                        Icons.info_outline,
+                        color: Colors.orange,
+                        size: 20,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -2511,7 +2719,11 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                   ),
                   child: Column(
                     children: [
-                      const Icon(Icons.celebration, color: Colors.green, size: 40),
+                      const Icon(
+                        Icons.celebration,
+                        color: Colors.green,
+                        size: 40,
+                      ),
                       const SizedBox(height: 8),
                       const Text(
                         'En İyi Performans',
@@ -2546,9 +2758,9 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                           Icon(Icons.tune, color: Color(0xFF8A2BE2), size: 20),
                           SizedBox(width: 8),
                           Text(
-                            'Optimize Edilmiş Parametreler',
+                            'Yeni Parametreler',
                             style: TextStyle(
-                              fontSize: 16,
+                              fontSize: 14,
                               fontWeight: FontWeight.bold,
                               color: Color(0xFF8A2BE2),
                             ),
@@ -2556,38 +2768,40 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                         ],
                       ),
                       const SizedBox(height: 12),
-                      ...result.bestParameters.entries.map((e) => Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 6),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  '${e.key}:',
-                                  style: const TextStyle(fontSize: 14),
+                      ...result.bestParameters.entries.map(
+                        (e) => Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                '${e.key}:',
+                                style: const TextStyle(fontSize: 14),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 4,
                                 ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white10,
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                  child: Text(
-                                    e.value is int
-                                        ? e.value.toString()
-                                        : (e.value as double).toStringAsFixed(1),
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      color: Colors.greenAccent,
-                                      fontFamily: 'monospace',
-                                    ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white10,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  e.value is int
+                                      ? e.value.toString()
+                                      : (e.value as double).toStringAsFixed(1),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.greenAccent,
+                                    fontFamily: 'monospace',
                                   ),
                                 ),
-                              ],
-                            ),
-                          )),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -2600,7 +2814,9 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                       'Tüm Test Sonuçları',
                       style: TextStyle(fontWeight: FontWeight.bold),
                     ),
-                    subtitle: Text('${testResults.length} farklı kombinasyon test edildi'),
+                    subtitle: Text(
+                      '${testResults.length} farklı kombinasyon test edildi',
+                    ),
                     children: [
                       Container(
                         constraints: const BoxConstraints(maxHeight: 300),
@@ -2609,8 +2825,10 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                           itemCount: testResults.length,
                           itemBuilder: (context, index) {
                             final test = testResults[index];
-                            final params = test['parameters'] as Map<String, dynamic>;
-                            final metrics = test['metrics'] as Map<String, double>;
+                            final params =
+                                test['parameters'] as Map<String, dynamic>;
+                            final metrics =
+                                test['metrics'] as Map<String, double>;
                             final profit = metrics['totalProfit'] ?? 0.0;
                             final winRate = metrics['winRate'] ?? 0.0;
 
@@ -2629,66 +2847,85 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                                   child: Text(
                                     '#${index + 1}',
                                     style: TextStyle(
-                                      color: profit > 0 ? Colors.green : Colors.red,
+                                      color: profit > 0
+                                          ? Colors.green
+                                          : Colors.red,
                                       fontSize: 12,
                                     ),
                                   ),
                                 ),
                                 title: Text(
-                                  '\$${ profit.toStringAsFixed(2)}',
+                                  '\$${profit.toStringAsFixed(2)}',
                                   style: TextStyle(
                                     fontWeight: FontWeight.bold,
-                                    color: profit > 0 ? Colors.green : Colors.red,
+                                    color: profit > 0
+                                        ? Colors.green
+                                        : Colors.red,
                                   ),
                                 ),
                                 subtitle: Text(
                                   'Win Rate: ${winRate.toStringAsFixed(1)}%',
                                   style: const TextStyle(fontSize: 11),
                                 ),
-                                trailing: const Icon(Icons.chevron_right, size: 16),
+                                trailing: const Icon(
+                                  Icons.chevron_right,
+                                  size: 16,
+                                ),
                                 onTap: () {
                                   // Detayları göster
                                   showDialog(
                                     context: context,
                                     builder: (context) => AlertDialog(
                                       backgroundColor: const Color(0xFF1e222d),
-                                      title: Text('Test #${index + 1} Detayları'),
+                                      title: Text(
+                                        'Test #${index + 1} Detayları',
+                                      ),
                                       content: SingleChildScrollView(
                                         child: Column(
                                           mainAxisSize: MainAxisSize.min,
-                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
                                           children: [
                                             const Text(
                                               'Parametreler:',
-                                              style: TextStyle(fontWeight: FontWeight.bold),
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                              ),
                                             ),
                                             const SizedBox(height: 8),
-                                            ...params.entries.map((e) => Text(
-                                                  '  ${e.key}: ${e.value}',
-                                                  style: const TextStyle(
-                                                    fontFamily: 'monospace',
-                                                    fontSize: 12,
-                                                  ),
-                                                )),
+                                            ...params.entries.map(
+                                              (e) => Text(
+                                                '  ${e.key}: ${e.value}',
+                                                style: const TextStyle(
+                                                  fontFamily: 'monospace',
+                                                  fontSize: 12,
+                                                ),
+                                              ),
+                                            ),
                                             const SizedBox(height: 12),
                                             const Text(
                                               'Metrikler:',
-                                              style: TextStyle(fontWeight: FontWeight.bold),
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                              ),
                                             ),
                                             const SizedBox(height: 8),
-                                            ...metrics.entries.map((e) => Text(
-                                                  '  ${e.key}: ${e.value.toStringAsFixed(2)}',
-                                                  style: const TextStyle(
-                                                    fontFamily: 'monospace',
-                                                    fontSize: 12,
-                                                  ),
-                                                )),
+                                            ...metrics.entries.map(
+                                              (e) => Text(
+                                                '  ${e.key}: ${e.value.toStringAsFixed(2)}',
+                                                style: const TextStyle(
+                                                  fontFamily: 'monospace',
+                                                  fontSize: 12,
+                                                ),
+                                              ),
+                                            ),
                                           ],
                                         ),
                                       ),
                                       actions: [
                                         TextButton(
-                                          onPressed: () => Navigator.pop(context),
+                                          onPressed: () =>
+                                              Navigator.pop(context),
                                           child: const Text('Kapat'),
                                         ),
                                       ],
@@ -2719,7 +2956,11 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                     children: [
                       const Row(
                         children: [
-                          Icon(Icons.analytics, size: 16, color: Colors.white70),
+                          Icon(
+                            Icons.analytics,
+                            size: 16,
+                            color: Colors.white70,
+                          ),
                           SizedBox(width: 8),
                           Text(
                             'Detaylı Rapor',
@@ -2730,7 +2971,10 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                       const SizedBox(height: 8),
                       Text(
                         result.optimizationDetails,
-                        style: const TextStyle(fontSize: 11, fontFamily: 'monospace'),
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontFamily: 'monospace',
+                        ),
                       ),
                     ],
                   ),
@@ -2742,7 +2986,9 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                   decoration: BoxDecoration(
                     color: Colors.green.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.green.withValues(alpha: 0.3)),
+                    border: Border.all(
+                      color: Colors.green.withValues(alpha: 0.3),
+                    ),
                   ),
                   child: const Row(
                     children: [
@@ -2772,7 +3018,9 @@ class _StrategyHomePageState extends State<StrategyHomePage>
           ),
           ElevatedButton.icon(
             onPressed: () {
-              Clipboard.setData(ClipboardData(text: result.optimizationDetails));
+              Clipboard.setData(
+                ClipboardData(text: result.optimizationDetails),
+              );
               Navigator.pop(context);
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
@@ -2793,10 +3041,11 @@ class _StrategyHomePageState extends State<StrategyHomePage>
     );
   }
 
-
   // ✅ YENİ: API key ayarlama dialog'u
   void _showApiKeySetupDialog(TradingBotService botService) {
-    final controller = TextEditingController(text: 'AIzaSyCDMz7LFjJTBwuf9Rx2Dw8q-X8l5t48Iis');
+    final controller = TextEditingController(
+      text: 'AIzaSyCDMz7LFjJTBwuf9Rx2Dw8q-X8l5t48Iis',
+    );
 
     showDialog(
       context: context,
@@ -2887,7 +3136,11 @@ class _StrategyHomePageState extends State<StrategyHomePage>
   }
 
   // ✅ YENİ: Arkaplan servisi tab
-  Widget _buildBackgroundTab(BuildContext context, TradingBotService botService, StrategyStorageService strategyService) {
+  Widget _buildBackgroundTab(
+    BuildContext context,
+    TradingBotService botService,
+    StrategyStorageService strategyService,
+  ) {
     return FutureBuilder<bool>(
       future: (Platform.isAndroid || Platform.isIOS)
           ? FlutterForegroundTask.isRunningService
@@ -2910,7 +3163,11 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                     children: [
                       Row(
                         children: [
-                          Icon(Icons.info_outline, color: Colors.orange, size: 24),
+                          Icon(
+                            Icons.info_outline,
+                            color: Colors.orange,
+                            size: 24,
+                          ),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Text(
@@ -2936,7 +3193,8 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                           Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (context) => const ActiveStrategiesScreen(),
+                              builder: (context) =>
+                                  const ActiveStrategiesScreen(),
                             ),
                           );
                         },
@@ -2966,7 +3224,11 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                         children: [
                           Row(
                             children: [
-                              const Icon(Icons.currency_bitcoin, color: Colors.orange, size: 32),
+                              const Icon(
+                                Icons.currency_bitcoin,
+                                color: Colors.orange,
+                                size: 32,
+                              ),
                               const SizedBox(width: 12),
                               Expanded(
                                 child: Column(
@@ -2980,7 +3242,9 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                                       ),
                                     ),
                                     Text(
-                                      binanceService.isTestnet ? 'Testnet Modu' : 'Mainnet Modu',
+                                      binanceService.isTestnet
+                                          ? 'Testnet Modu'
+                                          : 'Mainnet Modu',
                                       style: const TextStyle(
                                         fontSize: 12,
                                         color: Colors.white60,
@@ -2990,7 +3254,10 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                                 ),
                               ),
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 6,
+                                ),
                                 decoration: BoxDecoration(
                                   color: binanceService.isConfigured
                                       ? Colors.green.withValues(alpha: 0.2)
@@ -2998,11 +3265,15 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                                 child: Text(
-                                  binanceService.isConfigured ? 'Yapılandırıldı' : 'Yapılandırılmadı',
+                                  binanceService.isConfigured
+                                      ? 'Yapılandırıldı'
+                                      : 'Yapılandırılmadı',
                                   style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.bold,
-                                    color: binanceService.isConfigured ? Colors.green : Colors.orange,
+                                    color: binanceService.isConfigured
+                                        ? Colors.green
+                                        : Colors.orange,
                                   ),
                                 ),
                               ),
@@ -3018,14 +3289,22 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                                     decoration: BoxDecoration(
                                       color: Colors.blue.withValues(alpha: 0.1),
                                       borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(color: Colors.blue.withValues(alpha: 0.3)),
+                                      border: Border.all(
+                                        color: Colors.blue.withValues(
+                                          alpha: 0.3,
+                                        ),
+                                      ),
                                     ),
                                     child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
                                         const Text(
                                           'Bakiye',
-                                          style: TextStyle(fontSize: 11, color: Colors.white60),
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: Colors.white60,
+                                          ),
                                         ),
                                         const SizedBox(height: 4),
                                         Text(
@@ -3051,24 +3330,37 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                                       borderRadius: BorderRadius.circular(8),
                                       border: Border.all(
                                         color: binanceService.isTradingEnabled
-                                            ? Colors.green.withValues(alpha: 0.3)
-                                            : Colors.grey.withValues(alpha: 0.3),
+                                            ? Colors.green.withValues(
+                                                alpha: 0.3,
+                                              )
+                                            : Colors.grey.withValues(
+                                                alpha: 0.3,
+                                              ),
                                       ),
                                     ),
                                     child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
                                         const Text(
                                           'Trading',
-                                          style: TextStyle(fontSize: 11, color: Colors.white60),
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: Colors.white60,
+                                          ),
                                         ),
                                         const SizedBox(height: 4),
                                         Text(
-                                          binanceService.isTradingEnabled ? 'Aktif' : 'Pasif',
+                                          binanceService.isTradingEnabled
+                                              ? 'Aktif'
+                                              : 'Pasif',
                                           style: TextStyle(
                                             fontSize: 16,
                                             fontWeight: FontWeight.bold,
-                                            color: binanceService.isTradingEnabled ? Colors.green : Colors.grey,
+                                            color:
+                                                binanceService.isTradingEnabled
+                                                ? Colors.green
+                                                : Colors.grey,
                                           ),
                                         ),
                                       ],
@@ -3083,21 +3375,30 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                               title: const Text('Global Otomatik Trading'),
                               subtitle: const Text(
                                 'Tüm stratejiler için ana anahtar (kapalıysa hiçbir strateji işlem yapamaz)',
-                                style: TextStyle(fontSize: 11, color: Colors.white60),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.white60,
+                                ),
                               ),
                               value: binanceService.isTradingEnabled,
                               onChanged: binanceService.isConfigured
                                   ? (value) async {
-                                      await binanceService.setTradingEnabled(value);
+                                      await binanceService.setTradingEnabled(
+                                        value,
+                                      );
                                       if (context.mounted) {
-                                        ScaffoldMessenger.of(context).showSnackBar(
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
                                           SnackBar(
                                             content: Text(
                                               value
                                                   ? '✅ Global trading aktif edildi'
                                                   : '⏸️ Global trading durduruldu',
                                             ),
-                                            backgroundColor: value ? Colors.green : Colors.orange,
+                                            backgroundColor: value
+                                                ? Colors.green
+                                                : Colors.orange,
                                           ),
                                         );
                                       }
@@ -3112,12 +3413,17 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (context) => const BinanceFuturesSettingsScreen(),
+                                  builder: (context) =>
+                                      const BinanceFuturesSettingsScreen(),
                                 ),
                               );
                             },
                             icon: const Icon(Icons.settings),
-                            label: Text(binanceService.isConfigured ? 'API Ayarlarını Düzenle' : 'API Ayarlarını Yap'),
+                            label: Text(
+                              binanceService.isConfigured
+                                  ? 'API Ayarlarını Düzenle'
+                                  : 'API Ayarlarını Yap',
+                            ),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: Colors.blue,
                               minimumSize: const Size.fromHeight(44),
@@ -3132,8 +3438,8 @@ class _StrategyHomePageState extends State<StrategyHomePage>
 
               const SizedBox(height: 16),
 
-                  // Servis durumu kartı
-                  Card(
+              // Servis durumu kartı
+              Card(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(
@@ -3152,7 +3458,9 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  isRunning ? 'Arkaplan Servisi Aktif' : 'Arkaplan Servisi Kapalı',
+                                  isRunning
+                                      ? 'Arkaplan Servisi Aktif'
+                                      : 'Arkaplan Servisi Kapalı',
                                   style: const TextStyle(
                                     fontSize: 20,
                                     fontWeight: FontWeight.bold,
@@ -3160,8 +3468,8 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                                 ),
                                 Text(
                                   isRunning
-                                    ? 'Sinyaller arka planda takip ediliyor'
-                                    : 'Servisi başlatmak için yukarıdaki butona basın',
+                                      ? 'Sinyaller arka planda takip ediliyor'
+                                      : 'Servisi başlatmak için yukarıdaki butona basın',
                                   style: const TextStyle(
                                     fontSize: 12,
                                     color: Colors.white60,
@@ -3179,10 +3487,14 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                               }
                               setState(() {});
                             },
-                            icon: Icon(isRunning ? Icons.stop : Icons.play_arrow),
+                            icon: Icon(
+                              isRunning ? Icons.stop : Icons.play_arrow,
+                            ),
                             label: Text(isRunning ? 'Durdur' : 'Başlat'),
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: isRunning ? Colors.red : Colors.green,
+                              backgroundColor: isRunning
+                                  ? Colors.red
+                                  : Colors.green,
                             ),
                           ),
                         ],
@@ -3210,7 +3522,11 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                       children: [
                         Row(
                           children: [
-                            Icon(Icons.playlist_play, color: Colors.green, size: 28),
+                            Icon(
+                              Icons.playlist_play,
+                              color: Colors.green,
+                              size: 28,
+                            ),
                             const SizedBox(width: 12),
                             const Expanded(
                               child: Text(
@@ -3234,7 +3550,8 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                             Navigator.push(
                               context,
                               MaterialPageRoute(
-                                builder: (context) => const ActiveStrategiesScreen(),
+                                builder: (context) =>
+                                    const ActiveStrategiesScreen(),
                               ),
                             );
                           },
@@ -3300,7 +3617,11 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                                 child: Center(
                                   child: Column(
                                     children: [
-                                      Icon(Icons.notifications_off, size: 48, color: Colors.white30),
+                                      Icon(
+                                        Icons.notifications_off,
+                                        size: 48,
+                                        color: Colors.white30,
+                                      ),
                                       SizedBox(height: 12),
                                       Text(
                                         'Henüz sinyal yok',
@@ -3331,16 +3652,23 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                                       ? DateTime.parse(signal['timestamp'])
                                       : DateTime.now();
                                   final timeAgo = _formatSignalTime(timestamp);
-                                  final signalType = signal['type'] ?? 'Unknown';
+                                  final signalType =
+                                      signal['type'] ?? 'Unknown';
                                   final symbol = signal['symbol'] ?? '?';
-                                  final price = signal['price']?.toString() ?? '0';
-                                  final strategyName = signal['strategyName'] ?? 'Unknown';
+                                  final price =
+                                      signal['price']?.toString() ?? '0';
+                                  final strategyName =
+                                      signal['strategyName'] ?? 'Unknown';
 
                                   return ListTile(
                                     dense: true,
                                     leading: Icon(
-                                      signalType == 'BUY' ? Icons.arrow_upward : Icons.arrow_downward,
-                                      color: signalType == 'BUY' ? Colors.green : Colors.red,
+                                      signalType == 'BUY'
+                                          ? Icons.arrow_upward
+                                          : Icons.arrow_downward,
+                                      color: signalType == 'BUY'
+                                          ? Colors.green
+                                          : Colors.red,
                                       size: 20,
                                     ),
                                     title: Text(
@@ -3349,7 +3677,10 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                                     ),
                                     subtitle: Text(
                                       '$strategyName • $timeAgo',
-                                      style: const TextStyle(fontSize: 11, color: Colors.white60),
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        color: Colors.white60,
+                                      ),
                                     ),
                                   );
                                 }),
@@ -3394,10 +3725,7 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                       const Divider(),
                       const Text(
                         'Arkaplan servisi, grafik ekranında seçili olan strateji ve sembolü kullanır.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.white60,
-                        ),
+                        style: TextStyle(fontSize: 12, color: Colors.white60),
                       ),
                       const SizedBox(height: 12),
                       ElevatedButton.icon(
@@ -3464,7 +3792,9 @@ class _StrategyHomePageState extends State<StrategyHomePage>
         for (var status in statusList) {
           final strategyId = status['id'];
           if (strategyId != null) {
-            final signalsJsonList = prefs.getStringList('background_signals_$strategyId');
+            final signalsJsonList = prefs.getStringList(
+              'background_signals_$strategyId',
+            );
             if (signalsJsonList != null) {
               for (var jsonStr in signalsJsonList) {
                 try {

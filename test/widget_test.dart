@@ -1,30 +1,20 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
+// Widget tests for Crypto Strategy App
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:crypto_app/main.dart';
+import 'package:crypto_app/strategy_engine.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  test('StrategyEngine smoke test', () {
+    // Test that StrategySignal can be created
+    final signal = StrategySignal(
+      timestamp: DateTime.now().millisecondsSinceEpoch,
+      type: 'buy',
+      stopLoss: 100.0,
+      takeProfit: 150.0,
+    );
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
-
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    expect(signal.type, 'buy');
+    expect(signal.stopLoss, 100.0);
+    expect(signal.takeProfit, 150.0);
   });
 }

@@ -11,8 +11,8 @@ class RiskManager {
   double _portfolioValue = 10000;
   bool _isRiskLimitReached = false;
 
-  List<CompletedTrade> _tradeHistory = [];
-  List<double> _equityCurve = [10000];
+  final List<CompletedTrade> _tradeHistory = [];
+  final List<double> _equityCurve = [10000];
 
   // Getters
   double get maxRiskPerTrade => _maxRiskPerTrade;

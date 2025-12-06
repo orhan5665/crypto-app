@@ -1,0 +1,41 @@
+# Build çıktıları
+build/
+.dart_tool/
+*.apk
+*.aab
+*.ipa
+
+# Bağımlılıklar
+.pub-cache/
+node_modules/
+.gradle/
+
+# IDE dosyaları
+.vscode/
+.idea/
+*.iml
+
+# Test kapsamı
+coverage/
+
+# Log dosyaları
+*.log
+
+# Büyük asset dosyaları (gerekirse düzenleyin)
+*.zip
+*.tar.gz
+assets/images/large/
+assets/videos/
+
+# Android/iOS build klasörleri
+android/build/
+android/.gradle/
+android/gradle/
+ios/build/
+ios/Pods/
+ios/.symlinks/
+
+# Yedek dosyalar
+*.backup
+*.bak
+*~

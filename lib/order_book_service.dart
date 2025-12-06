@@ -118,7 +118,7 @@ class OrderBookService {
       final symbol = _currentSymbol.toLowerCase();
 
       // Order Book WebSocket
-      final depthUri = Uri.parse('wss://stream.binance.com:9443/ws/${symbol}@depth10@100ms');
+      final depthUri = Uri.parse('wss://stream.binance.com:9443/ws/$symbol@depth10@100ms');
       _depthChannel = WebSocketChannel.connect(depthUri);
 
       _depthSubscription = _depthChannel!.stream.listen(
@@ -135,7 +135,7 @@ class OrderBookService {
       );
 
       // Recent Trades WebSocket
-      final tradesUri = Uri.parse('wss://stream.binance.com:9443/ws/${symbol}@trade');
+      final tradesUri = Uri.parse('wss://stream.binance.com:9443/ws/$symbol@trade');
       _tradesChannel = WebSocketChannel.connect(tradesUri);
 
       _tradesSubscription = _tradesChannel!.stream.listen(

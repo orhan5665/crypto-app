@@ -55,7 +55,10 @@ class NotificationService {
     required String symbol,
     required String signalType,
     required double price,
+    String? strategyName,
   }) async {
+    print('[NotificationService] 📢 showSignalNotification called: $symbol $signalType @ $price (${strategyName ?? "no strategy"})');
+
     if (!_isInitialized) {
       print('[NotificationService] ⚠️ Not initialized, skipping notification');
       return;
@@ -84,7 +87,8 @@ class NotificationService {
       );
 
       final title = '🚨 $symbol Sinyali';
-      final body = '$signalType @ \$${price.toStringAsFixed(2)}';
+      final strategyInfo = strategyName != null ? ' ($strategyName)' : '';
+      final body = '$signalType @ \$${price.toStringAsFixed(2)}$strategyInfo';
 
       await _flutterLocalNotificationsPlugin.show(
         DateTime.now().millisecond,
@@ -102,14 +106,23 @@ class NotificationService {
 
 
   Future<void> initForBackground() async {
-    const AndroidInitializationSettings initializationSettingsAndroid =
-    AndroidInitializationSettings('@mipmap/ic_launcher');
+    try {
+      const AndroidInitializationSettings initializationSettingsAndroid =
+      AndroidInitializationSettings('@mipmap/ic_launcher');
 
-    const InitializationSettings initializationSettings =
-    InitializationSettings(android: initializationSettingsAndroid);
+      const InitializationSettings initializationSettings =
+      InitializationSettings(android: initializationSettingsAndroid);
 
-    // initialize işlemi sırasında callback verilmez
-    // çünkü arka planda UI interaction olmaz
-    await _flutterLocalNotificationsPlugin.initialize(initializationSettings);
+      // initialize işlemi sırasında callback verilmez
+      // çünkü arka planda UI interaction olmaz
+      await _flutterLocalNotificationsPlugin.initialize(initializationSettings);
+
+      _isInitialized = true;
+      print('[NotificationService] ✅ Background init successful');
+    } catch (e) {
+      print('[NotificationService] ⚠️ Background init error: $e');
+      // Hata olsa bile devam et
+      _isInitialized = true;
+    }
   }
 }

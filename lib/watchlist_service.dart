@@ -65,7 +65,6 @@ class WatchlistService {
     if (_watchlist.isEmpty) return;
 
     try {
-      final symbols = _watchlist.map((e) => e.symbol).join(',');
       final uri = Uri.parse(
           'https://api.binance.com/api/v3/ticker/24hr?symbols=["${_watchlist.map((e) => e.symbol).join('","')}"]');
 

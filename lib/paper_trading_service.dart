@@ -45,10 +45,13 @@ class PaperTradingService {
     double? takeProfit,
   }) async {
     try {
+      print('[PaperTrading] Pozisyon açılıyor: $symbol $type @ \$${price.toStringAsFixed(2)} (size: $size)');
       final requiredMargin = price * size;
+      final totalUsedMargin = _positions.fold(0.0, (sum, p) => sum + (p.entryPrice * p.size));
+      final availableBalance = totalEquity - totalUsedMargin;
 
-      if (requiredMargin > _balance) {
-        print('[PaperTrading] ❌ Yetersiz bakiye: \$${_balance.toStringAsFixed(2)} < \$${requiredMargin.toStringAsFixed(2)}');
+      if (requiredMargin > availableBalance) {
+        print('[PaperTrading] ❌ Yetersiz bakiye (equity: \$${totalEquity.toStringAsFixed(2)}, used: \$${totalUsedMargin.toStringAsFixed(2)}): \$${availableBalance.toStringAsFixed(2)} < \$${requiredMargin.toStringAsFixed(2)}');
         return false;
       }
 
@@ -100,8 +103,11 @@ class PaperTradingService {
           ? ((exitPrice - position.entryPrice) / position.entryPrice) * 100
           : ((position.entryPrice - exitPrice) / position.entryPrice) * 100;
 
+      print('[PaperTrading] Pozisyon kapatılıyor: ${position.symbol} @ \$${exitPrice.toStringAsFixed(2)} (P&L: \$${pnl.toStringAsFixed(2)}, Sebep: $reason)');
       // Bakiyeyi güncelle
+      final double oldBalance = _balance;
       _balance += (position.entryPrice * position.size) + pnl;
+      print('[PaperTrading] Bakiye güncellendi: \$${oldBalance.toStringAsFixed(2)} -> \$${_balance.toStringAsFixed(2)}');
 
       // İşlem geçmişine ekle
       final trade = PaperTrade(
@@ -146,6 +152,7 @@ class PaperTradingService {
       if (position.stopLoss != null) {
         if ((position.type == 'long' && currentPrice <= position.stopLoss!) ||
             (position.type == 'short' && currentPrice >= position.stopLoss!)) {
+          print('[PaperTrading] Stop-loss tetiklendi: ${position.symbol} @ \$${currentPrice.toStringAsFixed(2)}');
           closePosition(position.id, currentPrice, reason: 'stop_loss');
           hasChanges = true;
           continue;
@@ -156,6 +163,7 @@ class PaperTradingService {
       if (position.takeProfit != null) {
         if ((position.type == 'long' && currentPrice >= position.takeProfit!) ||
             (position.type == 'short' && currentPrice <= position.takeProfit!)) {
+          print('[PaperTrading] Take-profit tetiklendi: ${position.symbol} @ \$${currentPrice.toStringAsFixed(2)}');
           closePosition(position.id, currentPrice, reason: 'take_profit');
           hasChanges = true;
           continue;

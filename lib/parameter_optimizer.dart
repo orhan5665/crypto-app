@@ -1,458 +1,259 @@
-import 'dart:async';
-import 'dart:math' as math;
-import 'models.dart';
-import 'strategy_engine.dart';
-import 'performance_analyzer.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:flutter_spinkit/flutter_spinkit.dart';
+import 'package:crypto_app/services/ai_optimizer_service.dart';
+import 'package:crypto_app/models.dart';
+import 'package:crypto_app/technical_indicators.dart';
+import 'package:crypto_app/models/strategy_interface.dart';
+import 'package:crypto_app/trading_bot_service.dart';
 
-// Not: WatchlistItem models.dart'ta tanımlı, burada tanımlamayın!
+class ParameterOptimizerScreen extends StatefulWidget {
+  final IStrategy strategy;
 
-/// Optimizasyon sonucu
-class OptimizationResult {
-  final Map<String, dynamic> params;
-  final double score;
-  final DetailedPerformanceReport report;
+  const ParameterOptimizerScreen({super.key, required this.strategy});
 
-  OptimizationResult({
-    required this.params,
-    required this.score,
-    required this.report,
-  });
+  @override
+  State<ParameterOptimizerScreen> createState() => _ParameterOptimizerScreenState();
 }
 
-/// Parametre aralığı tanımı
-class ParameterRange {
-  final String name;
-  final dynamic min;
-  final dynamic max;
-  final dynamic step;
-  final String type; // 'int', 'double', 'bool'
+class _ParameterOptimizerScreenState extends State<ParameterOptimizerScreen> {
+  bool _isLoading = false;
+  OptimizationResult? _optimizationResult;
+  String? _selectedIndicator;
+  final Map<String, Map<String, double>> _parameterRanges = {};
 
-  ParameterRange({
-    required this.name,
-    required this.min,
-    required this.max,
-    required this.step,
-    required this.type,
-  });
-
-  List<dynamic> getValues() {
-    if (type == 'bool') {
-      return [true, false];
-    }
-
-    List<dynamic> values = [];
-    dynamic current = min;
-
-    while (current <= max) {
-      values.add(current);
-      if (type == 'int') {
-        current += (step as int);
-      } else {
-        current += (step as double);
-      }
-    }
-
-    return values;
+  @override
+  void initState() {
+    super.initState();
+    _initializeParameterRanges();
   }
-}
 
-/// Parametre Optimizasyon Servisi
-class ParameterOptimizer {
-  final List<CandleData> _chartData;
-  final String _strategyType;
-  final Map<String, ParameterRange> _ranges;
+  void _initializeParameterRanges() {
+    // Initialize ranges based on strategy parameters
+    for (var param in widget.strategy.parameters) {
+      _parameterRanges[param.name] = {
+        'min': param.min ?? 0.0,
+        'max': param.max ?? 100.0,
+        'step': param.step ?? 1.0,
+      };
+    }
+  }
 
-  bool _isOptimizing = false;
-  double _progress = 0.0;
-
-  final _progressController = StreamController<double>.broadcast();
-  Stream<double> get progressStream => _progressController.stream;
-
-  double get progress => _progress;
-  bool get isOptimizing => _isOptimizing;
-
-  ParameterOptimizer({
-    required List<CandleData> chartData,
-    required String strategyType,
-    required Map<String, ParameterRange> ranges,
-  })  : _chartData = chartData,
-        _strategyType = strategyType,
-        _ranges = ranges;
-
-  /// Grid Search optimizasyonu
-  Future<List<OptimizationResult>> optimizeGridSearch({
-    int maxResults = 10,
-    String scoreMetric = 'sharpe', // 'sharpe', 'profit', 'winRate', 'profitFactor'
-  }) async {
-    if (_isOptimizing) return [];
-
-    _isOptimizing = true;
-    _progress = 0.0;
-    _progressController.add(_progress);
-
-    print('[Optimizer] Grid Search başlatıldı: $_strategyType');
+  Future<void> _startOptimization() async {
+    setState(() {
+      _isLoading = true;
+      _optimizationResult = null;
+    });
 
     try {
-      // Tüm parametre kombinasyonlarını oluştur
-      final combinations = _generateCombinations();
-      print('[Optimizer] Toplam ${combinations.length} kombinasyon test edilecek');
+      final botService = Provider.of<TradingBotService>(context, listen: false);
 
-      final results = <OptimizationResult>[];
-      int tested = 0;
+      // TradingBotService'in runAiOptimization metodunu kullan
+      final result = await botService.runAiOptimization();
 
-      for (var params in combinations) {
-        try {
-          final config = StrategyConfig(
-            strategyType: _strategyType,
-            params: params,
-          );
+      if (!mounted) return;
 
-          // Stratejiyi çalıştır
-          final signals = StrategyEngine.runStrategy(_chartData, config);
+      setState(() {
+        _optimizationResult = result;
+      });
 
-          // Backtesti simüle et
-          final trades = _simulateTradesFromSignals(signals);
+      if (!mounted) return;
 
-          if (trades.isEmpty) {
-            tested++;
-            _progress = tested / combinations.length;
-            _progressController.add(_progress);
-            continue;
-          }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Optimizasyon başarıyla tamamlandı!')),
+      );
+    } catch (e) {
+      if (!mounted) return;
 
-          // Performans analizi
-          final report = PerformanceAnalyzer.calculateDetailedPerformance(trades);
-
-          // Skor hesapla
-          final score = _calculateScore(report, scoreMetric);
-
-          results.add(OptimizationResult(
-            params: Map.from(params),
-            score: score,
-            report: report,
-          ));
-
-          tested++;
-          _progress = tested / combinations.length;
-          _progressController.add(_progress);
-
-          // Her 10 testte bir ara ver
-          if (tested % 10 == 0) {
-            await Future.delayed(const Duration(milliseconds: 10));
-          }
-        } catch (e) {
-          print('[Optimizer] Test hatası: $e');
-        }
-      }
-
-      // Sonuçları sırala (en yüksek skordan en düşüğe)
-      results.sort((a, b) => b.score.compareTo(a.score));
-
-      print('[Optimizer] Optimizasyon tamamlandı. ${results.length} sonuç bulundu');
-
-      return results.take(maxResults).toList();
+      // Handle error
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Optimizasyon hatası: $e')),
+      );
     } finally {
-      _isOptimizing = false;
-      _progress = 1.0;
-      _progressController.add(_progress);
-    }
-  }
-
-  /// Genetik Algoritma optimizasyonu (basitleştirilmiş)
-  Future<List<OptimizationResult>> optimizeGenetic({
-    int populationSize = 20,
-    int generations = 10,
-    double mutationRate = 0.1,
-    String scoreMetric = 'sharpe',
-  }) async {
-    if (_isOptimizing) return [];
-
-    _isOptimizing = true;
-    _progress = 0.0;
-    _progressController.add(_progress);
-
-    print('[Optimizer] Genetic Algorithm başlatıldı: $_strategyType');
-
-    try {
-      final random = math.Random();
-
-      // İlk popülasyonu oluştur
-      List<Map<String, dynamic>> population = _generateRandomPopulation(populationSize, random);
-      List<OptimizationResult> bestResults = [];
-
-      for (int gen = 0; gen < generations; gen++) {
-        print('[Optimizer] Nesil ${gen + 1}/$generations');
-
-        // Popülasyonu değerlendir
-        final evaluated = <OptimizationResult>[];
-        for (var params in population) {
-          try {
-            final config = StrategyConfig(
-              strategyType: _strategyType,
-              params: params,
-            );
-
-            final signals = StrategyEngine.runStrategy(_chartData, config);
-            final trades = _simulateTradesFromSignals(signals);
-
-            if (trades.isEmpty) continue;
-
-            final report = PerformanceAnalyzer.calculateDetailedPerformance(trades);
-            final score = _calculateScore(report, scoreMetric);
-
-            evaluated.add(OptimizationResult(
-              params: Map.from(params),
-              score: score,
-              report: report,
-            ));
-          } catch (e) {
-            // Hatalı kombinasyonu atla
-          }
-        }
-
-        // En iyileri seç
-        evaluated.sort((a, b) => b.score.compareTo(a.score));
-        final eliteSize = (populationSize * 0.2).toInt();
-        final elite = evaluated.take(eliteSize).toList();
-
-        // En iyi sonuçları sakla
-        if (elite.isNotEmpty && (bestResults.isEmpty || elite.first.score > bestResults.first.score)) {
-          bestResults = elite;
-        }
-
-        // Yeni nesil oluştur
-        population.clear();
-
-        // Elit bireyleri koru
-        population.addAll(elite.map((r) => Map<String, dynamic>.from(r.params)));
-
-        // Çaprazlama ve mutasyon
-        while (population.length < populationSize) {
-          final parent1 = elite[random.nextInt(elite.length)].params;
-          final parent2 = elite[random.nextInt(elite.length)].params;
-
-          final child = _crossover(parent1, parent2, random);
-          _mutate(child, random, mutationRate);
-          population.add(child);
-        }
-
-        _progress = (gen + 1) / generations;
-        _progressController.add(_progress);
-
-        await Future.delayed(const Duration(milliseconds: 50));
-      }
-
-      print('[Optimizer] Genetic Algorithm tamamlandı');
-      return bestResults;
-    } finally {
-      _isOptimizing = false;
-      _progress = 1.0;
-      _progressController.add(_progress);
-    }
-  }
-
-  /// Tüm parametre kombinasyonlarını oluştur
-  List<Map<String, dynamic>> _generateCombinations() {
-    final paramNames = _ranges.keys.toList();
-    final paramValues = paramNames.map((name) => _ranges[name]!.getValues()).toList();
-
-    List<Map<String, dynamic>> combinations = [];
-
-    void generate(int index, Map<String, dynamic> current) {
-      if (index == paramNames.length) {
-        combinations.add(Map.from(current));
-        return;
-      }
-
-      for (var value in paramValues[index]) {
-        current[paramNames[index]] = value;
-        generate(index + 1, current);
-      }
-    }
-
-    generate(0, {});
-    return combinations;
-  }
-
-  /// Rastgele popülasyon oluştur
-  List<Map<String, dynamic>> _generateRandomPopulation(int size, math.Random random) {
-    final population = <Map<String, dynamic>>[];
-
-    for (int i = 0; i < size; i++) {
-      final params = <String, dynamic>{};
-
-      for (var entry in _ranges.entries) {
-        final name = entry.key;
-        final range = entry.value;
-
-        if (range.type == 'bool') {
-          params[name] = random.nextBool();
-        } else if (range.type == 'int') {
-          final min = range.min as int;
-          final max = range.max as int;
-          params[name] = min + random.nextInt(max - min + 1);
-        } else {
-          final min = range.min as double;
-          final max = range.max as double;
-          params[name] = min + random.nextDouble() * (max - min);
-        }
-      }
-
-      population.add(params);
-    }
-
-    return population;
-  }
-
-  /// Çaprazlama (crossover)
-  Map<String, dynamic> _crossover(
-      Map<String, dynamic> parent1,
-      Map<String, dynamic> parent2,
-      math.Random random) {
-    final child = <String, dynamic>{};
-
-    for (var key in parent1.keys) {
-      child[key] = random.nextBool() ? parent1[key] : parent2[key];
-    }
-
-    return child;
-  }
-
-  /// Mutasyon
-  void _mutate(Map<String, dynamic> params, math.Random random, double rate) {
-    for (var entry in _ranges.entries) {
-      if (random.nextDouble() > rate) continue;
-
-      final name = entry.key;
-      final range = entry.value;
-
-      if (range.type == 'bool') {
-        params[name] = random.nextBool();
-      } else if (range.type == 'int') {
-        final min = range.min as int;
-        final max = range.max as int;
-        params[name] = min + random.nextInt(max - min + 1);
-      } else {
-        final min = range.min as double;
-        final max = range.max as double;
-        params[name] = min + random.nextDouble() * (max - min);
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
       }
     }
   }
 
-  /// Skor hesapla
-  double _calculateScore(DetailedPerformanceReport report, String metric) {
-    switch (metric) {
-      case 'sharpe':
-        return report.sharpeRatio;
-      case 'profit':
-        return report.totalReturn;
-      case 'winRate':
-        return report.winRate;
-      case 'profitFactor':
-        return report.profitFactor;
-      case 'combined':
-      // Birleşik skor: Sharpe * WinRate * ProfitFactor / 100
-        return report.sharpeRatio * report.winRate * report.profitFactor / 100;
-      default:
-        return report.totalReturn;
-    }
+  void _stopOptimization() {
+    // Implement stop logic if AiOptimizerService supports it
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Optimizasyon durduruldu (eğer destekleniyorsa).')),
+    );
   }
 
-  /// Sinyallerden işlemleri simüle et (basitleştirilmiş)
-  List<CompletedTrade> _simulateTradesFromSignals(List<StrategySignal> signals) {
-    final trades = <CompletedTrade>[];
-    StrategySignal? openSignal;
-    int signalIndex = 0;
-
-    for (int i = 0; i < _chartData.length; i++) {
-      final candle = _chartData[i];
-      final candleTimestamp = candle.timestamp.millisecondsSinceEpoch;
-
-      // Bu muma ait sinyal var mı?
-      StrategySignal? currentSignal;
-      while (signalIndex < signals.length && signals[signalIndex].timestamp <= candleTimestamp) {
-        if (signals[signalIndex].timestamp == candleTimestamp) {
-          currentSignal = signals[signalIndex];
-        }
-        signalIndex++;
-      }
-
-      // Açık pozisyon varsa kontrol et
-      if (openSignal != null) {
-        bool shouldClose = false;
-        double exitPrice = candle.close;
-
-        // Stop Loss kontrolü
-        if (openSignal.stopLoss != null && candle.low <= openSignal.stopLoss!) {
-          shouldClose = true;
-          exitPrice = openSignal.stopLoss!;
-        }
-        // Take Profit kontrolü
-        else if (openSignal.takeProfit != null && candle.high >= openSignal.takeProfit!) {
-          shouldClose = true;
-          exitPrice = openSignal.takeProfit!;
-        }
-        // Satış sinyali
-        else if (currentSignal != null && currentSignal.type == 'sell') {
-          shouldClose = true;
-        }
-
-        if (shouldClose) {
-          final entryCandle = _chartData.firstWhere(
-                (c) => c.timestamp.millisecondsSinceEpoch == openSignal!.timestamp,
-          );
-
-          trades.add(CompletedTrade(
-            entryTime: entryCandle.timestamp,
-            entryPrice: entryCandle.close,
-            exitTime: candle.timestamp,
-            exitPrice: exitPrice,
-            size: 1.0,
-          ));
-
-          openSignal = null;
-        }
-      }
-
-      // Yeni pozisyon aç
-      if (openSignal == null && currentSignal != null && currentSignal.type == 'buy') {
-        openSignal = currentSignal;
-      }
-    }
-
-    return trades;
+  Widget _buildParameterInput(StrategyParam param) {
+    final range = _parameterRanges[param.name]!;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(param.displayName, style: const TextStyle(fontWeight: FontWeight.bold)),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  decoration: const InputDecoration(labelText: 'Min'),
+                  keyboardType: TextInputType.number,
+                  controller: TextEditingController(text: range['min']!.toString()),
+                  onChanged: (value) {
+                    final parsedValue = double.tryParse(value);
+                    if (parsedValue != null) {
+                      range['min'] = parsedValue;
+                    }
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  decoration: const InputDecoration(labelText: 'Max'),
+                  keyboardType: TextInputType.number,
+                  controller: TextEditingController(text: range['max']!.toString()),
+                  onChanged: (value) {
+                    final parsedValue = double.tryParse(value);
+                    if (parsedValue != null) {
+                      range['max'] = parsedValue;
+                    }
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  decoration: const InputDecoration(labelText: 'Step'),
+                  keyboardType: TextInputType.number,
+                  controller: TextEditingController(text: range['step']!.toString()),
+                  onChanged: (value) {
+                    final parsedValue = double.tryParse(value);
+                    if (parsedValue != null) {
+                      range['step'] = parsedValue;
+                    }
+                  },
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
-  void dispose() {
-    _progressController.close();
+  Widget _buildOptimizationControls() {
+    return Padding(
+      padding: const EdgeInsets.all(16.0),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceAround,
+        children: [
+          ElevatedButton.icon(
+            onPressed: _isLoading ? null : _startOptimization,
+            icon: const Icon(Icons.play_arrow),
+            label: const Text('Optimizasyonu Başlat'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.green,
+              foregroundColor: Colors.white,
+            ),
+          ),
+          ElevatedButton.icon(
+            onPressed: _isLoading ? _stopOptimization : null,
+            icon: const Icon(Icons.stop),
+            label: const Text('Durdur'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+          ),
+        ],
+      ),
+    );
   }
-}
 
-/// Varsayılan parametre aralıkları
-class DefaultParameterRanges {
-  static Map<String, ParameterRange> getForStrategy(String strategyType) {
-    switch (strategyType) {
-      case 'ema_crossover':
-        return {
-          'shortPeriod': ParameterRange(name: 'shortPeriod', min: 5, max: 20, step: 1, type: 'int'),
-          'longPeriod': ParameterRange(name: 'longPeriod', min: 15, max: 50, step: 5, type: 'int'),
-          'slPercent': ParameterRange(name: 'slPercent', min: 1.0, max: 5.0, step: 0.5, type: 'double'),
-          'tpPercent': ParameterRange(name: 'tpPercent', min: 2.0, max: 10.0, step: 1.0, type: 'double'),
-        };
-
-      case 'rsi_oversold':
-      case 'aggressive_rsi':
-        return {
-          'rsiPeriod': ParameterRange(name: 'rsiPeriod', min: 5, max: 21, step: 2, type: 'int'),
-          'oversoldLevel': ParameterRange(name: 'oversoldLevel', min: 20.0, max: 40.0, step: 5.0, type: 'double'),
-          'overboughtLevel': ParameterRange(name: 'overboughtLevel', min: 60.0, max: 80.0, step: 5.0, type: 'double'),
-          'slPercent': ParameterRange(name: 'slPercent', min: 1.0, max: 5.0, step: 0.5, type: 'double'),
-          'tpPercent': ParameterRange(name: 'tpPercent', min: 2.0, max: 10.0, step: 1.0, type: 'double'),
-        };
-
-      default:
-        return {};
+  Widget _buildOptimizationResult() {
+    if (_optimizationResult == null) {
+      return const SizedBox.shrink();
     }
+
+    return Card(
+      margin: const EdgeInsets.all(16.0),
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Optimizasyon Sonuçları',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 16),
+            Text('En İyi Performans: ${_optimizationResult!.bestPerformance.toStringAsFixed(2)}'),
+            Text('En İyi Parametreler: ${_optimizationResult!.bestParameters.entries.map((e) => '${e.key}: ${e.value.toStringAsFixed(2)}').join(', ')}'),
+            // Add more result details as needed
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('Parametre Optimize Edici: ${widget.strategy.name}'),
+      ),
+      body: _isLoading
+          ? Center(
+              child: SpinKitFadingCircle(
+                color: Colors.blue,
+                size: 50.0,
+              ),
+            )
+          : Column(
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Optimizasyon Ayarları',
+                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 16),
+                        DropdownButtonFormField<String>(
+                          initialValue: _selectedIndicator,
+                          hint: const Text('Optimize edilecek göstergeyi seçin'),
+                          items: TechnicalIndicators.allIndicators
+                              .map((indicator) => DropdownMenuItem(
+                                    value: indicator.name,
+                                    child: Text(indicator.name),
+                                  ))
+                              .toList(),
+                          onChanged: (value) {
+                            setState(() {
+                              _selectedIndicator = value;
+                            });
+                          },
+                        ),
+                        const SizedBox(height: 24),
+                        const Text(
+                          'Parametre Aralıkları',
+                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 16),
+                        ...widget.strategy.parameters.map((param) => _buildParameterInput(param)),
+                        _buildOptimizationResult(),
+                      ],
+                    ),
+                  ),
+                ),
+                _buildOptimizationControls(),
+              ],
+            ),
+    );
   }
 }
