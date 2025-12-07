@@ -1722,11 +1722,213 @@ class _StrategyHomePageState extends State<StrategyHomePage>
 
           const SizedBox(height: 16),
 
+          // Binance Futures API Section
+          _buildBinanceApiSection(context),
+
+          const SizedBox(height: 16),
+
           // Background Tasks Section
           _buildBackgroundTasksSection(
               context, botService, strategyService),
         ],
       ),
+    );
+  }
+
+  /// Binance API configuration section for Settings tab
+  Widget _buildBinanceApiSection(BuildContext context) {
+    return Consumer<BinanceFuturesService>(
+      builder: (context, binanceService, child) {
+        return Card(
+          color: Colors.blue.withValues(alpha: 0.1),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Header
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.currency_bitcoin,
+                      color: Colors.orange,
+                      size: 32,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Binance Futures API',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          Text(
+                            binanceService.isTestnet
+                                ? 'Testnet Modu'
+                                : 'Mainnet Modu',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Colors.white60,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: binanceService.isConfigured
+                            ? Colors.green.withValues(alpha: 0.2)
+                            : Colors.orange.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        binanceService.isConfigured
+                            ? 'Yapılandırıldı'
+                            : 'Yapılandırılmadı',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: binanceService.isConfigured
+                              ? Colors.green
+                              : Colors.orange,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+
+                // Account info and trading toggle (if configured)
+                if (binanceService.isConfigured) ...[
+                  const Divider(height: 24),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.05),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Hesap Bilgileri',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.white54,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              if (binanceService.accountInfo != null)
+                                Text(
+                                  'USDT: ${binanceService.accountInfo!['totalWalletBalance'] ?? '0'}',
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                )
+                              else
+                                const Text(
+                                  'Yükleniyor...',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    color: Colors.white54,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.05),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Global Trading',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.white54,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Switch(
+                                value: binanceService.isTradingEnabled,
+                                onChanged: binanceService.isConfigured
+                                    ? (value) async {
+                                        await binanceService
+                                            .setTradingEnabled(value);
+                                        if (context.mounted) {
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                value
+                                                    ? '✅ Global trading aktif edildi'
+                                                    : '⏸️ Global trading durduruldu',
+                                              ),
+                                              backgroundColor: value
+                                                  ? Colors.green
+                                                  : Colors.orange,
+                                            ),
+                                          );
+                                        }
+                                      }
+                                    : null,
+                                activeTrackColor: Colors.green,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+
+                const Divider(height: 24),
+
+                // Settings button
+                ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) =>
+                            const BinanceFuturesSettingsScreen(),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.settings),
+                  label: Text(
+                    binanceService.isConfigured
+                        ? 'API Ayarlarını Düzenle'
+                        : 'API Ayarlarını Yap',
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.blue,
+                    minimumSize: const Size.fromHeight(44),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
