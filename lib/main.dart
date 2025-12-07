@@ -1749,23 +1749,71 @@ class _StrategyHomePageState extends State<StrategyHomePage>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Row(
+                // Header with status
+                Row(
                   children: [
-                    Icon(Icons.cloud_queue, color: Colors.purple),
-                    SizedBox(width: 8),
-                    Text(
-                      'Arkaplan Görevleri',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
+                    Icon(
+                      isRunning ? Icons.check_circle : Icons.cancel,
+                      color: isRunning ? Colors.green : Colors.grey,
+                      size: 28,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            isRunning
+                                ? 'Arkaplan Servisi Aktif'
+                                : 'Arkaplan Servisi Kapalı',
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          Text(
+                            isRunning
+                                ? 'Sinyaller arka planda takip ediliyor'
+                                : 'Servisi başlatmak için butona basın',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Colors.white60,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
+
                 const SizedBox(height: 16),
-                if (isRunning) const BackgroundStatusCard(),
-                if (isRunning) const SizedBox(height: 16),
+
+                // Service control button
                 ElevatedButton.icon(
+                  onPressed: () async {
+                    if (isRunning) {
+                      await _stopForegroundTask();
+                    } else {
+                      await _startForegroundTask();
+                    }
+                    setState(() {});
+                  },
+                  icon: Icon(
+                    isRunning ? Icons.stop : Icons.play_arrow,
+                  ),
+                  label: Text(
+                    isRunning ? 'Servisi Durdur' : 'Servisi Başlat',
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: isRunning ? Colors.red : Colors.green,
+                    minimumSize: const Size(double.infinity, 48),
+                  ),
+                ),
+
+                const SizedBox(height: 12),
+
+                // Manage active strategies button
+                OutlinedButton.icon(
                   onPressed: () {
                     Navigator.push(
                       context,
@@ -1774,12 +1822,18 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                       ),
                     );
                   },
-                  icon: const Icon(Icons.play_arrow),
+                  icon: const Icon(Icons.edit),
                   label: const Text('Aktif Stratejileri Yönet'),
-                  style: ElevatedButton.styleFrom(
+                  style: OutlinedButton.styleFrom(
                     minimumSize: const Size(double.infinity, 48),
                   ),
                 ),
+
+                // Real-time status card (if running)
+                if (isRunning) ...[
+                  const SizedBox(height: 16),
+                  const BackgroundStatusCard(),
+                ],
               ],
             ),
           ),
