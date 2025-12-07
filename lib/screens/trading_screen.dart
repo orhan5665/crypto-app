@@ -8,7 +8,6 @@ import 'package:crypto_app/widgets/advanced_chart_widget.dart';
 import 'package:crypto_app/services/backtest_engine.dart';
 import 'package:crypto_app/services/strategy_manager.dart';
 import 'package:crypto_app/models/strategy_interface.dart';
-import 'package:intl/intl.dart';
 
 /// Trading Screen - Chart + Backtest + Performance
 ///
@@ -101,6 +100,42 @@ class TradingScreen extends StatelessWidget {
   // ============================================
 
   Widget _buildPriceHeader(TradingBotService botService) {
+    final List<String> supportedSymbols = [
+      'BTCUSDT',
+      'ETHUSDT',
+      'SOLUSDT',
+      'BNBUSDT',
+      'XRPUSDT',
+      'ADAUSDT',
+      'DOGEUSDT',
+      'AVAXUSDT',
+      'DOTUSDT',
+      'LINKUSDT',
+      'MATICUSDT',
+      'SHIBUSDT',
+      'LTCUSDT',
+      'TRXUSDT',
+      'UNIUSDT',
+      'ATOMUSDT',
+      'ETCUSDT',
+      'XLMUSDT',
+    ];
+    final List<String> supportedIntervals = [
+      '1m',
+      '3m',
+      '5m',
+      '15m',
+      '1h',
+      '4h',
+      '1d',
+    ];
+
+    // Eğer currentSymbol listede yoksa, listeye ekle (dynamic semboller için)
+    final currentSymbol = botService.currentSymbol;
+    if (!supportedSymbols.contains(currentSymbol)) {
+      supportedSymbols.add(currentSymbol);
+    }
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
@@ -116,55 +151,99 @@ class TradingScreen extends StatelessWidget {
       ),
       child: Row(
         children: [
-          // Live indicator
-          if (botService.isLive) ...[
-            Container(
-              width: 6,
-              height: 6,
-              decoration: const BoxDecoration(
-                color: Colors.greenAccent,
-                shape: BoxShape.circle,
-              ),
-            ),
-            const SizedBox(width: 6),
-            const Text(
-              'LIVE',
-              style: TextStyle(
-                color: Colors.greenAccent,
-                fontSize: 10,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(width: 12),
-          ],
-
-          // Symbol
-          Text(
-            botService.currentSymbol,
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-            ),
-          ),
-          const SizedBox(width: 8),
-
-          // Interval
+          // Coin ve interval seçicileri
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(
-              color: Colors.blue.withValues(alpha: 0.2),
-              borderRadius: BorderRadius.circular(4),
+              color: const Color(0xFF1e222d),
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: const Color(0xFF1e222d)),
             ),
-            child: Text(
-              botService.currentInterval,
-              style: const TextStyle(fontSize: 10, color: Colors.blueAccent),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (botService.isLive) ...[
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.greenAccent,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                DropdownButton<String>(
+                  value: currentSymbol,
+                  onChanged: (String? newValue) {
+                    if (newValue != null) {
+                      botService.updateSymbolUI(newValue);
+                    }
+                  },
+                  items: supportedSymbols.map<DropdownMenuItem<String>>((
+                    String value,
+                  ) {
+                    return DropdownMenuItem<String>(
+                      value: value,
+                      child: Text(value),
+                    );
+                  }).toList(),
+                  underline: const SizedBox.shrink(),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  dropdownColor: const Color(0xFF1e222d),
+                  isDense: true,
+                ),
+                const SizedBox(width: 4),
+                Container(width: 1, height: 16, color: Colors.white24),
+                const SizedBox(width: 4),
+                DropdownButton<String>(
+                  value: botService.currentInterval,
+                  onChanged: (String? newValue) {
+                    if (newValue != null) {
+                      botService.updateIntervalUI(newValue);
+                    }
+                  },
+                  items: supportedIntervals.map<DropdownMenuItem<String>>((
+                    String value,
+                  ) {
+                    return DropdownMenuItem<String>(
+                      value: value,
+                      child: Text(value),
+                    );
+                  }).toList(),
+                  underline: const SizedBox.shrink(),
+                  style: const TextStyle(fontSize: 12, color: Colors.white70),
+                  dropdownColor: const Color(0xFF1e222d),
+                  isDense: true,
+                ),
+              ],
             ),
           ),
+
           const Spacer(),
 
-          // Price change
-          if (botService.chartData.isNotEmpty) _buildPriceChange(botService),
+          // Fiyat bilgisi
+          if (botService.chartData.isNotEmpty) ...[
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  '\$${botService.chartData.last.close.toStringAsFixed(2)}',
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+                ),
+                if (botService.chartData.length > 1)
+                  _buildPriceChange(botService),
+              ],
+            ),
+          ],
         ],
       ),
     );
