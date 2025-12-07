@@ -8,6 +8,7 @@ import 'package:crypto_app/widgets/advanced_chart_widget.dart';
 import 'package:crypto_app/services/backtest_engine.dart';
 import 'package:crypto_app/services/strategy_manager.dart';
 import 'package:crypto_app/models/strategy_interface.dart';
+import 'package:crypto_app/utils/responsive.dart';
 
 /// Trading Screen - Chart + Backtest + Performance
 ///
@@ -608,10 +609,12 @@ class TradingScreen extends StatelessWidget {
     final report = botService.report!;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: EdgeInsets.symmetric(
+        horizontal: ResponsiveSpacing.horizontalPadding(context),
+      ),
       child: Card(
         child: Padding(
-          padding: const EdgeInsets.all(16.0),
+          padding: EdgeInsets.all(ResponsiveSpacing.cardPadding(context)),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -627,12 +630,22 @@ class TradingScreen extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               GridView.count(
-                crossAxisCount: 2,
+                crossAxisCount: ResponsiveGrid.crossAxisCount(
+                  context,
+                  mobile: 2,
+                  tablet: 3,
+                  desktop: 4,
+                ),
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 mainAxisSpacing: 10,
                 crossAxisSpacing: 10,
-                childAspectRatio: 2.4,
+                childAspectRatio: ResponsiveGrid.childAspectRatio(
+                  context,
+                  mobile: 2.4,
+                  tablet: 2.0,
+                  desktop: 2.5,
+                ),
                 children: [
                   _buildMetricTile(
                     'Net Kar',

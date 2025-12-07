@@ -10,6 +10,7 @@ import 'package:crypto_app/active_strategies_screen.dart';
 import 'package:crypto_app/screens/binance_futures_settings_screen.dart';
 import 'package:crypto_app/widgets/background_status_card.dart';
 import 'package:crypto_app/background_task_handler.dart';
+import 'package:crypto_app/utils/responsive.dart';
 
 /// Settings Screen - Application Settings
 ///
@@ -31,24 +32,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Consumer2<TradingBotService, StrategyStorageService>(
       builder: (context, botService, strategyService, child) {
         return SingleChildScrollView(
-          padding: const EdgeInsets.all(16.0),
+          padding: EdgeInsets.symmetric(
+            horizontal: ResponsiveSpacing.horizontalPadding(context),
+            vertical: ResponsiveSpacing.verticalPadding(context),
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // 1. API Key Section
               _buildApiKeySection(context),
 
-              const SizedBox(height: 16),
+              SizedBox(height: ResponsiveSpacing.sectionSpacing(context)),
 
               // 2. Backtest Settings Section
               _buildBacktestSettingsSection(botService),
 
-              const SizedBox(height: 16),
+              SizedBox(height: ResponsiveSpacing.sectionSpacing(context)),
 
               // 3. Binance Futures API Section
               _buildBinanceApiSection(context),
 
-              const SizedBox(height: 16),
+              SizedBox(height: ResponsiveSpacing.sectionSpacing(context)),
 
               // 4. Background Tasks Section
               _buildBackgroundTasksSection(context, botService, strategyService),
