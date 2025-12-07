@@ -9,6 +9,7 @@ import 'package:crypto_app/services/backtest_engine.dart';
 import 'package:crypto_app/services/strategy_manager.dart';
 import 'package:crypto_app/models/strategy_interface.dart';
 import 'package:crypto_app/utils/responsive.dart';
+import 'package:crypto_app/utils/accessibility.dart';
 
 /// Trading Screen - Chart + Backtest + Performance
 ///
@@ -341,66 +342,73 @@ class TradingScreen extends StatelessWidget {
                     activeStrategy.interval == botService.currentInterval,
               );
 
-              return SizedBox(
-                width: 90,
-                height: 40,
-                child: ElevatedButton(
-                  onPressed: (botService.isLoadingData || isCurrentlyActive)
-                      ? null
-                      : () => onRunStrategyInBackground(botService),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: isCurrentlyActive
-                        ? Colors.green.withValues(alpha: 0.15)
-                        : Colors.orange.withValues(alpha: 0.15),
-                    foregroundColor:
-                        isCurrentlyActive ? Colors.green : Colors.orange,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 8,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      side: BorderSide(
-                        color: isCurrentlyActive
-                            ? Colors.green.withValues(alpha: 0.3)
-                            : Colors.orange.withValues(alpha: 0.3),
+              return Semantics(
+                label: isCurrentlyActive
+                    ? 'Strateji aktif'
+                    : 'Stratejiyi arka planda çalıştır',
+                hint: isCurrentlyActive
+                    ? 'Bu strateji zaten arka planda çalışıyor'
+                    : 'Seçili stratejiyi arka planda çalıştırır',
+                button: true,
+                enabled: !botService.isLoadingData && !isCurrentlyActive,
+                child: SizedBox(
+                  width: 90,
+                  height: 40,
+                  child: ElevatedButton(
+                    onPressed: (botService.isLoadingData || isCurrentlyActive)
+                        ? null
+                        : () => onRunStrategyInBackground(botService),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: isCurrentlyActive
+                          ? Colors.green.withValues(alpha: 0.15)
+                          : Colors.orange.withValues(alpha: 0.15),
+                      foregroundColor:
+                          isCurrentlyActive ? Colors.green : Colors.orange,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 8,
                       ),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        isCurrentlyActive
-                            ? Icons.check_circle
-                            : Icons.play_arrow,
-                        size: 16,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        isCurrentlyActive ? 'ACTIVE' : 'RUN',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        side: BorderSide(
+                          color: isCurrentlyActive
+                              ? Colors.green.withValues(alpha: 0.3)
+                              : Colors.orange.withValues(alpha: 0.3),
                         ),
                       ),
-                    ],
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          isCurrentlyActive
+                              ? Icons.check_circle
+                              : Icons.play_arrow,
+                          size: 16,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          isCurrentlyActive ? 'ACTIVE' : 'RUN',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               );
             },
           ),
           const SizedBox(width: 8),
-          SizedBox(
-            width: 40,
-            height: 40,
-            child: IconButton(
-              icon: const Icon(Icons.tune, size: 18),
-              tooltip: 'Strateji Ayarları ve Backtest',
-              padding: EdgeInsets.zero,
-              onPressed: onShowStrategySettings,
-            ),
+          AccessibleIconButton(
+            icon: Icons.tune,
+            label: 'Strateji Ayarları',
+            hint: 'Strateji parametrelerini düzenle ve backtest çalıştır',
+            iconSize: 18,
+            onPressed: onShowStrategySettings,
           ),
         ],
       ),
@@ -557,37 +565,47 @@ class TradingScreen extends StatelessWidget {
           children: [
             // Backtest butonu
             Expanded(
-              child: ElevatedButton.icon(
-                onPressed: botService.isTesting || botService.isLoadingData
-                    ? null
-                    : () => botService.runBacktest(BacktestMode.LongShort),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.green.withValues(alpha: 0.15),
-                  foregroundColor: Colors.green,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    side: BorderSide(
-                      color: Colors.green.withValues(alpha: 0.3),
+              child: Semantics(
+                label: botService.isTesting
+                    ? 'Backtest çalışıyor'
+                    : 'Backtest çalıştır',
+                hint: botService.isTesting
+                    ? 'Strateji testi devam ediyor'
+                    : 'Seçili stratejiyi geçmiş verilerle test et',
+                button: true,
+                enabled: !botService.isTesting && !botService.isLoadingData,
+                child: ElevatedButton.icon(
+                  onPressed: botService.isTesting || botService.isLoadingData
+                      ? null
+                      : () => botService.runBacktest(BacktestMode.LongShort),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.green.withValues(alpha: 0.15),
+                    foregroundColor: Colors.green,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      side: BorderSide(
+                        color: Colors.green.withValues(alpha: 0.3),
+                      ),
                     ),
                   ),
-                ),
-                icon: botService.isTesting
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          valueColor:
-                              AlwaysStoppedAnimation<Color>(Colors.green),
-                        ),
-                      )
-                    : const Icon(Icons.play_arrow, size: 18),
-                label: Text(
-                  botService.isTesting ? 'TEST EDİLİYOR...' : 'BACKTEST',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
+                  icon: botService.isTesting
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            valueColor:
+                                AlwaysStoppedAnimation<Color>(Colors.green),
+                          ),
+                        )
+                      : const Icon(Icons.play_arrow, size: 18),
+                  label: Text(
+                    botService.isTesting ? 'TEST EDİLİYOR...' : 'BACKTEST',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ),
