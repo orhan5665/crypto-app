@@ -32,6 +32,7 @@ import 'package:crypto_app/widgets/advanced_chart_widget.dart';
 import 'package:crypto_app/widgets/strategy_settings_sheet.dart';
 import 'package:crypto_app/screens/strategy_guide_screen.dart';
 import 'package:crypto_app/services/guide_service.dart';
+import 'package:crypto_app/theme/app_theme.dart';
 
 final NotificationService notificationService = NotificationService();
 final WatchlistService watchlistService = WatchlistService();
@@ -100,30 +101,7 @@ class CryptoStrategyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Gelişmiş Kripto Strateji Uygulaması',
-      theme: ThemeData(
-        brightness: Brightness.dark,
-        primaryColor: const Color(0xFF1e222d),
-        scaffoldBackgroundColor: const Color(0xFF131722),
-        cardColor: const Color(0xFF1e222d),
-        dividerColor: Colors.white12,
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFF1e222d),
-          elevation: 0,
-        ),
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: const Color(0xFF131722),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(8),
-            borderSide: const BorderSide(color: Colors.white24),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(8),
-            borderSide: const BorderSide(color: Colors.blue),
-          ),
-        ),
-      ),
+      theme: buildAppTheme(),
       debugShowCheckedModeBanner: false,
       home: const StrategyHomePage(),
     );
@@ -143,7 +121,6 @@ class _StrategyHomePageState extends State<StrategyHomePage>
   Timer? _chartUpdateTimer;
   Timer? _initialLoadTimer;
   bool _hasLoadedChartData = false;
-  bool _isParamsPanelExpanded = false; // Parametre paneli açılışta kapalı
   bool _showScrollToEndButton = false; // "En sona git" butonu görünürlüğü
   bool _hasSetInitialZoom = false; // İlk zoom yapıldı mı?
 
@@ -300,9 +277,7 @@ class _StrategyHomePageState extends State<StrategyHomePage>
   void _openGuide() {
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => const StrategyGuideScreen(),
-      ),
+      MaterialPageRoute(builder: (context) => const StrategyGuideScreen()),
     );
   }
 
@@ -488,7 +463,8 @@ class _StrategyHomePageState extends State<StrategyHomePage>
         builder: (context, botService, strategyService, child) {
           return TabBarView(
             controller: _tabController,
-            physics: const NeverScrollableScrollPhysics(), // Tab swipe'ı kapat, grafik kaydırma öncelikli
+            physics:
+                const NeverScrollableScrollPhysics(), // Tab swipe'ı kapat, grafik kaydırma öncelikli
             children: [
               MarketListScreen(
                 onCoinTap: (tabIndex) {
@@ -625,33 +601,29 @@ class _StrategyHomePageState extends State<StrategyHomePage>
               // ✅ 2. STRATEJI KONTROL PANELI
               _buildStrategyControlsPanel(botService, strategyService),
 
-              // ✅ 3. YENİ: KOMPAKT PARAMETRE PANELİ (Collapsible)
-              if (botService.strategyParams.isNotEmpty)
-                _buildCollapsibleParamsPanel(botService),
-
-              // ✅ 4. GRAFIK
+              // ✅ 3. GRAFIK
               SizedBox(height: chartH, child: _buildChartWidget(botService)),
-              SizedBox(height: 50,)
+              SizedBox(height: 50),
             ],
           ),
         ),
-
-
 
         // SABİT BACKTEST BUTONU (Alt kısımda)
         Positioned(
           left: 0,
           right: 0,
           bottom: 0,
-          child: Column(children:[
-            // ✅ 5. İSTATİSTİKLER (eğer test sonucu varsa)
-            if (botService.report != null)
-              Padding(
-                padding: const EdgeInsets.all(2),
-                child: _buildQuickStatsRow(botService.report!),
-              ),
-            _buildStickyBacktestBar(botService)
-          ] ),
+          child: Column(
+            children: [
+              // ✅ 5. İSTATİSTİKLER (eğer test sonucu varsa)
+              if (botService.report != null)
+                Padding(
+                  padding: const EdgeInsets.all(2),
+                  child: _buildQuickStatsRow(botService.report!),
+                ),
+              _buildStickyBacktestBar(botService),
+            ],
+          ),
         ),
       ],
     );
@@ -715,7 +687,7 @@ class _StrategyHomePageState extends State<StrategyHomePage>
             decoration: BoxDecoration(
               color: const Color(0xFF1e222d),
               borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: Colors.white24),
+              border: Border.all(color: const Color(0xFF1e222d)),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -865,120 +837,6 @@ class _StrategyHomePageState extends State<StrategyHomePage>
     );
   }
 
-  /// ✅ YENİ: Collapsible Parametre Paneli (Grafik üzerinde, her zaman erişilebilir)
-  Widget _buildCollapsibleParamsPanel(TradingBotService botService) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeInOut,
-      decoration: BoxDecoration(
-        color: const Color(0xFF1e222d).withValues(alpha: 0.95),
-        border: const Border(bottom: BorderSide(color: Colors.white12)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Başlık ve toggle butonu
-          InkWell(
-            onTap: () {
-              setState(() {
-                _isParamsPanelExpanded = !_isParamsPanelExpanded;
-              });
-            },
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              child: Row(
-                children: [
-                  Icon(Icons.tune, color: Colors.blue, size: 18),
-                  const SizedBox(width: 8),
-                  const Text(
-                    'Parametreler',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const Spacer(),
-                  Icon(
-                    _isParamsPanelExpanded
-                        ? Icons.expand_less
-                        : Icons.expand_more,
-                    color: Colors.white70,
-                    size: 20,
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          // Parametreler (Collapsible)
-          if (_isParamsPanelExpanded) ...[
-            Container(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-              child: Column(
-                children: [
-                  // Parametreler - Kompakt grid layout
-                  _buildQuickParams(botService),
-
-                  const SizedBox(height: 12),
-
-                  // Aksiyon butonları - 2x2 grid
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _buildCompactActionButton(
-                          icon: Icons.save_outlined,
-                          label: 'Kaydet',
-                          color: Colors.green,
-                          onPressed: () =>
-                              _saveStrategyWithCurrentParams(botService),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _buildCompactActionButton(
-                          icon: Icons.restart_alt,
-                          label: 'Sıfırla',
-                          color: Colors.orange,
-                          onPressed: () =>
-                              _resetParametersToDefaults(botService),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _buildCompactActionButton(
-                          icon: Icons.auto_awesome,
-                          label: 'AI Optimize',
-                          color: const Color(0xFF8A2BE2),
-                          onPressed: botService.isOptimizing
-                              ? null
-                              : () => _runAiOptimization(botService),
-                          isLoading: botService.isOptimizing,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _buildCompactActionButton(
-                          icon: Icons.play_arrow,
-                          label: 'Çalıştır',
-                          color: Colors.blue,
-                          onPressed: () => _runStrategyInBackground(botService),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
 
   /// Kompakt aksiyon butonu
   Widget _buildCompactActionButton({
@@ -1039,7 +897,9 @@ class _StrategyHomePageState extends State<StrategyHomePage>
     }
 
     // Chart ilk yüklendiğinde son 150 mumu göster (sadece bir kere)
-    if (!_hasSetInitialZoom && botService.chartData.isNotEmpty && _hasLoadedChartData) {
+    if (!_hasSetInitialZoom &&
+        botService.chartData.isNotEmpty &&
+        _hasLoadedChartData) {
       // Chart engine otomatik olarak son mumları gösterir
       _hasSetInitialZoom = true;
       // setState'i build sonrasına ertele
@@ -1060,27 +920,8 @@ class _StrategyHomePageState extends State<StrategyHomePage>
           losingTrades: botService.losingTradeLines,
           indicators: botService.indicatorLines,
           showVolume: false,
-          backgroundColor: const Color(0xFF1E1E1E),
+          backgroundColor: const Color(0xFF1e222d),
         ),
-        // "Grafiği Yenile" butonu - en güncel verileri göster
-        if (_showScrollToEndButton)
-          Positioned(
-            right: 16,
-            top: 16,
-            child: FloatingActionButton.small(
-              onPressed: () async {
-                // Grafiği yenile - veriyi tekrar çek ve son 150 muma zoom yap
-                _hasSetInitialZoom = false;
-                await botService.fetchChartData();
-                if (mounted) {
-                  setState(() {});
-                }
-              },
-              backgroundColor: Colors.green.withValues(alpha: 0.8),
-              tooltip: 'Grafiği yenile ve en güncel mumları göster',
-              child: const Icon(Icons.refresh, size: 20),
-            ),
-          ),
       ],
     );
   }
@@ -1155,7 +996,6 @@ class _StrategyHomePageState extends State<StrategyHomePage>
       ),
     );
   }
-
 
   /// ✅ YENİ: Mevcut parametrelerle strateji kaydet
   Future<void> _saveStrategyWithCurrentParams(
