@@ -821,6 +821,71 @@ class _StrategyHomePageState extends State<StrategyHomePage>
           const SizedBox(width: 8),
           Expanded(child: _buildStrategyDropdown(botService, strategyService)),
           const SizedBox(width: 8),
+
+          // Live Trading Toggle Button
+          SizedBox(
+            width: 90,
+            height: 40,
+            child: ElevatedButton(
+              onPressed: botService.isLoadingData
+                  ? null
+                  : () {
+                      if (botService.isLive) {
+                        botService.stopLiveTrading();
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('⏸️ Canlı trading durduruldu'),
+                            backgroundColor: Colors.orange,
+                            duration: Duration(seconds: 2),
+                          ),
+                        );
+                      } else {
+                        botService.startLiveTrading();
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('▶️ Canlı trading başlatıldı'),
+                            backgroundColor: Colors.green,
+                            duration: Duration(seconds: 2),
+                          ),
+                        );
+                      }
+                    },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: botService.isLive
+                    ? Colors.red.withValues(alpha: 0.15)
+                    : Colors.green.withValues(alpha: 0.15),
+                foregroundColor: botService.isLive ? Colors.red : Colors.green,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  side: BorderSide(
+                    color: botService.isLive
+                        ? Colors.red.withValues(alpha: 0.3)
+                        : Colors.green.withValues(alpha: 0.3),
+                  ),
+                ),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    botService.isLive ? Icons.stop : Icons.play_arrow,
+                    size: 16,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    botService.isLive ? 'STOP' : 'LIVE',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
           SizedBox(
             width: 40,
             height: 40,
@@ -837,7 +902,6 @@ class _StrategyHomePageState extends State<StrategyHomePage>
       ),
     );
   }
-
 
   /// Kompakt aksiyon butonu
   Widget _buildCompactActionButton({
@@ -1531,7 +1595,9 @@ class _StrategyHomePageState extends State<StrategyHomePage>
 
   /// Analysis section for Trading tab
   Widget _buildAnalysisSection(
-      BuildContext context, TradingBotService botService) {
+    BuildContext context,
+    TradingBotService botService,
+  ) {
     final report = botService.report!;
 
     return Padding(
@@ -1548,10 +1614,7 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                   SizedBox(width: 8),
                   Text(
                     'Performance Metrics',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                 ],
               ),
@@ -1560,9 +1623,9 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                 crossAxisCount: 2,
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 16,
-                crossAxisSpacing: 16,
-                childAspectRatio: 2.5,
+                mainAxisSpacing: 10,
+                crossAxisSpacing: 10,
+                childAspectRatio: 2.4,
                 children: [
                   _buildMetricTile(
                     'Net Kar',
@@ -1728,8 +1791,7 @@ class _StrategyHomePageState extends State<StrategyHomePage>
           const SizedBox(height: 16),
 
           // Background Tasks Section
-          _buildBackgroundTasksSection(
-              context, botService, strategyService),
+          _buildBackgroundTasksSection(context, botService, strategyService),
         ],
       ),
     );
@@ -1871,11 +1933,13 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                                 value: binanceService.isTradingEnabled,
                                 onChanged: binanceService.isConfigured
                                     ? (value) async {
-                                        await binanceService
-                                            .setTradingEnabled(value);
+                                        await binanceService.setTradingEnabled(
+                                          value,
+                                        );
                                         if (context.mounted) {
-                                          ScaffoldMessenger.of(context)
-                                              .showSnackBar(
+                                          ScaffoldMessenger.of(
+                                            context,
+                                          ).showSnackBar(
                                             SnackBar(
                                               content: Text(
                                                 value
@@ -2000,12 +2064,8 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                     }
                     setState(() {});
                   },
-                  icon: Icon(
-                    isRunning ? Icons.stop : Icons.play_arrow,
-                  ),
-                  label: Text(
-                    isRunning ? 'Servisi Durdur' : 'Servisi Başlat',
-                  ),
+                  icon: Icon(isRunning ? Icons.stop : Icons.play_arrow),
+                  label: Text(isRunning ? 'Servisi Durdur' : 'Servisi Başlat'),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: isRunning ? Colors.red : Colors.green,
                     minimumSize: const Size(double.infinity, 48),
