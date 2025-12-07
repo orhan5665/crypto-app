@@ -6,6 +6,8 @@ import 'package:crypto_app/models.dart';
 import 'package:crypto_app/performance_analyzer.dart';
 import 'package:crypto_app/widgets/advanced_chart_widget.dart';
 import 'package:crypto_app/services/backtest_engine.dart';
+import 'package:crypto_app/services/strategy_manager.dart';
+import 'package:crypto_app/models/strategy_interface.dart';
 import 'package:intl/intl.dart';
 
 /// Trading Screen - Chart + Backtest + Performance
@@ -330,29 +332,93 @@ class TradingScreen extends StatelessWidget {
     TradingBotService botService,
     StrategyStorageService strategyService,
   ) {
-    return DropdownButtonFormField<String>(
-      value: botService.selectedDartStrategy,
-      decoration: const InputDecoration(
-        isDense: true,
-        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        border: OutlineInputBorder(),
+    // ✅ StrategyManager'dan TÜM stratejileri al (built-in + user)
+    final strategyManager = Provider.of<StrategyManager>(
+      context,
+      listen: false,
+    );
+    final allStrategies = strategyManager.allStrategies;
+
+    // Seçili stratejinin geçerli olup olmadığını kontrol et
+    String currentValue = botService.selectedDartStrategy;
+
+    // Eğer mevcut değer geçersizse, güvenli bir değer kullan
+    if (allStrategies.isEmpty) {
+      return const Text(
+        'Strateji yok',
+        style: TextStyle(color: Colors.white70, fontSize: 12),
+      );
+    }
+
+    final currentStrategy = strategyManager.getStrategyById(currentValue);
+    if (currentStrategy == null && allStrategies.isNotEmpty) {
+      currentValue = allStrategies.first.id;
+    }
+
+    // Aktif strateji göstergesi
+    final isActive = botService.activeStrategyId == currentValue;
+
+    return Container(
+      height: 30,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFF131722),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(
+          color: isActive ? Colors.green : Colors.white24,
+          width: isActive ? 2 : 1,
+        ),
       ),
-      items: botService.strategyParams.isEmpty
-          ? []
-          : [
-              DropdownMenuItem(
-                value: botService.selectedDartStrategy,
-                child: Text(
-                  botService.selectedDartStrategy,
-                  style: const TextStyle(fontSize: 12),
-                ),
-              ),
-            ],
-      onChanged: (value) {
-        if (value != null) {
-          botService.selectStrategy(value);
-        }
-      },
+      child: Row(
+        children: [
+          if (isActive) ...[
+            const Icon(Icons.check_circle, color: Colors.green, size: 14),
+            const SizedBox(width: 4),
+          ],
+          Expanded(
+            child: DropdownButton<String>(
+              value: currentValue,
+              isExpanded: true,
+              underline: const SizedBox(),
+              onChanged: (String? newValue) {
+                if (newValue != null) {
+                  // Strateji seç (built-in veya user)
+                  botService.selectStrategy(newValue);
+                }
+              },
+              items: allStrategies.map<DropdownMenuItem<String>>((strategy) {
+                return DropdownMenuItem<String>(
+                  value: strategy.id,
+                  child: Row(
+                    children: [
+                      // Strateji tipi göstergesi
+                      Icon(
+                        strategy.source == StrategySource.builtin
+                            ? Icons.code
+                            : Icons.edit,
+                        size: 14,
+                        color: strategy.source == StrategySource.builtin
+                            ? Colors.blue
+                            : Colors.orange,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          strategy.name,
+                          style: const TextStyle(fontSize: 11),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+              style: const TextStyle(fontSize: 11, color: Colors.white),
+              dropdownColor: const Color(0xFF1e222d),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
