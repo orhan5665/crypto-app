@@ -34,6 +34,8 @@ import 'package:crypto_app/screens/strategy_guide_screen.dart';
 import 'package:crypto_app/services/guide_service.dart';
 import 'package:crypto_app/theme/app_theme.dart';
 import 'package:crypto_app/models.dart';
+import 'package:crypto_app/screens/trading_screen.dart';
+import 'package:crypto_app/screens/settings_screen.dart';
 
 final NotificationService notificationService = NotificationService();
 final WatchlistService watchlistService = WatchlistService();
@@ -472,13 +474,16 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                 },
               ),
               // 2. Trading Tab (Chart + Analysis combined)
-              _buildTradingTab(context, botService, strategyService),
+              TradingScreen(
+                onShowStrategySettings: () => _showStrategySettingsSheet(context),
+                onRunStrategyInBackground: _runStrategyInBackground,
+              ),
               // 3. Strategies Tab
-              _buildStrategyTab(context, botService),
+              const StrategyListScreen(),
               // 4. History Tab
               const TradeAnalysisScreen(),
               // 5. Settings Tab (Risk + Background combined)
-              _buildSettingsTab(context, botService, strategyService),
+              const SettingsScreen(),
             ],
           );
         },

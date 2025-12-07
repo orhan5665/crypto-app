@@ -1,0 +1,524 @@
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+import 'package:crypto_app/trading_bot_service.dart';
+import 'package:crypto_app/strategy_storage_service.dart';
+import 'package:crypto_app/services/binance_futures_service.dart';
+import 'package:crypto_app/screens/api_key_manager_screen.dart';
+import 'package:crypto_app/active_strategies_screen.dart';
+import 'package:crypto_app/screens/binance_futures_settings_screen.dart';
+import 'package:crypto_app/widgets/background_status_card.dart';
+import 'package:crypto_app/background_task_handler.dart';
+
+/// Settings Screen - Application Settings
+///
+/// Ayarlar ekranı:
+/// - Gemini API Key yönetimi
+/// - Backtest ayarları (sermaye, pozisyon boyutu, slippage)
+/// - Binance Futures API yapılandırması
+/// - Arkaplan servisi kontrolleri
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  @override
+  Widget build(BuildContext context) {
+    return Consumer2<TradingBotService, StrategyStorageService>(
+      builder: (context, botService, strategyService, child) {
+        return SingleChildScrollView(
+          padding: const EdgeInsets.all(16.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // 1. API Key Section
+              _buildApiKeySection(context),
+
+              const SizedBox(height: 16),
+
+              // 2. Backtest Settings Section
+              _buildBacktestSettingsSection(botService),
+
+              const SizedBox(height: 16),
+
+              // 3. Binance Futures API Section
+              _buildBinanceApiSection(context),
+
+              const SizedBox(height: 16),
+
+              // 4. Background Tasks Section
+              _buildBackgroundTasksSection(context, botService, strategyService),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  // ============================================
+  // API KEY SECTION
+  // ============================================
+
+  Widget _buildApiKeySection(BuildContext context) {
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.vpn_key, color: Colors.orange),
+        title: const Text('Gemini API Key'),
+        subtitle: const Text('Manage your API key for AI features'),
+        trailing: const Icon(Icons.arrow_forward_ios),
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => const ApiKeyManagerScreen(),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  // ============================================
+  // BACKTEST SETTINGS SECTION
+  // ============================================
+
+  Widget _buildBacktestSettingsSection(TradingBotService botService) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Header
+            const Row(
+              children: [
+                Icon(Icons.settings, color: Colors.blue),
+                SizedBox(width: 8),
+                Text(
+                  'Backtest Ayarları',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Bu ayarlar backtest simülasyonunu etkiler',
+              style: TextStyle(fontSize: 12, color: Colors.white60),
+            ),
+            const Divider(height: 32),
+
+            // Başlangıç Sermayesi Slider
+            Text(
+              'Başlangıç Sermayesi: \$${botService.initialCapital.toStringAsFixed(0)}',
+              style: const TextStyle(fontSize: 14),
+            ),
+            Slider(
+              value: botService.initialCapital,
+              min: 1000,
+              max: 100000,
+              divisions: 99,
+              label: '\$${botService.initialCapital.toStringAsFixed(0)}',
+              onChanged: (value) {
+                botService.setInitialCapital(value);
+              },
+            ),
+            const SizedBox(height: 16),
+
+            // Pozisyon Boyutu Slider
+            Text(
+              'Pozisyon Boyutu: ${botService.positionSizePercent.toStringAsFixed(0)}% Sermaye',
+              style: const TextStyle(fontSize: 14),
+            ),
+            Slider(
+              value: botService.positionSizePercent,
+              min: 10,
+              max: 100,
+              divisions: 9,
+              label: '${botService.positionSizePercent.toStringAsFixed(0)}%',
+              onChanged: (value) {
+                botService.setPositionSizePercent(value);
+              },
+            ),
+            const Text(
+              '100% = Tüm sermaye bir pozisyonda (kaldıraçsız)',
+              style: TextStyle(fontSize: 11, color: Colors.white54),
+            ),
+            const SizedBox(height: 16),
+
+            // Slippage Slider
+            Text(
+              'Slippage: ${botService.slippagePercent.toStringAsFixed(2)}%',
+              style: const TextStyle(fontSize: 14),
+            ),
+            Slider(
+              value: botService.slippagePercent,
+              min: 0.0,
+              max: 1.0,
+              divisions: 20,
+              label: '${botService.slippagePercent.toStringAsFixed(2)}%',
+              onChanged: (value) {
+                botService.setSlippagePercent(value);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ============================================
+  // BINANCE API SECTION
+  // ============================================
+
+  Widget _buildBinanceApiSection(BuildContext context) {
+    return Consumer<BinanceFuturesService>(
+      builder: (context, binanceService, child) {
+        return Card(
+          color: Colors.blue.withValues(alpha: 0.1),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Header with status badge
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.currency_bitcoin,
+                      color: Colors.orange,
+                      size: 32,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Binance Futures API',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          Text(
+                            binanceService.isTestnet
+                                ? 'Testnet Modu'
+                                : 'Mainnet Modu',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Colors.white60,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: binanceService.isConfigured
+                            ? Colors.green.withValues(alpha: 0.2)
+                            : Colors.orange.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        binanceService.isConfigured
+                            ? 'Yapılandırıldı'
+                            : 'Yapılandırılmadı',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: binanceService.isConfigured
+                              ? Colors.green
+                              : Colors.orange,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+
+                // Account info and Global Trading switch (if configured)
+                if (binanceService.isConfigured) ...[
+                  const Divider(height: 24),
+                  Row(
+                    children: [
+                      // Account Info
+                      Expanded(
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.05),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Hesap Bilgileri',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.white54,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              if (binanceService.accountInfo != null)
+                                Text(
+                                  'USDT: ${binanceService.accountInfo!['totalWalletBalance'] ?? '0'}',
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                )
+                              else
+                                const Text(
+                                  'Yükleniyor...',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    color: Colors.white54,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+
+                      // Global Trading Switch
+                      Expanded(
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.05),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Global Trading',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.white54,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Switch(
+                                value: binanceService.isTradingEnabled,
+                                onChanged: binanceService.isConfigured
+                                    ? (value) async {
+                                        await binanceService
+                                            .setTradingEnabled(value);
+                                        if (context.mounted) {
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                value
+                                                    ? '✅ Global trading aktif edildi'
+                                                    : '⏸️ Global trading durduruldu',
+                                              ),
+                                              backgroundColor: value
+                                                  ? Colors.green
+                                                  : Colors.orange,
+                                            ),
+                                          );
+                                        }
+                                      }
+                                    : null,
+                                activeTrackColor: Colors.green,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+
+                const Divider(height: 24),
+
+                // API Settings Button
+                ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) =>
+                            const BinanceFuturesSettingsScreen(),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.settings),
+                  label: Text(
+                    binanceService.isConfigured
+                        ? 'API Ayarlarını Düzenle'
+                        : 'API Ayarlarını Yap',
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.blue,
+                    minimumSize: const Size.fromHeight(44),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  // ============================================
+  // BACKGROUND TASKS SECTION
+  // ============================================
+
+  Widget _buildBackgroundTasksSection(
+    BuildContext context,
+    TradingBotService botService,
+    StrategyStorageService strategyService,
+  ) {
+    return FutureBuilder<bool>(
+      future: (Platform.isAndroid || Platform.isIOS)
+          ? FlutterForegroundTask.isRunningService
+          : Future.value(false),
+      builder: (context, snapshot) {
+        final isRunning = snapshot.data ?? false;
+
+        return Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Header with status
+                Row(
+                  children: [
+                    Icon(
+                      isRunning ? Icons.check_circle : Icons.cancel,
+                      color: isRunning ? Colors.green : Colors.grey,
+                      size: 28,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            isRunning
+                                ? 'Arkaplan Servisi Aktif'
+                                : 'Arkaplan Servisi Kapalı',
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          Text(
+                            isRunning
+                                ? 'Sinyaller arka planda takip ediliyor'
+                                : 'Servisi başlatmak için butona basın',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Colors.white60,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 16),
+
+                // Service control button
+                ElevatedButton.icon(
+                  onPressed: () async {
+                    if (isRunning) {
+                      await _stopForegroundTask();
+                    } else {
+                      await _startForegroundTask();
+                    }
+                    setState(() {});
+                  },
+                  icon: Icon(isRunning ? Icons.stop : Icons.play_arrow),
+                  label: Text(
+                    isRunning ? 'Servisi Durdur' : 'Servisi Başlat',
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: isRunning ? Colors.red : Colors.green,
+                    minimumSize: const Size(double.infinity, 48),
+                  ),
+                ),
+
+                const SizedBox(height: 12),
+
+                // Manage active strategies button
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const ActiveStrategiesScreen(),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.edit),
+                  label: const Text('Aktif Stratejileri Yönet'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 48),
+                  ),
+                ),
+
+                // Real-time status card (if running)
+                if (isRunning) ...[
+                  const SizedBox(height: 16),
+                  const BackgroundStatusCard(),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  // ============================================
+  // FOREGROUND TASK METHODS
+  // ============================================
+
+  Future<void> _startForegroundTask() async {
+    // Platform kontrolü - foreground task sadece Android ve iOS'ta çalışır
+    if (!Platform.isAndroid && !Platform.isIOS) {
+      return;
+    }
+
+    if (!await FlutterForegroundTask.isIgnoringBatteryOptimizations) {
+      await FlutterForegroundTask.requestIgnoreBatteryOptimization();
+    }
+
+    await FlutterForegroundTask.startService(
+      notificationTitle: 'Trading Bot Aktif',
+      notificationText: 'Sinyaller arka planda takip ediliyor...',
+      callback: startCallback,
+    );
+
+    setState(() {});
+  }
+
+  Future<void> _stopForegroundTask() async {
+    // Platform kontrolü - foreground task sadece Android ve iOS'ta çalışır
+    if (!Platform.isAndroid && !Platform.isIOS) {
+      return;
+    }
+
+    await FlutterForegroundTask.stopService();
+    setState(() {});
+  }
+}
