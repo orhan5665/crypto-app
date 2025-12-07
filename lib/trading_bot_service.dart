@@ -1853,35 +1853,6 @@ class TradingBotService with ChangeNotifier {
     notifyListeners();
   }
 
-  /// Canlı trading'i başlat (WebSocket bağlantısı kur)
-  void startLiveTrading() {
-    if (_chartData.isEmpty) {
-      _lastError = 'Önce grafik verilerini yükleyin';
-      notifyListeners();
-      return;
-    }
-
-    if (!_isLive && !_isConnecting) {
-      _connectWebSocket();
-      ErrorHandler.logInfo(
-        'Canlı trading başlatıldı: $_currentSymbol @ $_currentInterval',
-        source: 'LiveTrading',
-      );
-    }
-  }
-
-  /// Canlı trading'i durdur (WebSocket bağlantısını kes)
-  void stopLiveTrading() {
-    if (_isLive || _isConnecting) {
-      _disconnectWebSocket();
-      ErrorHandler.logInfo(
-        'Canlı trading durduruldu',
-        source: 'LiveTrading',
-      );
-      notifyListeners();
-    }
-  }
-
 
   @override
   void dispose() {

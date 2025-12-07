@@ -822,61 +822,34 @@ class _StrategyHomePageState extends State<StrategyHomePage>
           Expanded(child: _buildStrategyDropdown(botService, strategyService)),
           const SizedBox(width: 8),
 
-          // Live Trading Toggle Button
+          // Run Strategy Button
           SizedBox(
-            width: 90,
+            width: 80,
             height: 40,
             child: ElevatedButton(
               onPressed: botService.isLoadingData
                   ? null
-                  : () {
-                      if (botService.isLive) {
-                        botService.stopLiveTrading();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('⏸️ Canlı trading durduruldu'),
-                            backgroundColor: Colors.orange,
-                            duration: Duration(seconds: 2),
-                          ),
-                        );
-                      } else {
-                        botService.startLiveTrading();
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('▶️ Canlı trading başlatıldı'),
-                            backgroundColor: Colors.green,
-                            duration: Duration(seconds: 2),
-                          ),
-                        );
-                      }
-                    },
+                  : () => _runStrategyInBackground(botService),
               style: ElevatedButton.styleFrom(
-                backgroundColor: botService.isLive
-                    ? Colors.red.withValues(alpha: 0.15)
-                    : Colors.green.withValues(alpha: 0.15),
-                foregroundColor: botService.isLive ? Colors.red : Colors.green,
+                backgroundColor: Colors.orange.withValues(alpha: 0.15),
+                foregroundColor: Colors.orange,
                 elevation: 0,
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(8),
                   side: BorderSide(
-                    color: botService.isLive
-                        ? Colors.red.withValues(alpha: 0.3)
-                        : Colors.green.withValues(alpha: 0.3),
+                    color: Colors.orange.withValues(alpha: 0.3),
                   ),
                 ),
               ),
-              child: Row(
+              child: const Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(
-                    botService.isLive ? Icons.stop : Icons.play_arrow,
-                    size: 16,
-                  ),
-                  const SizedBox(width: 4),
+                  Icon(Icons.play_arrow, size: 16),
+                  SizedBox(width: 4),
                   Text(
-                    botService.isLive ? 'STOP' : 'LIVE',
-                    style: const TextStyle(
+                    'RUN',
+                    style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
                     ),
