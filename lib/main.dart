@@ -131,7 +131,7 @@ class _StrategyHomePageState extends State<StrategyHomePage>
     // 📚 İlk açılış kontrolü - Rehberi göster
     _checkAndShowGuide();
     WidgetsBinding.instance.addObserver(this);
-    _tabController = TabController(length: 7, vsync: this);
+    _tabController = TabController(length: 5, vsync: this);
 
     // Tab değişikliklerini dinle
     _tabController.addListener(_onTabChanged);
@@ -450,12 +450,10 @@ class _StrategyHomePageState extends State<StrategyHomePage>
           isScrollable: true,
           tabs: const [
             Tab(icon: Icon(Icons.candlestick_chart), text: 'Market'),
-            Tab(icon: Icon(Icons.show_chart), text: 'Grafik'),
-            Tab(icon: Icon(Icons.analytics), text: 'Analiz'),
-            Tab(icon: Icon(Icons.list_alt), text: 'İşlemler'),
-            Tab(icon: Icon(Icons.settings), text: 'Ayarlar'),
-            Tab(icon: Icon(Icons.code), text: 'Strateji'),
-            Tab(icon: Icon(Icons.cloud_queue), text: 'Arkaplan'),
+            Tab(icon: Icon(Icons.show_chart), text: 'Trading'),
+            Tab(icon: Icon(Icons.code), text: 'Strategies'),
+            Tab(icon: Icon(Icons.history), text: 'History'),
+            Tab(icon: Icon(Icons.settings), text: 'Settings'),
           ],
         ),
       ),
@@ -466,17 +464,20 @@ class _StrategyHomePageState extends State<StrategyHomePage>
             physics:
                 const NeverScrollableScrollPhysics(), // Tab swipe'ı kapat, grafik kaydırma öncelikli
             children: [
+              // 1. Market Tab
               MarketListScreen(
                 onCoinTap: (tabIndex) {
-                  _tabController.animateTo(tabIndex);
+                  _tabController.animateTo(1); // Trading tab index
                 },
               ),
-              _buildChartTab(context, botService, strategyService),
-              _buildAnalysisTab(context, botService),
-              const TradeAnalysisScreen(),
-              _buildRiskTab(context, botService),
+              // 2. Trading Tab (Chart + Analysis combined)
+              _buildTradingTab(context, botService, strategyService),
+              // 3. Strategies Tab
               _buildStrategyTab(context, botService),
-              _buildBackgroundTab(context, botService, strategyService),
+              // 4. History Tab
+              const TradeAnalysisScreen(),
+              // 5. Settings Tab (Risk + Background combined)
+              _buildSettingsTab(context, botService, strategyService),
             ],
           );
         },
@@ -1469,6 +1470,322 @@ class _StrategyHomePageState extends State<StrategyHomePage>
 
   Widget _buildStrategyTab(BuildContext context, TradingBotService botService) {
     return const StrategyListScreen();
+  }
+
+  /// 🆕 PHASE 3: Combined Trading Tab (Chart + Analysis)
+  Widget _buildTradingTab(
+    BuildContext context,
+    TradingBotService botService,
+    StrategyStorageService strategyService,
+  ) {
+    final screenSize = MediaQuery.of(context).size;
+    final double chartH = screenSize.height * 0.4;
+
+    return Stack(
+      children: [
+        // Scrollable content
+        SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: 60),
+          child: Column(
+            children: [
+              // 1. ANLIK FİYAT + CANLI VERİ GÖSTERGESİ
+              _buildPriceHeader(botService),
+
+              // 2. STRATEJI KONTROL PANELI
+              _buildStrategyControlsPanel(botService, strategyService),
+
+              // 3. GRAFIK
+              SizedBox(height: chartH, child: _buildChartWidget(botService)),
+
+              // 4. PERFORMANCE METRICS (if analysis available)
+              if (botService.report != null) ...[
+                const SizedBox(height: 16),
+                _buildAnalysisSection(context, botService),
+              ],
+
+              const SizedBox(height: 50),
+            ],
+          ),
+        ),
+
+        // SABİT BACKTEST BUTONU (Alt kısımda)
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: Column(
+            children: [
+              // Quick stats row
+              if (botService.report != null)
+                Padding(
+                  padding: const EdgeInsets.all(2),
+                  child: _buildQuickStatsRow(botService.report!),
+                ),
+              _buildStickyBacktestBar(botService),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Analysis section for Trading tab
+  Widget _buildAnalysisSection(
+      BuildContext context, TradingBotService botService) {
+    final report = botService.report!;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.analytics, color: Colors.blue, size: 20),
+                  SizedBox(width: 8),
+                  Text(
+                    'Performance Metrics',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              GridView.count(
+                crossAxisCount: 2,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 16,
+                crossAxisSpacing: 16,
+                childAspectRatio: 2.5,
+                children: [
+                  _buildMetricTile(
+                    'Net Kar',
+                    '\$${report.totalNetProfit.toStringAsFixed(2)}',
+                    report.totalNetProfit > 0 ? Colors.green : Colors.red,
+                  ),
+                  _buildMetricTile(
+                    'Toplam Getiri',
+                    '%${report.totalReturn.toStringAsFixed(2)}',
+                    report.totalReturn > 0 ? Colors.green : Colors.red,
+                  ),
+                  _buildMetricTile(
+                    'Kazanma Oranı',
+                    '%${report.winRate.toStringAsFixed(1)}',
+                    Colors.blue,
+                  ),
+                  _buildMetricTile(
+                    'İşlem Sayısı',
+                    report.totalTrades.toString(),
+                    Colors.white,
+                  ),
+                  _buildMetricTile(
+                    'Profit Factor',
+                    report.profitFactor.toStringAsFixed(2),
+                    Colors.orange,
+                  ),
+                  _buildMetricTile(
+                    'Sharpe Ratio',
+                    report.sharpeRatio.toStringAsFixed(2),
+                    Colors.purple,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 🆕 PHASE 3: Combined Settings Tab (Risk + Background)
+  Widget _buildSettingsTab(
+    BuildContext context,
+    TradingBotService botService,
+    StrategyStorageService strategyService,
+  ) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // API Key Section
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.vpn_key, color: Colors.orange),
+              title: const Text('Gemini API Key'),
+              subtitle: const Text('Manage your API key for AI features'),
+              trailing: const Icon(Icons.arrow_forward_ios),
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const ApiKeyManagerScreen(),
+                  ),
+                );
+              },
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          // Backtest Settings Section
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(Icons.settings, color: Colors.blue),
+                      SizedBox(width: 8),
+                      Text(
+                        'Backtest Ayarları',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Bu ayarlar backtest simülasyonunu etkiler',
+                    style: TextStyle(fontSize: 12, color: Colors.white60),
+                  ),
+                  const Divider(height: 32),
+
+                  // Başlangıç Sermayesi
+                  Text(
+                    'Başlangıç Sermayesi: \$${botService.initialCapital.toStringAsFixed(0)}',
+                    style: const TextStyle(fontSize: 14),
+                  ),
+                  Slider(
+                    value: botService.initialCapital,
+                    min: 1000,
+                    max: 100000,
+                    divisions: 99,
+                    label: '\$${botService.initialCapital.toStringAsFixed(0)}',
+                    onChanged: (value) {
+                      botService.setInitialCapital(value);
+                    },
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Pozisyon Boyutu
+                  Text(
+                    'Pozisyon Boyutu: ${botService.positionSizePercent.toStringAsFixed(0)}% Sermaye',
+                    style: const TextStyle(fontSize: 14),
+                  ),
+                  Slider(
+                    value: botService.positionSizePercent,
+                    min: 10,
+                    max: 100,
+                    divisions: 9,
+                    label:
+                        '${botService.positionSizePercent.toStringAsFixed(0)}%',
+                    onChanged: (value) {
+                      botService.setPositionSizePercent(value);
+                    },
+                  ),
+                  const Text(
+                    '100% = Tüm sermaye bir pozisyonda (kaldıraçsız)',
+                    style: TextStyle(fontSize: 11, color: Colors.white54),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Slippage
+                  Text(
+                    'Slippage: ${botService.slippagePercent.toStringAsFixed(2)}%',
+                    style: const TextStyle(fontSize: 14),
+                  ),
+                  Slider(
+                    value: botService.slippagePercent,
+                    min: 0.0,
+                    max: 1.0,
+                    divisions: 20,
+                    label: '${botService.slippagePercent.toStringAsFixed(2)}%',
+                    onChanged: (value) {
+                      botService.setSlippagePercent(value);
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          // Background Tasks Section
+          _buildBackgroundTasksSection(
+              context, botService, strategyService),
+        ],
+      ),
+    );
+  }
+
+  /// Background tasks section for Settings tab
+  Widget _buildBackgroundTasksSection(
+    BuildContext context,
+    TradingBotService botService,
+    StrategyStorageService strategyService,
+  ) {
+    return FutureBuilder<bool>(
+      future: (Platform.isAndroid || Platform.isIOS)
+          ? FlutterForegroundTask.isRunningService
+          : Future.value(false),
+      builder: (context, snapshot) {
+        final isRunning = snapshot.data ?? false;
+
+        return Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Row(
+                  children: [
+                    Icon(Icons.cloud_queue, color: Colors.purple),
+                    SizedBox(width: 8),
+                    Text(
+                      'Arkaplan Görevleri',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                if (isRunning) const BackgroundStatusCard(),
+                if (isRunning) const SizedBox(height: 16),
+                ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const ActiveStrategiesScreen(),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.play_arrow),
+                  label: const Text('Aktif Stratejileri Yönet'),
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 48),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   /// ✅ Parametre değerini güvenli şekilde formatla
