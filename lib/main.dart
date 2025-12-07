@@ -33,6 +33,7 @@ import 'package:crypto_app/widgets/strategy_settings_sheet.dart';
 import 'package:crypto_app/screens/strategy_guide_screen.dart';
 import 'package:crypto_app/services/guide_service.dart';
 import 'package:crypto_app/theme/app_theme.dart';
+import 'package:crypto_app/models.dart';
 
 final NotificationService notificationService = NotificationService();
 final WatchlistService watchlistService = WatchlistService();
@@ -822,41 +823,61 @@ class _StrategyHomePageState extends State<StrategyHomePage>
           Expanded(child: _buildStrategyDropdown(botService, strategyService)),
           const SizedBox(width: 8),
 
-          // Run Strategy Button
-          SizedBox(
-            width: 80,
-            height: 40,
-            child: ElevatedButton(
-              onPressed: botService.isLoadingData
-                  ? null
-                  : () => _runStrategyInBackground(botService),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.orange.withValues(alpha: 0.15),
-                foregroundColor: Colors.orange,
-                elevation: 0,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  side: BorderSide(
-                    color: Colors.orange.withValues(alpha: 0.3),
-                  ),
-                ),
-              ),
-              child: const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.play_arrow, size: 16),
-                  SizedBox(width: 4),
-                  Text(
-                    'RUN',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
+          // Run Strategy Button - with active status check
+          FutureBuilder<List<ActiveStrategyConfig>>(
+            future: botService.getActiveStrategies(),
+            builder: (context, snapshot) {
+              final activeStrategies = snapshot.data ?? [];
+
+              // Check if current config is already active
+              final isCurrentlyActive = activeStrategies.any((activeStrategy) =>
+                  activeStrategy.symbol == botService.currentSymbol &&
+                  activeStrategy.strategyType == botService.selectedDartStrategy &&
+                  activeStrategy.interval == botService.currentInterval);
+
+              return SizedBox(
+                width: 90,
+                height: 40,
+                child: ElevatedButton(
+                  onPressed: (botService.isLoadingData || isCurrentlyActive)
+                      ? null
+                      : () => _runStrategyInBackground(botService),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: isCurrentlyActive
+                        ? Colors.green.withValues(alpha: 0.15)
+                        : Colors.orange.withValues(alpha: 0.15),
+                    foregroundColor: isCurrentlyActive ? Colors.green : Colors.orange,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      side: BorderSide(
+                        color: isCurrentlyActive
+                            ? Colors.green.withValues(alpha: 0.3)
+                            : Colors.orange.withValues(alpha: 0.3),
+                      ),
                     ),
                   ),
-                ],
-              ),
-            ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        isCurrentlyActive ? Icons.check_circle : Icons.play_arrow,
+                        size: 16,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        isCurrentlyActive ? 'ACTIVE' : 'RUN',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
           ),
           const SizedBox(width: 8),
           SizedBox(
