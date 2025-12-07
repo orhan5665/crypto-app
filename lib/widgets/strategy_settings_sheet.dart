@@ -35,6 +35,18 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
   // Parametre controller'ları (local copy)
   final Map<String, TextEditingController> _localControllers = {};
 
+  // 🔥 YENİ: Her timeframe için mum cache'i
+  final Map<BacktestTimeRange, List<CandleData>> _candleCacheByTimeRange = {};
+  String _cachedSymbol = ''; // Coin değişikliğini takip et
+
+  // ✅ PHASE 5: Kategori açık/kapalı durumları
+  final Map<ParamCategory, bool> _expandedCategories = {
+    ParamCategory.entry: true,     // Giriş koşulları varsayılan açık
+    ParamCategory.exit: true,      // Çıkış koşulları varsayılan açık
+    ParamCategory.risk: true,      // Risk yönetimi varsayılan açık
+    ParamCategory.advanced: false, // Gelişmiş ayarlar varsayılan kapalı
+  };
+
   @override
   void initState() {
     super.initState();
@@ -57,10 +69,77 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
     // Önceki timer'ı iptal et
     _debounceTimer?.cancel();
 
-    // 1000ms sonra backtest çalıştır (klavye ile yazarken rahat olması için)
+    // 1000ms sonra backtest çalıştır (klavye girişi için daha uzun bekleme)
     _debounceTimer = Timer(const Duration(milliseconds: 1000), () {
       _runBacktest();
     });
+  }
+
+  /// Parametre değerini kaydet ve backtest tetikle
+  void _saveValue(StrategyParam param, String value, TradingBotService botService) {
+    dynamic parsedValue;
+
+    if (param.type == 'int') {
+      parsedValue = int.tryParse(value);
+      if (parsedValue == null) {
+        // Geçersiz değer - eski değere geri dön
+        _localControllers[param.name]?.text = param.defaultValue.toString();
+        return;
+      }
+    } else if (param.type == 'double') {
+      parsedValue = double.tryParse(value);
+      if (parsedValue == null) {
+        // Geçersiz değer - eski değere geri dön
+        _localControllers[param.name]?.text = param.defaultValue.toString();
+        return;
+      }
+    } else {
+      parsedValue = value;
+    }
+
+    // Değeri güncelle
+    botService.updateParamValue(param.name, parsedValue);
+    _onParameterChanged();
+  }
+
+  /// Numeric parametre değerini artır
+  void _incrementValue(StrategyParam param, TradingBotService botService) {
+    final controller = _localControllers[param.name];
+    if (controller == null) return;
+
+    if (param.type == 'int') {
+      final currentValue = int.tryParse(controller.text) ?? param.defaultValue as int;
+      final newValue = currentValue + 1;
+      controller.text = newValue.toString();
+      botService.updateParamValue(param.name, newValue);
+      _onParameterChanged();
+    } else if (param.type == 'double') {
+      final currentValue = double.tryParse(controller.text) ?? param.defaultValue as double;
+      final newValue = currentValue + 0.1;
+      controller.text = newValue.toStringAsFixed(1);
+      botService.updateParamValue(param.name, newValue);
+      _onParameterChanged();
+    }
+  }
+
+  /// Numeric parametre değerini azalt
+  void _decrementValue(StrategyParam param, TradingBotService botService) {
+    final controller = _localControllers[param.name];
+    if (controller == null) return;
+
+    if (param.type == 'int') {
+      final currentValue = int.tryParse(controller.text) ?? param.defaultValue as int;
+      final newValue = (currentValue - 1).clamp(1, double.infinity).toInt(); // Minimum 1
+      controller.text = newValue.toString();
+      botService.updateParamValue(param.name, newValue);
+      _onParameterChanged();
+    } else if (param.type == 'double') {
+      final currentValue = double.tryParse(controller.text) ?? param.defaultValue as double;
+      final newValue = (currentValue - 0.1).clamp(0.1, double.infinity);
+      controller.text = newValue.toStringAsFixed(1);
+      botService.updateParamValue(param.name, newValue);
+      _onParameterChanged();
+    }
   }
 
   /// Backtest çalıştır
@@ -75,20 +154,46 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
 
     try {
       final botService = Provider.of<TradingBotService>(context, listen: false);
+      final currentSymbol = botService.currentSymbol;
 
-      // 1. Veriyi çek (parça parça)
-      final candles = await botService.fetchChartDataForBacktest(
-        _selectedTimeRange,
-        onProgress: (progress) {
-          setState(() {
-            _backtestProgress = progress * 0.5; // İlk %50 veri çekme
-          });
-        },
-      );
+      // 🔥 Coin değişti mi kontrol et - değiştiyse tüm cache'i temizle
+      if (_cachedSymbol != currentSymbol) {
+        _candleCacheByTimeRange.clear();
+        _cachedSymbol = currentSymbol;
+        print('📊 Cache temizlendi - Yeni coin: $currentSymbol');
+      }
 
-      setState(() {
-        _backtestProgress = 0.5; // Veri çekme tamamlandı
-      });
+      // 1. Cache'den veri al veya çek
+      List<CandleData> candles;
+
+      if (_candleCacheByTimeRange.containsKey(_selectedTimeRange)) {
+        // Cache'den al
+        candles = _candleCacheByTimeRange[_selectedTimeRange]!;
+        print('✅ Cache\'den veri kullanıldı: $_selectedTimeRange (${candles.length} mum)');
+
+        setState(() {
+          _backtestProgress = 0.5; // Cache'den hızlıca alındı
+        });
+      } else {
+        // Veriyi çek ve cache'e kaydet
+        print('📥 Veri çekiliyor: $_selectedTimeRange...');
+        candles = await botService.fetchChartDataForBacktest(
+          _selectedTimeRange,
+          onProgress: (progress) {
+            setState(() {
+              _backtestProgress = progress * 0.5; // İlk %50 veri çekme
+            });
+          },
+        );
+
+        // Cache'e kaydet
+        _candleCacheByTimeRange[_selectedTimeRange] = candles;
+        print('💾 Cache\'e kaydedildi: $_selectedTimeRange (${candles.length} mum)');
+
+        setState(() {
+          _backtestProgress = 0.5; // Veri çekme tamamlandı
+        });
+      }
 
       // 2. Stratejiyi al
       final strategy = botService.strategyManager?.getStrategyById(
@@ -116,13 +221,15 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
             params[param.name] = double.tryParse(text) ?? param.defaultValue;
           } else if (param.type == 'bool') {
             // Bool için botService'den al (controller yok)
-            params[param.name] = botService.currentParamValues[param.name] ?? param.defaultValue;
+            params[param.name] =
+                botService.currentParamValues[param.name] ?? param.defaultValue;
           } else {
             params[param.name] = text;
           }
         } else if (param.type == 'bool') {
           // Bool parametreler için botService'den al
-          params[param.name] = botService.currentParamValues[param.name] ?? param.defaultValue;
+          params[param.name] =
+              botService.currentParamValues[param.name] ?? param.defaultValue;
         }
       }
 
@@ -156,23 +263,12 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
         _testReport = result.performance;
       });
 
-      // ✅ YENİ: Test sonuçlarını ana grafik tab'ına aktar
-      botService.updateBacktestResults(
-        candles: candles,
-        signals: result.signals,
-        performance: result.performance,
-        winningTrades: result.getTradeLines(true),
-        losingTrades: result.getTradeLines(false),
-        indicators: result.indicators,
-      );
-
       // Kısa bir bekleme sonra progress bar'ı gizle
       await Future.delayed(const Duration(milliseconds: 500));
 
       setState(() {
         _isRunningBacktest = false;
       });
-
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -193,9 +289,13 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
       builder: (context, botService, child) {
         // Local controller'ları initialize et
         for (final param in botService.strategyParams) {
-          if (param.type != 'bool' && !_localControllers.containsKey(param.name)) {
-            final value = botService.currentParamValues[param.name] ?? param.defaultValue;
-            _localControllers[param.name] = TextEditingController(text: value.toString());
+          if (param.type != 'bool' &&
+              !_localControllers.containsKey(param.name)) {
+            final value =
+                botService.currentParamValues[param.name] ?? param.defaultValue;
+            _localControllers[param.name] = TextEditingController(
+              text: value.toString(),
+            );
           }
         }
 
@@ -208,7 +308,9 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
             return Container(
               decoration: BoxDecoration(
                 color: const Color(0xFF1e222d),
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(20),
+                ),
                 boxShadow: [
                   BoxShadow(
                     color: Colors.black.withOpacity(0.3),
@@ -225,18 +327,20 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
                   // Progress Bar (eğer backtest çalışıyorsa)
                   if (_isRunningBacktest) _buildProgressBar(),
 
-                  // Content
+                  // 🔥 Test Özeti (SABİT - Scroll etmez, her zaman üstte görünür)
+                  if (_testReport != null) ...[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                      child: _buildTestSummary(_testReport!),
+                    ),
+                  ],
+
+                  // Content (Sadece parametreler scroll edilir)
                   Expanded(
                     child: ListView(
                       controller: scrollController,
                       padding: const EdgeInsets.all(16),
                       children: [
-                        // Test Özeti (eğer varsa)
-                        if (_testReport != null) ...[
-                          _buildTestSummary(_testReport!),
-                          const SizedBox(height: 20),
-                        ],
-
                         // Backtest Zaman Aralığı Seçici
                         _buildTimeRangeSelector(),
                         const SizedBox(height: 20),
@@ -328,7 +432,9 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
         ),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: isProfit ? Colors.green.withOpacity(0.3) : Colors.red.withOpacity(0.3),
+          color: isProfit
+              ? Colors.green.withOpacity(0.3)
+              : Colors.red.withOpacity(0.3),
           width: 1,
         ),
       ),
@@ -349,10 +455,7 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
                   children: [
                     const Text(
                       'Test Sonucu',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: Colors.white70,
-                      ),
+                      style: TextStyle(fontSize: 13, color: Colors.white70),
                     ),
                     Text(
                       '${isProfit ? '+' : ''}\$${report.totalNetProfit.toStringAsFixed(2)}',
@@ -408,112 +511,17 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
               ),
             ],
           ),
-          const SizedBox(height: 8),
-
-          // ✅ YENİ: Gelişmiş Performans Metrikleri - İlk Satır
-          Row(
-            children: [
-              Expanded(
-                child: _buildMetricCard(
-                  'Profit Factor',
-                  report.profitFactor == double.infinity
-                      ? '∞'
-                      : report.profitFactor.toStringAsFixed(2),
-                  Icons.account_balance_wallet,
-                  Colors.teal,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildMetricCard(
-                  'Recovery',
-                  report.recoveryFactor.toStringAsFixed(2),
-                  Icons.health_and_safety,
-                  Colors.cyan,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildMetricCard(
-                  'Max DD %',
-                  '${report.maxDrawdownPercent.toStringAsFixed(1)}%',
-                  Icons.trending_down,
-                  Colors.orange,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-
-          // ✅ YENİ: Gelişmiş Performans Metrikleri - İkinci Satır
-          Row(
-            children: [
-              Expanded(
-                child: _buildMetricCard(
-                  'Sortino',
-                  report.sortinoRatio.toStringAsFixed(2),
-                  Icons.shield,
-                  Colors.indigo,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildMetricCard(
-                  'Calmar',
-                  report.calmarRatio.toStringAsFixed(2),
-                  Icons.star,
-                  Colors.amber,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _buildMetricCard(
-                  'R-Multiple',
-                  report.rMultiple.toStringAsFixed(2),
-                  Icons.compare_arrows,
-                  Colors.pink,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-
-          // ✅ YENİ: Expectancy (tam genişlik)
-          _buildMetricCard(
-            'Expectancy (Beklenen Kazanç/İşlem)',
-            '\$${report.expectancy.toStringAsFixed(2)}',
-            Icons.psychology,
-            report.expectancy >= 0 ? Colors.green : Colors.red,
-          ),
-
-          const SizedBox(height: 16),
-
-          // ✅ YENİ: Grafikte Görüntüle butonu
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: () {
-                Navigator.pop(context); // Bottom sheet'i kapat
-                // Kullanıcı grafik tab'ına geçecek
-              },
-              icon: const Icon(Icons.show_chart, size: 18),
-              label: const Text('Grafikte Görüntüle'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.blue,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-            ),
-          ),
         ],
       ),
     );
   }
 
-  Widget _buildMetricCard(String label, String value, IconData icon, Color color) {
+  Widget _buildMetricCard(
+    String label,
+    String value,
+    IconData icon,
+    Color color,
+  ) {
     return Container(
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
@@ -535,10 +543,7 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
           ),
           Text(
             label,
-            style: const TextStyle(
-              fontSize: 9,
-              color: Colors.white54,
-            ),
+            style: const TextStyle(fontSize: 9, color: Colors.white54),
           ),
         ],
       ),
@@ -593,7 +598,9 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
                             range.label,
                             style: TextStyle(
                               fontSize: 12,
-                              fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                              fontWeight: isSelected
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
                               color: isSelected ? Colors.blue : Colors.white70,
                             ),
                             textAlign: TextAlign.center,
@@ -652,11 +659,22 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
     );
   }
 
-  /// Parametreler Bölümü
+  /// Parametreler Bölümü (✅ PHASE 5: Kategorize edilmiş)
   Widget _buildParametersSection(TradingBotService botService) {
+    // Parametreleri kategorilere göre grupla
+    final paramsByCategory = <ParamCategory, List<StrategyParam>>{};
+
+    for (final param in botService.strategyParams) {
+      if (!paramsByCategory.containsKey(param.category)) {
+        paramsByCategory[param.category] = [];
+      }
+      paramsByCategory[param.category]!.add(param);
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // Header with reset button
         Row(
           children: [
             const Text(
@@ -675,7 +693,8 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
                 // Local controller'ları güncelle
                 for (final param in botService.strategyParams) {
                   if (_localControllers.containsKey(param.name)) {
-                    _localControllers[param.name]!.text = param.defaultValue.toString();
+                    _localControllers[param.name]!.text = param.defaultValue
+                        .toString();
                   }
                 }
 
@@ -692,22 +711,129 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
         ),
         const SizedBox(height: 12),
 
-        // Parametreler listesi
-        ...botService.strategyParams.map((param) {
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: _buildParameterField(param, botService),
-          );
+        // ✅ Kategorilere göre grupla
+        ...ParamCategory.values.map((category) {
+          final params = paramsByCategory[category];
+
+          // Bu kategoride parametre yoksa gösterme
+          if (params == null || params.isEmpty) {
+            return const SizedBox.shrink();
+          }
+
+          return _buildCategorySection(category, params, botService);
         }).toList(),
       ],
     );
   }
 
+  /// Kategori bölümü (collapsible)
+  Widget _buildCategorySection(
+    ParamCategory category,
+    List<StrategyParam> params,
+    TradingBotService botService,
+  ) {
+    final isExpanded = _expandedCategories[category] ?? false;
+
+    // Kategori ikonu
+    IconData categoryIcon;
+    Color categoryColor;
+
+    switch (category) {
+      case ParamCategory.entry:
+        categoryIcon = Icons.input;
+        categoryColor = Colors.green;
+        break;
+      case ParamCategory.exit:
+        categoryIcon = Icons.output;
+        categoryColor = Colors.blue;
+        break;
+      case ParamCategory.risk:
+        categoryIcon = Icons.shield;
+        categoryColor = Colors.orange;
+        break;
+      case ParamCategory.advanced:
+        categoryIcon = Icons.tune;
+        categoryColor = Colors.purple;
+        break;
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.03),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isExpanded
+                ? categoryColor.withValues(alpha: 0.3)
+                : Colors.white12,
+          ),
+        ),
+        child: Theme(
+          data: Theme.of(context).copyWith(
+            dividerColor: Colors.transparent,
+          ),
+          child: ExpansionTile(
+            initiallyExpanded: isExpanded,
+            onExpansionChanged: (expanded) {
+              setState(() {
+                _expandedCategories[category] = expanded;
+              });
+            },
+            leading: Icon(categoryIcon, color: categoryColor, size: 20),
+            title: Row(
+              children: [
+                Text(
+                  category.label,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: categoryColor,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: categoryColor.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    '${params.length}',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: categoryColor,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            tilePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            children: [
+              ...params.map((param) {
+                return Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: _buildParameterField(param, botService),
+                );
+              }),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   /// Parametre Input Alanı
-  Widget _buildParameterField(StrategyParam param, TradingBotService botService) {
+  Widget _buildParameterField(
+    StrategyParam param,
+    TradingBotService botService,
+  ) {
     if (param.type == 'bool') {
       // Boolean parametreler için Switch
-      final value = botService.currentParamValues[param.name] ?? param.defaultValue;
+      final value =
+          botService.currentParamValues[param.name] ?? param.defaultValue;
 
       return Container(
         padding: const EdgeInsets.all(12),
@@ -721,10 +847,7 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
             Expanded(
               child: Text(
                 param.label,
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: Colors.white,
-                ),
+                style: const TextStyle(fontSize: 13, color: Colors.white),
               ),
             ),
             Switch(
@@ -743,151 +866,114 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
       final controller = _localControllers[param.name]!;
       final isNumeric = param.type == 'int' || param.type == 'double';
 
-      // Değeri kaydet ve backtest tetikle
-      void saveValue(String value) {
-        dynamic parsedValue;
-        if (param.type == 'int') {
-          parsedValue = int.tryParse(value);
-          if (parsedValue == null) {
-            // Geçersiz değer, varsayılana dön
-            controller.text = param.defaultValue.toString();
-            return;
-          }
-        } else if (param.type == 'double') {
-          parsedValue = double.tryParse(value);
-          if (parsedValue == null) {
-            // Geçersiz değer, varsayılana dön
-            controller.text = param.defaultValue.toString();
-            return;
-          }
-        } else {
-          parsedValue = value;
-        }
-
-        botService.updateParamValue(param.name, parsedValue);
-        _onParameterChanged();
-      }
-
-      // Plus/Minus butonları için increment/decrement fonksiyonları
-      void incrementValue() {
-        if (param.type == 'int') {
-          final currentValue = int.tryParse(controller.text) ?? param.defaultValue as int;
-          final newValue = currentValue + 1;
-          controller.text = newValue.toString();
-          saveValue(newValue.toString());
-        } else if (param.type == 'double') {
-          final currentValue = double.tryParse(controller.text) ?? param.defaultValue as double;
-          final newValue = currentValue + 0.1;
-          controller.text = newValue.toStringAsFixed(1);
-          saveValue(newValue.toString());
-        }
-      }
-
-      void decrementValue() {
-        if (param.type == 'int') {
-          final currentValue = int.tryParse(controller.text) ?? param.defaultValue as int;
-          final newValue = (currentValue - 1).clamp(0, double.infinity).toInt();
-          controller.text = newValue.toString();
-          saveValue(newValue.toString());
-        } else if (param.type == 'double') {
-          final currentValue = double.tryParse(controller.text) ?? param.defaultValue as double;
-          final newValue = (currentValue - 0.1).clamp(0.0, double.infinity);
-          controller.text = newValue.toStringAsFixed(1);
-          saveValue(newValue.toString());
-        }
-      }
-
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             param.label,
-            style: const TextStyle(
-              fontSize: 13,
-              color: Colors.white70,
-            ),
+            style: const TextStyle(fontSize: 13, color: Colors.white70),
           ),
           const SizedBox(height: 6),
-          Row(
-            children: [
-              // Minus butonu (sadece numeric parametreler için)
-              if (isNumeric)
-                Container(
-                  width: 36,
-                  height: 48,
-                  margin: const EdgeInsets.only(right: 8),
-                  decoration: BoxDecoration(
-                    color: Colors.red.withOpacity(0.2),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.red.withOpacity(0.3)),
-                  ),
-                  child: IconButton(
-                    icon: const Icon(Icons.remove, size: 18),
-                    color: Colors.red,
-                    padding: EdgeInsets.zero,
-                    onPressed: decrementValue,
+          // Numeric parametreler için +/- butonlu Row
+          if (isNumeric)
+            Row(
+              children: [
+                // Azaltma butonu
+                IconButton(
+                  onPressed: () => _decrementValue(param, botService),
+                  icon: const Icon(Icons.remove_circle_outline, size: 20),
+                  color: Colors.white70,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 32,
                   ),
                 ),
-
-              // TextField
-              Expanded(
-                child: TextField(
-                  controller: controller,
-                  keyboardType: isNumeric
-                      ? TextInputType.numberWithOptions(decimal: param.type == 'double')
-                      : TextInputType.text,
-                  inputFormatters: param.type == 'int'
-                      ? [FilteringTextInputFormatter.digitsOnly]
-                      : param.type == 'double'
-                          ? [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))]
-                          : null,
-                  // ✅ YENİ: Sadece Enter veya odak kaybında kaydet
-                  onSubmitted: saveValue,
-                  onEditingComplete: () => saveValue(controller.text),
-                  textInputAction: TextInputAction.done,
-                  decoration: InputDecoration(
-                    filled: true,
-                    fillColor: Colors.white.withOpacity(0.05),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: const BorderSide(color: Colors.white24),
+                const SizedBox(width: 8),
+                // TextField
+                Expanded(
+                  child: TextField(
+                    controller: controller,
+                    keyboardType: TextInputType.numberWithOptions(
+                      decimal: param.type == 'double',
                     ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: const BorderSide(color: Colors.white24),
+                    inputFormatters: param.type == 'int'
+                        ? [FilteringTextInputFormatter.digitsOnly]
+                        : [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))],
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (value) => _saveValue(param, value, botService),
+                    onEditingComplete: () => _saveValue(param, controller.text, botService),
+                    decoration: InputDecoration(
+                      filled: true,
+                      fillColor: Colors.white.withOpacity(0.05),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: const BorderSide(color: Colors.white24),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: const BorderSide(color: Colors.white24),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: const BorderSide(color: Colors.blue, width: 2),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 12,
+                      ),
+                      hintText: param.defaultValue.toString(),
+                      hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
                     ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      borderSide: const BorderSide(color: Colors.blue, width: 2),
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                    hintText: param.defaultValue.toString(),
-                    hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
+                    style: const TextStyle(color: Colors.white, fontSize: 14),
                   ),
-                  style: const TextStyle(color: Colors.white, fontSize: 14),
                 ),
+                const SizedBox(width: 8),
+                // Artırma butonu
+                IconButton(
+                  onPressed: () => _incrementValue(param, botService),
+                  icon: const Icon(Icons.add_circle_outline, size: 20),
+                  color: Colors.white70,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 32,
+                    minHeight: 32,
+                  ),
+                ),
+              ],
+            )
+          else
+            // String parametreler için sadece TextField
+            TextField(
+              controller: controller,
+              keyboardType: TextInputType.text,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (value) => _saveValue(param, value, botService),
+              onEditingComplete: () => _saveValue(param, controller.text, botService),
+              decoration: InputDecoration(
+                filled: true,
+                fillColor: Colors.white.withOpacity(0.05),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: const BorderSide(color: Colors.white24),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: const BorderSide(color: Colors.white24),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: const BorderSide(color: Colors.blue, width: 2),
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 12,
+                ),
+                hintText: param.defaultValue.toString(),
+                hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
               ),
-
-              // Plus butonu (sadece numeric parametreler için)
-              if (isNumeric)
-                Container(
-                  width: 36,
-                  height: 48,
-                  margin: const EdgeInsets.only(left: 8),
-                  decoration: BoxDecoration(
-                    color: Colors.green.withOpacity(0.2),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.green.withOpacity(0.3)),
-                  ),
-                  child: IconButton(
-                    icon: const Icon(Icons.add, size: 18),
-                    color: Colors.green,
-                    padding: EdgeInsets.zero,
-                    onPressed: incrementValue,
-                  ),
-                ),
-            ],
-          ),
+              style: const TextStyle(color: Colors.white, fontSize: 14),
+            ),
         ],
       );
     }

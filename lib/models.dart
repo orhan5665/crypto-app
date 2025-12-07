@@ -303,6 +303,18 @@ class TradeDataPoint {
 }
 
 // Dinamik strateji parametrelerini temsil eden model
+/// Parametre kategorileri (PHASE 5)
+enum ParamCategory {
+  entry('Entry Conditions', 'Giriş Koşulları'),
+  exit('Exit Conditions', 'Çıkış Koşulları'),
+  risk('Risk Management', 'Risk Yönetimi'),
+  advanced('Advanced Options', 'Gelişmiş Ayarlar');
+
+  final String key;
+  final String label;
+  const ParamCategory(this.key, this.label);
+}
+
 class StrategyParam {
   final String name;
   final String type;
@@ -312,6 +324,7 @@ class StrategyParam {
   final double? max;
   final double? step;
   final String displayName;
+  final ParamCategory category; // ✅ YENİ: Parametre kategorisi
 
   StrategyParam({
     required this.name,
@@ -322,6 +335,7 @@ class StrategyParam {
     this.max,
     this.step,
     required this.displayName,
+    this.category = ParamCategory.advanced, // Varsayılan kategori
   });
 
   factory StrategyParam.fromJson(Map<String, dynamic> json) {
@@ -334,6 +348,12 @@ class StrategyParam {
       max: json['max'],
       step: json['step'],
       displayName: json['displayName'],
+      category: json['category'] != null
+          ? ParamCategory.values.firstWhere(
+              (c) => c.key == json['category'],
+              orElse: () => ParamCategory.advanced,
+            )
+          : ParamCategory.advanced,
     );
   }
 
@@ -347,6 +367,7 @@ class StrategyParam {
       'max': max,
       'step': step,
       'displayName': displayName,
+      'category': category.key,
     };
   }
 }

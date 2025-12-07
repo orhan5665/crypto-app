@@ -639,6 +639,9 @@ class StrategyManager extends ChangeNotifier {
         }
       }
 
+      // ✅ PHASE 5: Parametre kategorisi belirle
+      final category = _determineParamCategory(name);
+
       // Kullanıcı dostu isim oluştur
       final displayName = _formatParamName(name);
 
@@ -651,10 +654,49 @@ class StrategyManager extends ChangeNotifier {
         max: max,
         step: step,
         displayName: displayName,
+        category: category, // ✅ Kategori eklendi
       ));
     }
 
     return parameters;
+  }
+
+  /// Parametre adına göre kategori belirle (PHASE 5)
+  ParamCategory _determineParamCategory(String name) {
+    final lowerName = name.toLowerCase();
+
+    // Risk Management: SL/TP ve ATR-bazlı risk parametreleri
+    if (lowerName.contains('sl') ||
+        lowerName.contains('tp') ||
+        lowerName.contains('stoploss') ||
+        lowerName.contains('takeprofit') ||
+        lowerName.contains('atrmultiplier')) {
+      return ParamCategory.risk;
+    }
+
+    // Exit Conditions: Çıkış koşulları (şu an boş, gelecekte trailing stop vs. eklenebilir)
+    // Not: SL/TP risk yönetimine dahil olduğu için buraya yerleştirilmedi
+
+    // Entry Conditions: İndikatör periyotları ve giriş seviyeleri
+    if (lowerName.contains('period') ||
+        lowerName.contains('length') ||
+        lowerName.contains('oversold') ||
+        lowerName.contains('overbought') ||
+        lowerName.contains('threshold')) {
+      return ParamCategory.entry;
+    }
+
+    // Advanced: Karmaşık parametreler (multiplier, stdDev, lookback vb.)
+    if (lowerName.contains('multiplier') ||
+        lowerName.contains('stddev') ||
+        lowerName.contains('lookback') ||
+        lowerName.contains('factor') ||
+        lowerName.contains('deviation')) {
+      return ParamCategory.advanced;
+    }
+
+    // Varsayılan: Advanced
+    return ParamCategory.advanced;
   }
 
   /// Parametre adını formatla (camelCase -> Title Case)
