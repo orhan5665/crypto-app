@@ -11,6 +11,7 @@ import 'package:crypto_app/screens/binance_futures_settings_screen.dart';
 import 'package:crypto_app/widgets/background_status_card.dart';
 import 'package:crypto_app/background_task_handler.dart';
 import 'package:crypto_app/utils/responsive.dart';
+import 'package:crypto_app/widgets/backtest_history_bottom_sheet.dart';
 
 /// Settings Screen - Application Settings
 ///
@@ -44,17 +45,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
               SizedBox(height: ResponsiveSpacing.sectionSpacing(context)),
 
-              // 2. Backtest Settings Section
+              // 2. Backtest History Section
+              _buildBacktestHistorySection(context),
+
+              SizedBox(height: ResponsiveSpacing.sectionSpacing(context)),
+
+              // 3. Backtest Settings Section
               _buildBacktestSettingsSection(botService),
 
               SizedBox(height: ResponsiveSpacing.sectionSpacing(context)),
 
-              // 3. Binance Futures API Section
+              // 4. Binance Futures API Section
               _buildBinanceApiSection(context),
 
               SizedBox(height: ResponsiveSpacing.sectionSpacing(context)),
 
-              // 4. Background Tasks Section
+              // 5. Background Tasks Section
               _buildBackgroundTasksSection(context, botService, strategyService),
             ],
           ),
@@ -81,6 +87,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
               builder: (context) => const ApiKeyManagerScreen(),
             ),
           );
+        },
+      ),
+    );
+  }
+
+  // ============================================
+  // BACKTEST HISTORY SECTION
+  // ============================================
+
+  Widget _buildBacktestHistorySection(BuildContext context) {
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.history, color: Colors.purple),
+        title: const Text('Backtest Geçmişi'),
+        subtitle: const Text('İşlem analizi ve performans raporları'),
+        trailing: const Icon(Icons.arrow_forward_ios),
+        onTap: () {
+          BacktestHistoryBottomSheet.show(context);
         },
       ),
     );

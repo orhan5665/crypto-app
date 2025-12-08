@@ -10,6 +10,7 @@ import 'package:crypto_app/services/strategy_manager.dart';
 import 'package:crypto_app/models/strategy_interface.dart';
 import 'package:crypto_app/utils/responsive.dart';
 import 'package:crypto_app/utils/accessibility.dart';
+import 'package:crypto_app/widgets/backtest_history_bottom_sheet.dart';
 
 /// Trading Screen - Chart + Backtest + Performance
 ///
@@ -81,17 +82,7 @@ class TradingScreen extends StatelessWidget {
           left: 0,
           right: 0,
           bottom: 0,
-          child: Column(
-            children: [
-              // Quick stats row
-              if (botService.report != null)
-                Padding(
-                  padding: const EdgeInsets.all(2),
-                  child: _buildQuickStatsRow(botService.report!),
-                ),
-              _buildStickyBacktestBar(botService),
-            ],
-          ),
+          child: _buildStickyBacktestBar(botService),
         ),
       ],
     );
@@ -687,6 +678,26 @@ class TradingScreen extends StatelessWidget {
                   ),
                 ],
               ),
+              const SizedBox(height: 12),
+              // Detaylı İşlem Analizi Butonu
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    BacktestHistoryBottomSheet.show(context);
+                  },
+                  icon: const Icon(Icons.assessment, size: 18),
+                  label: Text(
+                    'Detaylı İşlem Analizi (${report.totalTrades} işlem)',
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.blue,
+                    side: BorderSide(color: Colors.blue.withValues(alpha: 0.5)),
+                    padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -725,64 +736,4 @@ class TradingScreen extends StatelessWidget {
     );
   }
 
-  // ============================================
-  // QUICK STATS ROW
-  // ============================================
-
-  Widget _buildQuickStatsRow(DetailedPerformanceReport report) {
-    return Container(
-      height: 28,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.3),
-        border: Border(
-          top: BorderSide(color: Colors.white.withValues(alpha: 0.1), width: 1),
-        ),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          _buildQuickStat(
-            'Trades',
-            report.totalTrades.toString(),
-            Colors.white70,
-          ),
-          _buildQuickStat(
-            'Win',
-            '${report.winRate.toStringAsFixed(1)}%',
-            report.winRate >= 50 ? Colors.green : Colors.orange,
-          ),
-          _buildQuickStat(
-            'P&L',
-            '\$${report.totalNetProfit.toStringAsFixed(0)}',
-            report.totalNetProfit > 0 ? Colors.green : Colors.red,
-          ),
-          _buildQuickStat(
-            'Sharpe',
-            report.sharpeRatio.toStringAsFixed(2),
-            report.sharpeRatio > 1 ? Colors.green : Colors.orange,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildQuickStat(String label, String value, Color color) {
-    return Row(
-      children: [
-        Text(
-          '$label: ',
-          style: const TextStyle(fontSize: 10, color: Colors.white54),
-        ),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.bold,
-            color: color,
-          ),
-        ),
-      ],
-    );
-  }
 }

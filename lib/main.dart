@@ -20,7 +20,6 @@ import 'strategy_list_screen.dart';
 import 'market_list_screen.dart';
 import 'package:crypto_app/services/strategy_manager.dart';
 import 'package:crypto_app/models/strategy_interface.dart';
-import 'package:crypto_app/screens/trade_analysis_screen.dart';
 import 'package:crypto_app/services/binance_futures_service.dart';
 import 'package:crypto_app/widgets/background_status_card.dart';
 import 'package:crypto_app/active_strategies_screen.dart';
@@ -134,7 +133,7 @@ class _StrategyHomePageState extends State<StrategyHomePage>
     // 📚 İlk açılış kontrolü - Rehberi göster
     _checkAndShowGuide();
     WidgetsBinding.instance.addObserver(this);
-    _tabController = TabController(length: 5, vsync: this);
+    _tabController = TabController(length: 4, vsync: this);
 
     // Tab değişikliklerini dinle
     _tabController.addListener(_onTabChanged);
@@ -455,7 +454,6 @@ class _StrategyHomePageState extends State<StrategyHomePage>
             Tab(icon: Icon(Icons.candlestick_chart), text: 'Market'),
             Tab(icon: Icon(Icons.show_chart), text: 'Trading'),
             Tab(icon: Icon(Icons.code), text: 'Strategies'),
-            Tab(icon: Icon(Icons.history), text: 'History'),
             Tab(icon: Icon(Icons.settings), text: 'Settings'),
           ],
         ),
@@ -480,9 +478,7 @@ class _StrategyHomePageState extends State<StrategyHomePage>
               ),
               // 3. Strategies Tab
               const StrategyListScreen(),
-              // 4. History Tab
-              const TradeAnalysisScreen(),
-              // 5. Settings Tab (Risk + Background combined)
+              // 4. Settings Tab (Risk + Background combined)
               const SettingsScreen(),
             ],
           );
