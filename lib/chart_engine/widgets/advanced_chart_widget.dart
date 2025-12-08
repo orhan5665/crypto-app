@@ -83,21 +83,23 @@ class _AdvancedChartWidgetState extends State<AdvancedChartWidget> {
               onTapDown: _handleTapDown,
               onDoubleTap: widget.onDoubleTap,
               child: RepaintBoundary(
-                child: AnimatedBuilder(
-                  animation: _chartState,
-                  builder: (context, child) {
-                    return CustomPaint(
-                      size: Size(constraints.maxWidth, constraints.maxHeight),
-                      painter: ChartPainter(
-                        state: _chartState,
-                        indicators: widget.indicators,
-                        signals: widget.signals,
-                        crosshairPosition: _crosshairPosition,
-                        showVolume: widget.showVolume,
-                        backgroundColor: widget.backgroundColor,
-                      ),
-                    );
-                  },
+                child: ClipRect(
+                  child: AnimatedBuilder(
+                    animation: _chartState,
+                    builder: (context, child) {
+                      return CustomPaint(
+                        size: Size(constraints.maxWidth, constraints.maxHeight),
+                        painter: ChartPainter(
+                          state: _chartState,
+                          indicators: widget.indicators,
+                          signals: widget.signals,
+                          crosshairPosition: _crosshairPosition,
+                          showVolume: widget.showVolume,
+                          backgroundColor: widget.backgroundColor,
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ),
             ),
