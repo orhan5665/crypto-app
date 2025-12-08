@@ -24,7 +24,7 @@ class ChartState extends ChangeNotifier {
     double scrollOffset = 0.0,
     double verticalScale = 1.0,
     Size chartSize = Size.zero,
-    this.padding = const EdgeInsets.only(left: 10, right: 70, top: 20, bottom: 40),
+    this.padding = const EdgeInsets.only(left: 10, right: 55, top: 20, bottom: 40),
     this.minVisibleCandles = 10.0,
     this.maxVisibleCandles = 500.0,
     this.minVerticalScale = 0.2,

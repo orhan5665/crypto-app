@@ -109,12 +109,10 @@ class _AdvancedChartWidgetState extends State<AdvancedChartWidget> {
               right: 0,
               top: 20,
               bottom: 40,
+              width: 50,
               child: GestureDetector(
                 onVerticalDragUpdate: _handleVerticalScale,
-                child: Container(
-                  width: 70,
-                  color: Colors.transparent,
-                ),
+                child: Container(width: 50, color: Colors.transparent),
               ),
             ),
           ],
