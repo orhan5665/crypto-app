@@ -11,6 +11,9 @@ import 'package:crypto_app/models/strategy_interface.dart';
 import 'package:crypto_app/utils/responsive.dart';
 import 'package:crypto_app/utils/accessibility.dart';
 import 'package:crypto_app/widgets/backtest_history_bottom_sheet.dart';
+import 'package:crypto_app/widgets/coin_selector_sheet.dart';
+import 'package:crypto_app/widgets/interval_selector.dart';
+import 'package:crypto_app/widgets/strategy_selector_sheet.dart';
 
 /// Trading Screen - Chart + Backtest + Performance
 ///
@@ -55,7 +58,7 @@ class TradingScreen extends StatelessWidget {
           child: Column(
             children: [
               // 1. ANLIK FİYAT + CANLI VERİ GÖSTERGESİ
-              _buildPriceHeader(botService),
+              _buildPriceHeader(context, botService),
 
               // 2. STRATEJI KONTROL PANELI
               _buildStrategyControlsPanel(context, botService, strategyService),
@@ -92,7 +95,7 @@ class TradingScreen extends StatelessWidget {
   // PRICE HEADER
   // ============================================
 
-  Widget _buildPriceHeader(TradingBotService botService) {
+  Widget _buildPriceHeader(BuildContext context, TradingBotService botService) {
     final List<String> supportedSymbols = [
       'BTCUSDT',
       'ETHUSDT',
@@ -166,52 +169,106 @@ class TradingScreen extends StatelessWidget {
                   ),
                   const SizedBox(width: 6),
                 ],
-                DropdownButton<String>(
-                  value: currentSymbol,
-                  onChanged: (String? newValue) {
-                    if (newValue != null) {
-                      botService.updateSymbolUI(newValue);
-                    }
-                  },
-                  items: supportedSymbols.map<DropdownMenuItem<String>>((
-                    String value,
-                  ) {
-                    return DropdownMenuItem<String>(
-                      value: value,
-                      child: Text(value),
+                // Coin Selector Button
+                InkWell(
+                  onTap: () {
+                    CoinSelectorSheet.show(
+                      context: context,
+                      currentCoin: currentSymbol,
+                      coins: supportedSymbols,
+                      onCoinSelected: (coin) {
+                        botService.updateSymbolUI(coin);
+                      },
                     );
-                  }).toList(),
-                  underline: const SizedBox.shrink(),
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: Colors.white,
-                    fontWeight: FontWeight.w600,
+                  },
+                  child: Row(
+                    children: [
+                      Text(
+                        currentSymbol,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      const Icon(
+                        Icons.arrow_drop_down,
+                        color: Colors.white70,
+                        size: 18,
+                      ),
+                    ],
                   ),
-                  dropdownColor: const Color(0xFF1e222d),
-                  isDense: true,
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 8),
                 Container(width: 1, height: 16, color: Colors.white24),
-                const SizedBox(width: 4),
-                DropdownButton<String>(
-                  value: botService.currentInterval,
-                  onChanged: (String? newValue) {
-                    if (newValue != null) {
-                      botService.updateIntervalUI(newValue);
-                    }
-                  },
-                  items: supportedIntervals.map<DropdownMenuItem<String>>((
-                    String value,
-                  ) {
-                    return DropdownMenuItem<String>(
-                      value: value,
-                      child: Text(value),
+                const SizedBox(width: 8),
+                // Interval Selector Button
+                InkWell(
+                  onTap: () {
+                    // Show interval selector bottom sheet
+                    showModalBottomSheet(
+                      context: context,
+                      backgroundColor: Colors.transparent,
+                      builder: (context) => Container(
+                        height: 120,
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).scaffoldBackgroundColor,
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(20),
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            Container(
+                              margin: const EdgeInsets.symmetric(vertical: 8),
+                              width: 40,
+                              height: 4,
+                              decoration: BoxDecoration(
+                                color: Colors.grey[300],
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                            const Padding(
+                              padding: EdgeInsets.fromLTRB(20, 8, 20, 16),
+                              child: Text(
+                                'Zaman Aralığı Seçin',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            IntervalSelector(
+                              currentInterval: botService.currentInterval,
+                              intervals: supportedIntervals,
+                              onIntervalSelected: (interval) {
+                                botService.updateIntervalUI(interval);
+                                Navigator.pop(context);
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
                     );
-                  }).toList(),
-                  underline: const SizedBox.shrink(),
-                  style: const TextStyle(fontSize: 12, color: Colors.white70),
-                  dropdownColor: const Color(0xFF1e222d),
-                  isDense: true,
+                  },
+                  child: Row(
+                    children: [
+                      Text(
+                        botService.currentInterval,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Colors.white70,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      const Icon(
+                        Icons.arrow_drop_down,
+                        color: Colors.white70,
+                        size: 18,
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -437,66 +494,49 @@ class TradingScreen extends StatelessWidget {
     // Aktif strateji göstergesi
     final isActive = botService.activeStrategyId == currentValue;
 
-    return Container(
-      height: 30,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      decoration: BoxDecoration(
-        color: const Color(0xFF131722),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(
-          color: isActive ? Colors.green : Colors.white24,
-          width: isActive ? 2 : 1,
-        ),
-      ),
-      child: Row(
-        children: [
-          if (isActive) ...[
-            const Icon(Icons.check_circle, color: Colors.green, size: 14),
-            const SizedBox(width: 4),
-          ],
-          Expanded(
-            child: DropdownButton<String>(
-              value: currentValue,
-              isExpanded: true,
-              underline: const SizedBox(),
-              onChanged: (String? newValue) {
-                if (newValue != null) {
-                  // Strateji seç (built-in veya user)
-                  botService.selectStrategy(newValue);
-                }
-              },
-              items: allStrategies.map<DropdownMenuItem<String>>((strategy) {
-                return DropdownMenuItem<String>(
-                  value: strategy.id,
-                  child: Row(
-                    children: [
-                      // Strateji tipi göstergesi
-                      Icon(
-                        strategy.source == StrategySource.builtin
-                            ? Icons.code
-                            : Icons.edit,
-                        size: 14,
-                        color: strategy.source == StrategySource.builtin
-                            ? Colors.blue
-                            : Colors.orange,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          strategy.name,
-                          style: const TextStyle(fontSize: 11),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }).toList(),
-              style: const TextStyle(fontSize: 11, color: Colors.white),
-              dropdownColor: const Color(0xFF1e222d),
-            ),
+    return InkWell(
+      onTap: () {
+        StrategySelectorSheet.show(
+          context: context,
+          currentStrategyId: currentValue,
+          strategies: allStrategies,
+          onStrategySelected: (strategyId) {
+            botService.selectStrategy(strategyId);
+          },
+        );
+      },
+      child: Container(
+        height: 30,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        decoration: BoxDecoration(
+          color: const Color(0xFF131722),
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(
+            color: isActive ? Colors.green : Colors.white24,
+            width: isActive ? 2 : 1,
           ),
-        ],
+        ),
+        child: Row(
+          children: [
+            if (isActive) ...[
+              const Icon(Icons.check_circle, color: Colors.green, size: 14),
+              const SizedBox(width: 4),
+            ],
+            Expanded(
+              child: Text(
+                currentStrategy?.name ?? currentValue,
+                style: const TextStyle(fontSize: 11, color: Colors.white),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 4),
+            const Icon(
+              Icons.arrow_drop_down,
+              color: Colors.white70,
+              size: 18,
+            ),
+          ],
+        ),
       ),
     );
   }
