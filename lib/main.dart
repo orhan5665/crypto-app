@@ -17,7 +17,6 @@ import 'order_book_service.dart';
 import 'performance_analyzer.dart';
 import 'strategy_storage_service.dart';
 import 'strategy_list_screen.dart';
-import 'market_list_screen.dart';
 import 'package:crypto_app/services/strategy_manager.dart';
 import 'package:crypto_app/models/strategy_interface.dart';
 import 'package:crypto_app/services/binance_futures_service.dart';
@@ -134,7 +133,7 @@ class _StrategyHomePageState extends State<StrategyHomePage>
     // 📚 İlk açılış kontrolü - Rehberi göster
     _checkAndShowGuide();
     WidgetsBinding.instance.addObserver(this);
-    _tabController = TabController(length: 4, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
 
     // Tab değişikliklerini dinle
     _tabController.addListener(_onTabChanged);
@@ -489,7 +488,6 @@ class _StrategyHomePageState extends State<StrategyHomePage>
           controller: _tabController,
           isScrollable: true,
           tabs: const [
-            Tab(icon: Icon(Icons.candlestick_chart), text: 'Market'),
             Tab(icon: Icon(Icons.show_chart), text: 'Trading'),
             Tab(icon: Icon(Icons.code), text: 'Strategies'),
             Tab(icon: Icon(Icons.settings), text: 'Settings'),
@@ -503,20 +501,14 @@ class _StrategyHomePageState extends State<StrategyHomePage>
             physics:
                 const NeverScrollableScrollPhysics(), // Tab swipe'ı kapat, grafik kaydırma öncelikli
             children: [
-              // 1. Market Tab
-              MarketListScreen(
-                onCoinTap: (tabIndex) {
-                  _tabController.animateTo(1); // Trading tab index
-                },
-              ),
-              // 2. Trading Tab (Chart + Analysis combined)
+              // 1. Trading Tab (Chart + Analysis combined)
               TradingScreen(
                 onShowStrategySettings: () => _showStrategySettingsSheet(context),
                 onRunStrategyInBackground: _runStrategyInBackground,
               ),
-              // 3. Strategies Tab
+              // 2. Strategies Tab
               const StrategyListScreen(),
-              // 4. Settings Tab (Risk + Background combined)
+              // 3. Settings Tab (Risk + Background combined)
               const SettingsScreen(),
             ],
           );
