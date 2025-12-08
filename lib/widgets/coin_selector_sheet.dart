@@ -67,7 +67,7 @@ class _CoinSelectorSheetState extends State<CoinSelectorSheet> {
     super.dispose();
   }
 
-  // Binance API'den tüm USDT pair'lerini çek
+  // Binance Futures API'den tüm USDT pair'lerini çek
   Future<void> _fetchAllCoinsFromAPI() async {
     setState(() {
       isLoading = true;
@@ -76,7 +76,7 @@ class _CoinSelectorSheetState extends State<CoinSelectorSheet> {
 
     try {
       final response = await http.get(
-        Uri.parse('https://api.binance.com/api/v3/exchangeInfo'),
+        Uri.parse('https://fapi.binance.com/fapi/v1/exchangeInfo'),
       );
 
       if (response.statusCode == 200) {
@@ -105,7 +105,7 @@ class _CoinSelectorSheetState extends State<CoinSelectorSheet> {
     } catch (e) {
       setState(() {
         isLoading = false;
-        errorMessage = 'Coinler yüklenemedi. Varsayılan liste kullanılıyor.';
+        errorMessage = 'Futures coinler yüklenemedi. Varsayılan liste kullanılıyor.';
         // Hata durumunda widget.coins kullan
         allCoins = widget.coins;
         filteredCoins = widget.coins;
