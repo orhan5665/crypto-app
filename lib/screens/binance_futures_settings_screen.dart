@@ -190,9 +190,9 @@ class _BinanceFuturesSettingsScreenState extends State<BinanceFuturesSettingsScr
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: Colors.blue.withValues(alpha: 0.1),
+                      color: const Color(0x1A2196F3), // Colors.blue with 10% opacity
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.blue.withValues(alpha: 0.3)),
+                      border: Border.all(color: const Color(0x4D2196F3)), // Colors.blue with 30% opacity
                     ),
                     child: const Row(
                       children: [
