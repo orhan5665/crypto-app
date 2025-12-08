@@ -194,14 +194,14 @@ class _BinanceFuturesSettingsScreenState extends State<BinanceFuturesSettingsScr
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: Colors.blue.withValues(alpha: 0.3)),
                     ),
-                    child: Row(
+                    child: const Row(
                       children: [
                         Icon(Icons.info_outline, color: Colors.blue, size: 20),
-                        const SizedBox(width: 12),
+                        SizedBox(width: 12),
                         Expanded(
                           child: Text(
                             'İşlem miktarı ve kaldıraç ayarları Active Strategies ekranından strateji bazlı yapılır',
-                            style: TextStyle(fontSize: 12, color: Colors.blue[200]),
+                            style: TextStyle(fontSize: 12, color: Color(0xFF90CAF9)),
                           ),
                         ),
                       ],
