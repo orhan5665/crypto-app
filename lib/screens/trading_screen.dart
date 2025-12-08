@@ -12,7 +12,6 @@ import 'package:crypto_app/utils/responsive.dart';
 import 'package:crypto_app/utils/accessibility.dart';
 import 'package:crypto_app/widgets/backtest_history_bottom_sheet.dart';
 import 'package:crypto_app/widgets/coin_selector_sheet.dart';
-import 'package:crypto_app/widgets/interval_selector.dart';
 import 'package:crypto_app/widgets/strategy_selector_sheet.dart';
 
 /// Trading Screen - Chart + Backtest + Performance
@@ -203,54 +202,51 @@ class TradingScreen extends StatelessWidget {
                 const SizedBox(width: 8),
                 Container(width: 1, height: 16, color: Colors.white24),
                 const SizedBox(width: 8),
-                // Interval Selector Button
-                InkWell(
-                  onTap: () {
-                    // Show interval selector bottom sheet
-                    showModalBottomSheet(
-                      context: context,
-                      backgroundColor: Colors.transparent,
-                      builder: (context) => Container(
-                        height: 120,
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).scaffoldBackgroundColor,
-                          borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(20),
-                          ),
-                        ),
-                        child: Column(
+                // Interval Selector PopupMenu
+                PopupMenuButton<String>(
+                  initialValue: botService.currentInterval,
+                  onSelected: (String interval) {
+                    botService.updateIntervalUI(interval);
+                  },
+                  color: const Color(0xFF1e222d),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    side: const BorderSide(color: Colors.white12),
+                  ),
+                  offset: const Offset(0, 30),
+                  itemBuilder: (BuildContext context) {
+                    return supportedIntervals.map((String interval) {
+                      final isSelected = interval == botService.currentInterval;
+                      return PopupMenuItem<String>(
+                        value: interval,
+                        height: 36,
+                        child: Row(
                           children: [
-                            Container(
-                              margin: const EdgeInsets.symmetric(vertical: 8),
-                              width: 40,
-                              height: 4,
-                              decoration: BoxDecoration(
-                                color: Colors.grey[300],
-                                borderRadius: BorderRadius.circular(2),
-                              ),
+                            SizedBox(
+                              width: 20,
+                              child: isSelected
+                                  ? const Icon(
+                                      Icons.check,
+                                      size: 16,
+                                      color: Colors.blue,
+                                    )
+                                  : null,
                             ),
-                            const Padding(
-                              padding: EdgeInsets.fromLTRB(20, 8, 20, 16),
-                              child: Text(
-                                'Zaman Aralığı Seçin',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                ),
+                            const SizedBox(width: 8),
+                            Text(
+                              interval,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: isSelected ? Colors.blue : Colors.white70,
+                                fontWeight: isSelected
+                                    ? FontWeight.bold
+                                    : FontWeight.normal,
                               ),
-                            ),
-                            IntervalSelector(
-                              currentInterval: botService.currentInterval,
-                              intervals: supportedIntervals,
-                              onIntervalSelected: (interval) {
-                                botService.updateIntervalUI(interval);
-                                Navigator.pop(context);
-                              },
                             ),
                           ],
                         ),
-                      ),
-                    );
+                      );
+                    }).toList();
                   },
                   child: Row(
                     children: [
