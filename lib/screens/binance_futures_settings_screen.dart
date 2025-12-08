@@ -14,7 +14,6 @@ class BinanceFuturesSettingsScreen extends StatefulWidget {
 class _BinanceFuturesSettingsScreenState extends State<BinanceFuturesSettingsScreen> {
   final _apiKeyController = TextEditingController();
   final _secretKeyController = TextEditingController();
-  final _tradeAmountController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
 
   bool _isTestnet = true;
@@ -28,7 +27,6 @@ class _BinanceFuturesSettingsScreenState extends State<BinanceFuturesSettingsScr
       final service = Provider.of<BinanceFuturesService>(context, listen: false);
       setState(() {
         _isTestnet = service.isTestnet;
-        _tradeAmountController.text = service.tradeAmount.toStringAsFixed(0);
       });
       print('🔧 Settings UI yüklendi: testnet=$_isTestnet');
     });
@@ -38,7 +36,6 @@ class _BinanceFuturesSettingsScreenState extends State<BinanceFuturesSettingsScr
   void dispose() {
     _apiKeyController.dispose();
     _secretKeyController.dispose();
-    _tradeAmountController.dispose();
     super.dispose();
   }
 
@@ -187,69 +184,27 @@ class _BinanceFuturesSettingsScreenState extends State<BinanceFuturesSettingsScr
                     },
                   ),
 
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 24),
 
-                  // Trade Amount
-                  Card(
-                    color: Colors.green.withValues(alpha: 0.1),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              const Icon(Icons.attach_money, color: Colors.green),
-                              const SizedBox(width: 8),
-                              const Text(
-                                'İşlem Miktarı (USDT)',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
+                  // ℹ️ İşlem miktarı Active Strategies'den ayarlanır
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.blue.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.blue.withValues(alpha: 0.3)),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.info_outline, color: Colors.blue, size: 20),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            'İşlem miktarı ve kaldıraç ayarları Active Strategies ekranından strateji bazlı yapılır',
+                            style: TextStyle(fontSize: 12, color: Colors.blue[200]),
                           ),
-                          const SizedBox(height: 12),
-                          TextFormField(
-                            controller: _tradeAmountController,
-                            keyboardType: TextInputType.number,
-                            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-                            decoration: const InputDecoration(
-                              labelText: 'Her İşlemde Kullanılacak Miktar',
-                              hintText: '100',
-                              prefixText: '\$ ',
-                              suffixText: 'USDT',
-                              helperText: 'Minimum: 10 USDT, Önerilen: 100+ USDT',
-                              filled: true,
-                              fillColor: Color(0xFF131722),
-                              border: OutlineInputBorder(),
-                            ),
-                            validator: (value) {
-                              if (value == null || value.isEmpty) {
-                                return 'İşlem miktarı gerekli';
-                              }
-                              final amount = double.tryParse(value);
-                              if (amount == null || amount <= 0) {
-                                return 'Geçerli bir miktar girin';
-                              }
-                              if (amount < 10) {
-                                return 'Minimum 10 USDT gerekli';
-                              }
-                              return null;
-                            },
-                          ),
-                          const SizedBox(height: 8),
-                          const Text(
-                            '💡 İpucu: Daha yüksek miktarlar daha güvenli işlem sağlar',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: Colors.white60,
-                              fontStyle: FontStyle.italic,
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
 
@@ -438,10 +393,6 @@ class _BinanceFuturesSettingsScreenState extends State<BinanceFuturesSettingsScr
     );
 
     if (success) {
-      await service.saveTradingSettings(
-        tradeAmount: double.parse(_tradeAmountController.text),
-      );
-
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
