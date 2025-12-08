@@ -562,7 +562,7 @@ class TradingScreen extends StatelessWidget {
       losingTrades: botService.losingTradeLines,
       indicators: botService.indicatorLines,
       showVolume: false,
-      backgroundColor: const Color(0xFF1e222d),
+      backgroundColor: const Color(0xFF131722), // AppColors.background - scaffold ile aynı
     );
   }
 
