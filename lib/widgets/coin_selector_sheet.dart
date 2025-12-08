@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
 
-/// Modern coin seçici bottom sheet
+/// Modern coin seçici bottom sheet with API integration
 class CoinSelectorSheet extends StatefulWidget {
   final String currentCoin;
   final List<String> coins;
@@ -36,14 +38,27 @@ class CoinSelectorSheet extends StatefulWidget {
 }
 
 class _CoinSelectorSheetState extends State<CoinSelectorSheet> {
+  late List<String> allCoins;
   late List<String> filteredCoins;
   final TextEditingController _searchController = TextEditingController();
+
+  bool isLoading = false;
+  String? selectedLetter;
+  String? errorMessage;
+
+  // Alfabetik harfler
+  static const List<String> alphabet = [
+    'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M',
+    'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z'
+  ];
 
   @override
   void initState() {
     super.initState();
+    allCoins = widget.coins;
     filteredCoins = widget.coins;
     _searchController.addListener(_filterCoins);
+    _fetchAllCoinsFromAPI();
   }
 
   @override
@@ -52,16 +67,68 @@ class _CoinSelectorSheetState extends State<CoinSelectorSheet> {
     super.dispose();
   }
 
+  // Binance API'den tüm USDT pair'lerini çek
+  Future<void> _fetchAllCoinsFromAPI() async {
+    setState(() {
+      isLoading = true;
+      errorMessage = null;
+    });
+
+    try {
+      final response = await http.get(
+        Uri.parse('https://api.binance.com/api/v3/exchangeInfo'),
+      );
+
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        final symbols = data['symbols'] as List;
+
+        // Sadece USDT pair'lerini filtrele ve aktif olanları al
+        final usdtPairs = symbols
+            .where((symbol) =>
+                symbol['symbol'].toString().endsWith('USDT') &&
+                symbol['status'] == 'TRADING' &&
+                symbol['quoteAsset'] == 'USDT')
+            .map((symbol) => symbol['symbol'].toString())
+            .toList();
+
+        usdtPairs.sort(); // Alfabetik sırala
+
+        setState(() {
+          allCoins = usdtPairs;
+          filteredCoins = usdtPairs;
+          isLoading = false;
+        });
+      } else {
+        throw Exception('API error: ${response.statusCode}');
+      }
+    } catch (e) {
+      setState(() {
+        isLoading = false;
+        errorMessage = 'Coinler yüklenemedi. Varsayılan liste kullanılıyor.';
+        // Hata durumunda widget.coins kullan
+        allCoins = widget.coins;
+        filteredCoins = widget.coins;
+      });
+    }
+  }
+
   void _filterCoins() {
     final query = _searchController.text.toLowerCase();
     setState(() {
-      if (query.isEmpty) {
-        filteredCoins = widget.coins;
-      } else {
-        filteredCoins = widget.coins
-            .where((coin) => coin.toLowerCase().contains(query))
-            .toList();
-      }
+      filteredCoins = allCoins.where((coin) {
+        final matchesSearch = query.isEmpty || coin.toLowerCase().contains(query);
+        final matchesLetter = selectedLetter == null ||
+                               coin.startsWith(selectedLetter!);
+        return matchesSearch && matchesLetter;
+      }).toList();
+    });
+  }
+
+  void _selectLetter(String? letter) {
+    setState(() {
+      selectedLetter = letter;
+      _filterCoins();
     });
   }
 
@@ -116,6 +183,16 @@ class _CoinSelectorSheetState extends State<CoinSelectorSheet> {
               decoration: InputDecoration(
                 hintText: 'Ara... (BTC, ETH, SOL)',
                 prefixIcon: const Icon(Icons.search),
+                suffixIcon: isLoading
+                    ? const Padding(
+                        padding: EdgeInsets.all(12.0),
+                        child: SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      )
+                    : null,
                 filled: true,
                 fillColor: Colors.grey.withValues(alpha: 0.1),
                 border: OutlineInputBorder(
@@ -127,7 +204,65 @@ class _CoinSelectorSheetState extends State<CoinSelectorSheet> {
             ),
           ),
 
+          // Error message
+          if (errorMessage != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+              child: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.orange.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.orange.withValues(alpha: 0.3)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.info_outline, color: Colors.orange, size: 16),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        errorMessage!,
+                        style: const TextStyle(fontSize: 11, color: Colors.orange),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
           const SizedBox(height: 12),
+
+          // Alfabetik harf filtresi
+          SizedBox(
+            height: 40,
+            child: ListView.builder(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              itemCount: alphabet.length + 1, // +1 for "All" button
+              itemBuilder: (context, index) {
+                if (index == 0) {
+                  // "Tümü" button
+                  return _buildLetterChip('Tümü', selectedLetter == null);
+                }
+                final letter = alphabet[index - 1];
+                final isSelected = selectedLetter == letter;
+                return _buildLetterChip(letter, isSelected);
+              },
+            ),
+          ),
+
+          const SizedBox(height: 8),
+
+          // Coin count
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Text(
+              '${filteredCoins.length} coin',
+              style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+            ),
+          ),
+
+          const SizedBox(height: 8),
 
           // Coin list
           Expanded(
@@ -192,6 +327,39 @@ class _CoinSelectorSheetState extends State<CoinSelectorSheet> {
                   ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildLetterChip(String letter, bool isSelected) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: Material(
+        color: isSelected
+            ? Colors.blue
+            : Colors.grey.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(20),
+        child: InkWell(
+          onTap: () {
+            if (letter == 'Tümü') {
+              _selectLetter(null);
+            } else {
+              _selectLetter(letter);
+            }
+          },
+          borderRadius: BorderRadius.circular(20),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Text(
+              letter,
+              style: TextStyle(
+                color: isSelected ? Colors.white : Colors.white70,
+                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                fontSize: 13,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
