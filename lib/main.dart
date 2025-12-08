@@ -125,6 +125,7 @@ class _StrategyHomePageState extends State<StrategyHomePage>
   bool _hasLoadedChartData = false;
   bool _showScrollToEndButton = false; // "En sona git" butonu görünürlüğü
   bool _hasSetInitialZoom = false; // İlk zoom yapıldı mı?
+  DateTime? _lastBackPressTime; // Çift tıklama kontrolü için
 
   @override
   void initState() {
@@ -384,9 +385,46 @@ class _StrategyHomePageState extends State<StrategyHomePage>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      resizeToAvoidBottomInset: false,
-      appBar: AppBar(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) async {
+        if (didPop) return;
+
+        final now = DateTime.now();
+        const backPressDuration = Duration(seconds: 2);
+
+        // Trading tab'daysa (index 1)
+        if (_tabController.index == 1) {
+          // İlk basış veya 2 saniyeden fazla geçtiyse
+          if (_lastBackPressTime == null ||
+              now.difference(_lastBackPressTime!) > backPressDuration) {
+            _lastBackPressTime = now;
+
+            // Snackbar göster
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Çıkmak için tekrar geri tuşuna basın'),
+                  duration: Duration(seconds: 2),
+                  behavior: SnackBarBehavior.floating,
+                ),
+              );
+            }
+            return;
+          }
+
+          // 2 saniye içinde ikinci basış - uygulamadan çık
+          if (mounted) {
+            Navigator.of(context).pop();
+          }
+        } else {
+          // Başka tab'deyse Trading tab'a git
+          _tabController.animateTo(1);
+        }
+      },
+      child: Scaffold(
+        resizeToAvoidBottomInset: false,
+        appBar: AppBar(
         title: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           mainAxisSize: MainAxisSize.min,
@@ -484,6 +522,7 @@ class _StrategyHomePageState extends State<StrategyHomePage>
           );
         },
       ),
+    ),
     );
   }
 
