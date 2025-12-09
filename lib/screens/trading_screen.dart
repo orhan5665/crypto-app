@@ -3,11 +3,9 @@ import 'package:provider/provider.dart';
 import 'package:crypto_app/trading_bot_service.dart';
 import 'package:crypto_app/strategy_storage_service.dart';
 import 'package:crypto_app/models.dart';
-import 'package:crypto_app/performance_analyzer.dart';
 import 'package:crypto_app/widgets/advanced_chart_widget.dart';
 import 'package:crypto_app/services/backtest_engine.dart';
 import 'package:crypto_app/services/strategy_manager.dart';
-import 'package:crypto_app/models/strategy_interface.dart';
 import 'package:crypto_app/utils/responsive.dart';
 import 'package:crypto_app/utils/accessibility.dart';
 import 'package:crypto_app/widgets/backtest_history_bottom_sheet.dart';
@@ -278,15 +276,14 @@ class TradingScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  '\$${botService.chartData.last.close.toStringAsFixed(2)}',
+                  '\$${(botService.currentPrice24h ?? botService.chartData.last.close).toStringAsFixed(2)}',
                   style: const TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
                     color: Colors.white,
                   ),
                 ),
-                if (botService.chartData.length > 1)
-                  _buildPriceChange(botService),
+                _buildPriceChange(botService),
               ],
             ),
           ],
@@ -296,54 +293,41 @@ class TradingScreen extends StatelessWidget {
   }
 
   Widget _buildPriceChange(TradingBotService botService) {
-    final candles = botService.chartData;
-    if (candles.length < 2) return const SizedBox.shrink();
+    // ✅ 24 saatlik değişim yüzdesini kullan
+    final changePercent24h = botService.priceChangePercent24h;
+    
+    if (changePercent24h == null) {
+      return const SizedBox.shrink();
+    }
 
-    final firstPrice = candles.first.close;
-    final lastPrice = candles.last.close;
-    final change = lastPrice - firstPrice;
-    final changePercent = (change / firstPrice) * 100;
-    final isPositive = change >= 0;
+    final isPositive = changePercent24h >= 0;
 
-    return Row(
-      children: [
-        Text(
-          '${lastPrice.toStringAsFixed(2)}',
-          style: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.bold,
-            color: Colors.white,
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: isPositive
+            ? Colors.green.withValues(alpha: 0.2)
+            : Colors.red.withValues(alpha: 0.2),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            isPositive ? Icons.arrow_upward : Icons.arrow_downward,
+            size: 12,
+            color: isPositive ? Colors.green : Colors.red,
           ),
-        ),
-        const SizedBox(width: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-          decoration: BoxDecoration(
-            color: isPositive
-                ? Colors.green.withValues(alpha: 0.2)
-                : Colors.red.withValues(alpha: 0.2),
-            borderRadius: BorderRadius.circular(4),
+          const SizedBox(width: 4),
+          Text(
+            '${isPositive ? '+' : ''}${changePercent24h.toStringAsFixed(2)}%',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.bold,
+              color: isPositive ? Colors.green : Colors.red,
+            ),
           ),
-          child: Row(
-            children: [
-              Icon(
-                isPositive ? Icons.arrow_upward : Icons.arrow_downward,
-                size: 12,
-                color: isPositive ? Colors.green : Colors.red,
-              ),
-              const SizedBox(width: 4),
-              Text(
-                '${changePercent.toStringAsFixed(2)}%',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  color: isPositive ? Colors.green : Colors.red,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -555,15 +539,166 @@ class TradingScreen extends StatelessWidget {
       );
     }
 
-    return AdvancedChartWidget(
-      candles: botService.chartData,
-      signals: botService.signals,
-      winningTrades: botService.winningTradeLines,
-      losingTrades: botService.losingTradeLines,
-      indicators: botService.indicatorLines,
-      showVolume: false,
-      backgroundColor: const Color(0xFF131722), // AppColors.background - scaffold ile aynı
+    return Stack(
+      children: [
+        // Chart widget
+        AdvancedChartWidget(
+          candles: botService.chartData,
+          signals: botService.signals,
+          winningTrades: botService.winningTradeLines,
+          losingTrades: botService.losingTradeLines,
+          indicators: botService.indicatorLines,
+          showVolume: false,
+          backgroundColor: const Color(0xFF131722), // AppColors.background - scaffold ile aynı
+          onScrollNearStart: () {
+            // ✅ Kullanıcı grafiğin başına kaydırdığında daha fazla veri yükle
+            botService.loadMoreChartData();
+          },
+        ),
+
+        // Test info label (top-left overlay)
+        if (botService.lastBacktestInterval != null &&
+            botService.lastBacktestTimeRange != null &&
+            botService.lastBacktestCandleCount != null)
+          Positioned(
+            top: 8,
+            left: 8,
+            child: _buildTestInfoLabel(
+              botService.lastBacktestInterval!,
+              botService.lastBacktestTimeRange!,
+              botService.lastBacktestCandleCount!,
+            ),
+          ),
+
+        // Indicator legend (below test info label)
+        if (botService.indicatorLines.isNotEmpty)
+          Positioned(
+            top: 34, // Below test info (8 + 24 height + 2 spacing)
+            left: 8,
+            child: _buildIndicatorLegend(botService.indicatorLines),
+          ),
+      ],
     );
+  }
+
+  /// Test bilgisi label'i oluştur
+  Widget _buildTestInfoLabel(
+    String interval,
+    BacktestTimeRange timeRange,
+    int candleCount,
+  ) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.blue.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(
+          color: Colors.blue.withValues(alpha: 0.3),
+          width: 1,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.assessment,
+            size: 12,
+            color: Colors.blue.withValues(alpha: 0.8),
+          ),
+          const SizedBox(width: 4),
+          Text(
+            'Test: $interval × ${timeRange.label} (${candleCount.toStringAsFixed(0)} mum)',
+            style: TextStyle(
+              fontSize: 10,
+              color: Colors.blue.withValues(alpha: 0.9),
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// İndikatör legend'ı oluştur (kompakt liste formatında)
+  Widget _buildIndicatorLegend(Map<String, List<IndicatorData>> indicators) {
+    return Container(
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: Colors.white24),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: indicators.entries.map((entry) {
+          final name = entry.key;
+          final color = _getIndicatorColor(name);
+          final latestValue = entry.value.isNotEmpty
+              ? entry.value.last.value
+              : null;
+
+          return _buildIndicatorRow(name, color, latestValue);
+        }).toList(),
+      ),
+    );
+  }
+
+  /// Tek bir indikatör satırı oluştur
+  Widget _buildIndicatorRow(String name, Color color, double? value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Renk göstergesi
+          Container(
+            width: 12,
+            height: 3,
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(width: 6),
+          // İndikatör ismi
+          Text(
+            name,
+            style: const TextStyle(
+              fontSize: 10,
+              color: Colors.white,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          if (value != null) ...[
+            const SizedBox(width: 6),
+            Text(
+              value.toStringAsFixed(2),
+              style: const TextStyle(
+                fontSize: 9,
+                color: Colors.white70,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// İndikatör adına göre renk döndür
+  Color _getIndicatorColor(String name) {
+    final nameLower = name.toLowerCase();
+    if (nameLower.contains('ema')) return Colors.orange;
+    if (nameLower.contains('sma')) return Colors.blue;
+    if (nameLower.contains('rsi')) return Colors.purple;
+    if (nameLower.contains('macd')) return Colors.green;
+    if (nameLower.contains('signal')) return Colors.red;
+    if (nameLower.contains('hist')) return Colors.green.withValues(alpha: 0.7);
+    if (nameLower.contains('bb')) return Colors.purple.withValues(alpha: 0.5);
+    if (nameLower.contains('atr')) return Colors.yellow;
+    if (nameLower.contains('adx')) return Colors.cyan;
+    if (nameLower.contains('stoch')) return Colors.pink;
+    return Colors.cyan;
   }
 
   // ============================================
@@ -634,6 +769,35 @@ class TradingScreen extends StatelessWidget {
                       fontWeight: FontWeight.bold,
                     ),
                   ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            // Gelişmiş Test butonu (Strategy settings açar)
+            Semantics(
+              label: 'Gelişmiş Test Ayarları',
+              hint: 'Zaman aralığı, mod ve diğer backtest ayarlarını düzenle',
+              button: true,
+              enabled: !botService.isTesting && !botService.isLoadingData,
+              child: SizedBox(
+                width: 44,
+                height: 38,
+                child: IconButton(
+                  onPressed: botService.isTesting || botService.isLoadingData
+                      ? null
+                      : onShowStrategySettings,
+                  style: IconButton.styleFrom(
+                    backgroundColor: Colors.blue.withValues(alpha: 0.15),
+                    foregroundColor: Colors.blue,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      side: BorderSide(
+                        color: Colors.blue.withValues(alpha: 0.3),
+                      ),
+                    ),
+                  ),
+                  icon: const Icon(Icons.tune, size: 20),
+                  tooltip: 'Gelişmiş Test',
                 ),
               ),
             ),

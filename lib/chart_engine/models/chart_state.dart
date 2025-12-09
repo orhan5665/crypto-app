@@ -18,6 +18,12 @@ class ChartState extends ChangeNotifier {
   final double minVerticalScale;
   final double maxVerticalScale;
 
+  // Callback for when user scrolls near the start (for lazy loading)
+  final VoidCallback? onScrollNearStart;
+
+  // Track if we already triggered the callback
+  bool _hasTriggeredNearStart = false;
+
   ChartState({
     required List<Candle> candles,
     double visibleCandleCount = 50.0,
@@ -29,6 +35,7 @@ class ChartState extends ChangeNotifier {
     this.maxVisibleCandles = 500.0,
     this.minVerticalScale = 0.2,
     this.maxVerticalScale = 5.0,
+    this.onScrollNearStart,
   })  : _candles = candles,
         _visibleCandleCount = visibleCandleCount,
         _scrollOffset = scrollOffset,
@@ -87,6 +94,19 @@ class ChartState extends ChangeNotifier {
   void updateScrollOffset(double delta) {
     _scrollOffset += delta;
     _clampScrollOffset();
+
+    // ✅ Lazy loading: Kullanıcı başlangıca yaklaştığında callback tetikle
+    // Baştan 20 mum içindeyse ve daha önce tetiklenmediyse
+    if (_scrollOffset < 20 && !_hasTriggeredNearStart && onScrollNearStart != null) {
+      _hasTriggeredNearStart = true;
+      onScrollNearStart!();
+    }
+
+    // Eğer kullanıcı tekrar sağa kaydırırsa, flag'i resetle
+    if (_scrollOffset > 50) {
+      _hasTriggeredNearStart = false;
+    }
+
     notifyListeners();
   }
 

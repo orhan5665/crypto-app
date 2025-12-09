@@ -351,6 +351,57 @@ class BacktestEngine {
         _attachIndicatorToCandles(candles, lowerKey, bbData['lower']!);
       }
 
+      // SMA'ları işle
+      final smaPeriods = _findIndicatorPeriods(params, ['sma', 'Period']);
+      for (final period in smaPeriods) {
+        final key = 'SMA_$period';
+        final values = TechnicalIndicators.calculateSMA(closePrices, period);
+        indicators[key] = TechnicalIndicators.convertToIndicatorData(candles, values);
+        _attachIndicatorToCandles(candles, key, values);
+      }
+
+      // ATR'yi işle
+      if (params.containsKey('atrPeriod')) {
+        final period = params['atrPeriod'] as int;
+        final key = 'ATR_$period';
+        final values = TechnicalIndicators.calculateATR(candles, period: period);
+        indicators[key] = TechnicalIndicators.convertToIndicatorData(candles, values);
+        _attachIndicatorToCandles(candles, key, values);
+      }
+
+      // ADX'i işle (ADX, +DI, -DI bileşenleri)
+      if (params.containsKey('adxPeriod')) {
+        final period = params['adxPeriod'] as int;
+        final adxData = TechnicalIndicators.calculateADX(candles, period: period);
+
+        final adxKey = 'ADX_$period';
+        indicators[adxKey] = TechnicalIndicators.convertToIndicatorData(candles, adxData['adx']!);
+        _attachIndicatorToCandles(candles, adxKey, adxData['adx']!);
+
+        final plusDIKey = 'PlusDI_$period';
+        indicators[plusDIKey] = TechnicalIndicators.convertToIndicatorData(candles, adxData['plusDI']!);
+        _attachIndicatorToCandles(candles, plusDIKey, adxData['plusDI']!);
+
+        final minusDIKey = 'MinusDI_$period';
+        indicators[minusDIKey] = TechnicalIndicators.convertToIndicatorData(candles, adxData['minusDI']!);
+        _attachIndicatorToCandles(candles, minusDIKey, adxData['minusDI']!);
+      }
+
+      // Stochastic'i işle (K ve D bileşenleri)
+      if (params.containsKey('stochPeriod')) {
+        final kPeriod = params['stochPeriod'] as int? ?? 14;
+        final dPeriod = params['stochDPeriod'] as int? ?? 3;
+        final stochData = TechnicalIndicators.calculateStochastic(candles, kPeriod: kPeriod, dPeriod: dPeriod);
+
+        final kKey = 'Stoch_K_$kPeriod';
+        indicators[kKey] = TechnicalIndicators.convertToIndicatorData(candles, stochData['k']!);
+        _attachIndicatorToCandles(candles, kKey, stochData['k']!);
+
+        final dKey = 'Stoch_D_$dPeriod';
+        indicators[dKey] = TechnicalIndicators.convertToIndicatorData(candles, stochData['d']!);
+        _attachIndicatorToCandles(candles, dKey, stochData['d']!);
+      }
+
     } catch (e, stackTrace) {
       ErrorHandler.logError(
         'Dinamik gösterge hesaplama hatası',
@@ -367,8 +418,26 @@ class BacktestEngine {
   Set<int> _findIndicatorPeriods(Map<String, dynamic> params, List<String> keywords) {
     final periods = <int>{};
     params.forEach((key, value) {
-      if (value is int && keywords.any((k) => key.toLowerCase().contains(k.toLowerCase()))) {
-        periods.add(value);
+      if (value is int) {
+        final keyLower = key.toLowerCase();
+
+        // Match any keyword (case insensitive)
+        if (keywords.any((k) => keyLower.contains(k.toLowerCase()))) {
+          periods.add(value);
+        }
+
+        // Also match common patterns: shortPeriod, longPeriod, fastPeriod, slowPeriod
+        if (keyLower.contains('period') ||
+            keyLower.contains('length') ||
+            keyLower.contains('fast') ||
+            keyLower.contains('slow') ||
+            keyLower.contains('short') ||
+            keyLower.contains('long')) {
+          // Only add if it matches the indicator type in keywords
+          if (keywords.any((k) => keyLower.contains(k.toLowerCase()))) {
+            periods.add(value);
+          }
+        }
       }
     });
     return periods;

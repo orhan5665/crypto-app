@@ -17,6 +17,7 @@ class AdvancedChartWidget extends StatelessWidget {
   final bool showVolume;
   final Color backgroundColor;
   final VoidCallback? onDoubleTap;
+  final VoidCallback? onScrollNearStart;
 
   const AdvancedChartWidget({
     Key? key,
@@ -28,6 +29,7 @@ class AdvancedChartWidget extends StatelessWidget {
     this.showVolume = false,
     this.backgroundColor = const Color(0xFF1E1E1E),
     this.onDoubleTap,
+    this.onScrollNearStart,
   }) : super(key: key);
 
   @override
@@ -49,6 +51,7 @@ class AdvancedChartWidget extends StatelessWidget {
       showVolume: showVolume,
       backgroundColor: backgroundColor,
       onDoubleTap: onDoubleTap,
+      onScrollNearStart: onScrollNearStart,
     );
   }
 

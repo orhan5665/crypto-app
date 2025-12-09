@@ -12,6 +12,7 @@ import 'package:crypto_app/widgets/background_status_card.dart';
 import 'package:crypto_app/background_task_handler.dart';
 import 'package:crypto_app/utils/responsive.dart';
 import 'package:crypto_app/widgets/backtest_history_bottom_sheet.dart';
+import 'package:crypto_app/services/tutorial_service.dart';
 
 /// Settings Screen - Application Settings
 ///
@@ -47,6 +48,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
               // 2. Backtest History Section
               _buildBacktestHistorySection(context),
+
+              SizedBox(height: ResponsiveSpacing.sectionSpacing(context)),
+
+              // 2.5. Tutorial Reset Section
+              _buildTutorialResetSection(context),
 
               SizedBox(height: ResponsiveSpacing.sectionSpacing(context)),
 
@@ -105,6 +111,71 @@ class _SettingsScreenState extends State<SettingsScreen> {
         trailing: const Icon(Icons.arrow_forward_ios),
         onTap: () {
           BacktestHistoryBottomSheet.show(context);
+        },
+      ),
+    );
+  }
+
+  // ============================================
+  // TUTORIAL RESET SECTION
+  // ============================================
+
+  Widget _buildTutorialResetSection(BuildContext context) {
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.school, color: Colors.orange),
+        title: const Text('Tutorial\'ı Tekrar Göster'),
+        subtitle: const Text('Uygulama özelliklerini tekrar öğren'),
+        trailing: const Icon(Icons.refresh),
+        onTap: () async {
+          // Onay dialogu göster
+          final confirmed = await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Row(
+                children: [
+                  Icon(Icons.info_outline, color: Colors.orange),
+                  SizedBox(width: 12),
+                  Expanded(child: Text('Tutorial\'ı Sıfırla')),
+                ],
+              ),
+              content: const Text(
+                'Tutorial durumu sıfırlanacak ve bir sonraki uygulama başlatışında '
+                'tutorial tekrar gösterilecek.\n\n'
+                'Devam etmek istiyor musunuz?',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(false),
+                  child: const Text('İptal'),
+                ),
+                ElevatedButton(
+                  onPressed: () => Navigator.of(context).pop(true),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.orange,
+                    foregroundColor: Colors.white,
+                  ),
+                  child: const Text('Sıfırla'),
+                ),
+              ],
+            ),
+          );
+
+          if (confirmed == true && context.mounted) {
+            await TutorialService.resetTutorial();
+
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    '✅ Tutorial sıfırlandı! Uygulamayı yeniden başlattığınızda tutorial gösterilecek.',
+                  ),
+                  duration: Duration(seconds: 3),
+                  backgroundColor: Colors.green,
+                ),
+              );
+            }
+          }
         },
       ),
     );
