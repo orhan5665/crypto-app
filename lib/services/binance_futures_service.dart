@@ -24,13 +24,14 @@ class BinanceFuturesService extends ChangeNotifier {
   // API bilgileri
   String? _apiKey;
   String? _secretKey;
-  bool _isTestnet = true;  // Varsayılan olarak testnet kullan
-  bool _isTradingEnabled = false;  // Al-sat aktif mi?
+  bool _isTestnet = true; // Varsayılan olarak testnet kullan
+  bool _isTradingEnabled = false; // Al-sat aktif mi?
 
   // Trading ayarları
-  double _tradeAmount = 100.0;  // USDT cinsinden işlem miktarı (varsayılan 100 USDT)
-  int _leverage = 1;  // Kaldıraç (1x-125x)
-  String _tradingMode = 'long_only';  // long_only, short_only, long_short
+  double _tradeAmount =
+      100.0; // USDT cinsinden işlem miktarı (varsayılan 100 USDT)
+  int _leverage = 1; // Kaldıraç (1x-125x)
+  String _tradingMode = 'long_only'; // long_only, short_only, long_short
   String _defaultSymbol = 'BTCUSDT';
 
   // State
@@ -58,8 +59,10 @@ class BinanceFuturesService extends ChangeNotifier {
   String get _currentBaseUrl => _isTestnet ? _testnetBaseUrl : _baseUrl;
 
   // Trading mode helpers
-  bool get canLong => _tradingMode == 'long_only' || _tradingMode == 'long_short';
-  bool get canShort => _tradingMode == 'short_only' || _tradingMode == 'long_short';
+  bool get canLong =>
+      _tradingMode == 'long_only' || _tradingMode == 'long_short';
+  bool get canShort =>
+      _tradingMode == 'short_only' || _tradingMode == 'long_short';
 
   /// Servisi başlat ve kayıtlı API bilgilerini yükle
   Future<void> initialize() async {
@@ -77,14 +80,16 @@ class BinanceFuturesService extends ChangeNotifier {
 
       final testnetStr = await _secureStorage.read(key: 'binance_testnet');
       if (testnetStr != null) {
-        _isTestnet = testnetStr == 'true';  // Explicit check
+        _isTestnet = testnetStr == 'true'; // Explicit check
         debugPrint('Testnet ayarı yüklendi: $_isTestnet (saved: $testnetStr)');
       } else {
-        _isTestnet = true;  // Varsayılan testnet (güvenli)
+        _isTestnet = true; // Varsayılan testnet (güvenli)
         debugPrint('Testnet ayarı bulunamadı, varsayılan: true');
       }
 
-      final tradeAmountStr = await _secureStorage.read(key: 'binance_trade_amount');
+      final tradeAmountStr = await _secureStorage.read(
+        key: 'binance_trade_amount',
+      );
       if (tradeAmountStr != null) {
         _tradeAmount = double.tryParse(tradeAmountStr) ?? 100.0;
       }
@@ -94,18 +99,24 @@ class BinanceFuturesService extends ChangeNotifier {
         _leverage = int.tryParse(leverageStr) ?? 1;
       }
 
-      final tradingModeStr = await _secureStorage.read(key: 'binance_trading_mode');
+      final tradingModeStr = await _secureStorage.read(
+        key: 'binance_trading_mode',
+      );
       if (tradingModeStr != null) {
         _tradingMode = tradingModeStr;
       }
 
-      final defaultSymbolStr = await _secureStorage.read(key: 'binance_default_symbol');
+      final defaultSymbolStr = await _secureStorage.read(
+        key: 'binance_default_symbol',
+      );
       if (defaultSymbolStr != null) {
         _defaultSymbol = defaultSymbolStr;
       }
 
       // Trading enabled durumunu yükle
-      final tradingEnabledStr = await _secureStorage.read(key: 'binance_trading_enabled');
+      final tradingEnabledStr = await _secureStorage.read(
+        key: 'binance_trading_enabled',
+      );
       if (tradingEnabledStr != null) {
         _isTradingEnabled = tradingEnabledStr == 'true';
       }
@@ -131,7 +142,9 @@ class BinanceFuturesService extends ChangeNotifier {
         final testnetValue = testnet.toString();
         await _secureStorage.write(key: 'binance_testnet', value: testnetValue);
         _isTestnet = testnet;
-        debugPrint('✅ Testnet ayarı kaydedildi: $_isTestnet (value: $testnetValue)');
+        debugPrint(
+          '✅ Testnet ayarı kaydedildi: $_isTestnet (value: $testnetValue)',
+        );
       }
 
       _apiKey = apiKey;
@@ -141,7 +154,9 @@ class BinanceFuturesService extends ChangeNotifier {
       notifyListeners();
 
       // API bilgilerini doğrula
-      debugPrint('API doğrulaması yapılıyor... (testnet: $_isTestnet, url: $_currentBaseUrl)');
+      debugPrint(
+        'API doğrulaması yapılıyor... (testnet: $_isTestnet, url: $_currentBaseUrl)',
+      );
       return await validateApiCredentials();
     } catch (e) {
       _lastError = 'API bilgileri kaydedilemedi: $e';
@@ -161,22 +176,34 @@ class BinanceFuturesService extends ChangeNotifier {
     try {
       if (tradeAmount != null) {
         _tradeAmount = tradeAmount;
-        await _secureStorage.write(key: 'binance_trade_amount', value: tradeAmount.toString());
+        await _secureStorage.write(
+          key: 'binance_trade_amount',
+          value: tradeAmount.toString(),
+        );
       }
 
       if (leverage != null) {
         _leverage = leverage;
-        await _secureStorage.write(key: 'binance_leverage', value: leverage.toString());
+        await _secureStorage.write(
+          key: 'binance_leverage',
+          value: leverage.toString(),
+        );
       }
 
       if (tradingMode != null) {
         _tradingMode = tradingMode;
-        await _secureStorage.write(key: 'binance_trading_mode', value: tradingMode);
+        await _secureStorage.write(
+          key: 'binance_trading_mode',
+          value: tradingMode,
+        );
       }
 
       if (defaultSymbol != null) {
         _defaultSymbol = defaultSymbol;
-        await _secureStorage.write(key: 'binance_default_symbol', value: defaultSymbol);
+        await _secureStorage.write(
+          key: 'binance_default_symbol',
+          value: defaultSymbol,
+        );
       }
 
       notifyListeners();
@@ -192,7 +219,10 @@ class BinanceFuturesService extends ChangeNotifier {
 
     // Durumu kaydet
     try {
-      await _secureStorage.write(key: 'binance_trading_enabled', value: enabled.toString());
+      await _secureStorage.write(
+        key: 'binance_trading_enabled',
+        value: enabled.toString(),
+      );
     } catch (e) {
       debugPrint('Trading enabled durumu kaydedilemedi: $e');
     }
@@ -220,7 +250,10 @@ class BinanceFuturesService extends ChangeNotifier {
   }
 
   /// HTTP GET isteği (imzalı)
-  Future<Map<String, dynamic>> _getRequest(String endpoint, {Map<String, String>? params}) async {
+  Future<Map<String, dynamic>> _getRequest(
+    String endpoint, {
+    Map<String, String>? params,
+  }) async {
     if (_apiKey == null || _secretKey == null) {
       throw Exception('API credentials not configured');
     }
@@ -247,10 +280,7 @@ class BinanceFuturesService extends ChangeNotifier {
 
     final response = await http.get(
       Uri.parse(url),
-      headers: {
-        'X-MBX-APIKEY': _apiKey!,
-        'Content-Type': 'application/json',
-      },
+      headers: {'X-MBX-APIKEY': _apiKey!, 'Content-Type': 'application/json'},
     );
 
     if (response.statusCode == 200) {
@@ -262,7 +292,10 @@ class BinanceFuturesService extends ChangeNotifier {
   }
 
   /// HTTP POST isteği (imzalı)
-  Future<Map<String, dynamic>> _postRequest(String endpoint, {Map<String, String>? params}) async {
+  Future<Map<String, dynamic>> _postRequest(
+    String endpoint, {
+    Map<String, String>? params,
+  }) async {
     if (_apiKey == null || _secretKey == null) {
       throw Exception('API credentials not configured');
     }
@@ -289,10 +322,7 @@ class BinanceFuturesService extends ChangeNotifier {
 
     final response = await http.post(
       Uri.parse(url),
-      headers: {
-        'X-MBX-APIKEY': _apiKey!,
-        'Content-Type': 'application/json',
-      },
+      headers: {'X-MBX-APIKEY': _apiKey!, 'Content-Type': 'application/json'},
     );
 
     if (response.statusCode == 200) {
@@ -370,7 +400,7 @@ class BinanceFuturesService extends ChangeNotifier {
   /// Test order - API kontrolü için
   Future<bool> placeTestOrder({
     required String symbol,
-    required String side,  // BUY or SELL
+    required String side, // BUY or SELL
     double? quantity,
   }) async {
     try {
@@ -381,6 +411,9 @@ class BinanceFuturesService extends ChangeNotifier {
       debugPrint('=== TEST ORDER DEBUG ===');
       debugPrint('Symbol: $symbol');
       debugPrint('Trade Amount: $_tradeAmount USDT');
+
+      // ⚠️ CRITICAL: Binance'de kaldıracı ayarla (yoksa 1x kullanılır!)
+      await setLeverage(symbol, _leverage, silent: true);
 
       // ✅ Symbol bilgilerini al (precision, lot size vb.)
       final symbolInfo = await _getSymbolInfo(symbol);
@@ -397,20 +430,42 @@ class BinanceFuturesService extends ChangeNotifier {
           throw Exception('Geçersiz fiyat: $price');
         }
 
-        quantity = _tradeAmount / price;
-        debugPrint('Calculated Quantity: $quantity');
+        // ✅ FIX: Kaldıraç ile çarp (notional = tradeAmount × leverage)
+        final totalNotional = _tradeAmount * _leverage;
+
+        // ⚠️ Binance minimum notional kontrolü (20 USDT)
+        const minNotional = 20.0;
+        if (totalNotional < minNotional) {
+          throw Exception(
+            'Binance Futures minimum işlem tutarı $minNotional USDT\'dir.\n'
+            'Mevcut: ${totalNotional.toStringAsFixed(2)} USDT (Trade Amount: $_tradeAmount × Leverage: ${_leverage}x)\n'
+            'Lütfen Trade Amount değerini artırın veya kaldıracı yükseltin.',
+          );
+        }
+
+        quantity = totalNotional / price;
+
+        debugPrint('Quantity Calculation:');
+        debugPrint('  - Trade Amount: $_tradeAmount USDT');
+        debugPrint('  - Leverage: ${_leverage}x');
+        debugPrint('  - Total Notional: $totalNotional USDT');
+        debugPrint('  - Calculated Quantity: $quantity');
       }
 
       // Minimum quantity kontrolü
       if (quantity <= 0 || quantity.isNaN || quantity.isInfinite) {
-        throw Exception('Geçersiz miktar: $quantity. Lütfen işlem miktarını artırın.');
+        throw Exception(
+          'Geçersiz miktar: $quantity. Lütfen işlem miktarını artırın.',
+        );
       }
 
       // ✅ Quantity'yi dinamik olarak formatla (symbol kurallarına göre)
       final quantityStr = _formatQuantity(quantity, symbolInfo);
 
       debugPrint('Final Quantity String: $quantityStr (original: $quantity)');
-      debugPrint('Symbol Info: qtyPrecision=${symbolInfo['quantityPrecision']}, minQty=${symbolInfo['minQty']}, stepSize=${symbolInfo['stepSize']}');
+      debugPrint(
+        'Symbol Info: qtyPrecision=${symbolInfo['quantityPrecision']}, minQty=${symbolInfo['minQty']}, stepSize=${symbolInfo['stepSize']}',
+      );
       debugPrint('======================');
 
       // Hedge mode için positionSide belirle
@@ -442,13 +497,14 @@ class BinanceFuturesService extends ChangeNotifier {
   /// Gerçek order yerme
   Future<Map<String, dynamic>?> placeOrder({
     required String symbol,
-    required String side,  // BUY or SELL
-    required String type,  // MARKET or LIMIT
+    required String side, // BUY or SELL
+    required String type, // MARKET or LIMIT
     double? quantity,
     double? price,
   }) async {
     if (!_isTradingEnabled) {
-      _lastError = 'Trading aktif değil! Önce Arkaplan Servis sekmesinden aktif edin.';
+      _lastError =
+          'Trading aktif değil! Önce Arkaplan Servis sekmesinden aktif edin.';
       notifyListeners();
       return null;
     }
@@ -457,6 +513,9 @@ class BinanceFuturesService extends ChangeNotifier {
       _isLoading = true;
       _lastError = null;
       notifyListeners();
+
+      // ⚠️ CRITICAL: Binance'de kaldıracı ayarla (yoksa 1x kullanılır!)
+      await setLeverage(symbol, _leverage, silent: true);
 
       // ✅ Symbol bilgilerini al (precision, lot size vb.)
       final symbolInfo = await _getSymbolInfo(symbol);
@@ -470,18 +529,41 @@ class BinanceFuturesService extends ChangeNotifier {
         if (currentPrice <= 0) {
           throw Exception('Geçersiz fiyat: $currentPrice');
         }
-        quantity = _tradeAmount / currentPrice;
+        // ✅ FIX: Kaldıraç ile çarp (notional = tradeAmount × leverage)
+        final totalNotional = _tradeAmount * _leverage;
+
+        // ⚠️ Binance minimum notional kontrolü (20 USDT)
+        const minNotional = 20.0;
+        if (totalNotional < minNotional) {
+          throw Exception(
+            'Binance Futures minimum işlem tutarı $minNotional USDT\'dir.\n'
+            'Mevcut: ${totalNotional.toStringAsFixed(2)} USDT (Trade Amount: $_tradeAmount × Leverage: ${_leverage}x)\n'
+            'Lütfen Trade Amount değerini artırın veya kaldıracı yükseltin.',
+          );
+        }
+
+        quantity = totalNotional / currentPrice;
+
+        debugPrint('Quantity Calculation:');
+        debugPrint('  - Trade Amount: $_tradeAmount USDT');
+        debugPrint('  - Leverage: ${_leverage}x');
+        debugPrint('  - Total Notional: $totalNotional USDT');
+        debugPrint('  - Calculated Quantity: $quantity');
       }
 
       // Minimum quantity kontrolü
       if (quantity <= 0 || quantity.isNaN || quantity.isInfinite) {
-        throw Exception('Geçersiz miktar: $quantity. Lütfen işlem miktarını artırın.');
+        throw Exception(
+          'Geçersiz miktar: $quantity. Lütfen işlem miktarını artırın.',
+        );
       }
 
       // ✅ Quantity'yi dinamik olarak formatla (symbol kurallarına göre)
       final quantityStr = _formatQuantity(quantity, symbolInfo);
 
-      debugPrint('Real Order: $symbol, Side: $side, Type: $type, Quantity: $quantityStr (original: $quantity)');
+      debugPrint(
+        'Real Order: $symbol, Side: $side, Type: $type, Quantity: $quantityStr (original: $quantity)',
+      );
 
       // Hedge mode için positionSide belirle
       final positionSide = side == 'BUY' ? 'LONG' : 'SHORT';
@@ -548,9 +630,9 @@ class BinanceFuturesService extends ChangeNotifier {
     try {
       // ✅ FIX: Tüm sembolleri çek, sonra filtrele
       // ?symbol=X parametresi bazen doğru çalışmıyor
-      final response = await http.get(
-        Uri.parse('$_currentBaseUrl/fapi/v1/exchangeInfo'),
-      ).timeout(const Duration(seconds: 10));
+      final response = await http
+          .get(Uri.parse('$_currentBaseUrl/fapi/v1/exchangeInfo'))
+          .timeout(const Duration(seconds: 10));
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -583,18 +665,32 @@ class BinanceFuturesService extends ChangeNotifier {
         final info = {
           'quantityPrecision': symbolData['quantityPrecision'] ?? 3,
           'pricePrecision': symbolData['pricePrecision'] ?? 2,
-          'minQty': lotSizeFilter != null ? double.parse(lotSizeFilter['minQty'].toString()) : 0.001,
-          'maxQty': lotSizeFilter != null ? double.parse(lotSizeFilter['maxQty'].toString()) : 1000000.0,
-          'stepSize': lotSizeFilter != null ? double.parse(lotSizeFilter['stepSize'].toString()) : 0.001,
-          'minPrice': priceFilter != null ? double.parse(priceFilter['minPrice'].toString()) : 0.01,
-          'maxPrice': priceFilter != null ? double.parse(priceFilter['maxPrice'].toString()) : 1000000.0,
-          'tickSize': priceFilter != null ? double.parse(priceFilter['tickSize'].toString()) : 0.01,
+          'minQty': lotSizeFilter != null
+              ? double.parse(lotSizeFilter['minQty'].toString())
+              : 0.001,
+          'maxQty': lotSizeFilter != null
+              ? double.parse(lotSizeFilter['maxQty'].toString())
+              : 1000000.0,
+          'stepSize': lotSizeFilter != null
+              ? double.parse(lotSizeFilter['stepSize'].toString())
+              : 0.001,
+          'minPrice': priceFilter != null
+              ? double.parse(priceFilter['minPrice'].toString())
+              : 0.01,
+          'maxPrice': priceFilter != null
+              ? double.parse(priceFilter['maxPrice'].toString())
+              : 1000000.0,
+          'tickSize': priceFilter != null
+              ? double.parse(priceFilter['tickSize'].toString())
+              : 0.01,
         };
 
         // Cache'e kaydet
         _symbolInfoCache[symbol] = info;
 
-        debugPrint('Symbol info loaded: $symbol -> qtyPrecision: ${info['quantityPrecision']}, minQty: ${info['minQty']}, stepSize: ${info['stepSize']}');
+        debugPrint(
+          'Symbol info loaded: $symbol -> qtyPrecision: ${info['quantityPrecision']}, minQty: ${info['minQty']}, stepSize: ${info['stepSize']}',
+        );
 
         return info;
       } else {
@@ -638,7 +734,9 @@ class BinanceFuturesService extends ChangeNotifier {
     }
 
     // Eğer boş kaldıysa minQty kullan
-    if (formatted.isEmpty || formatted == '0' || double.tryParse(formatted) == 0) {
+    if (formatted.isEmpty ||
+        formatted == '0' ||
+        double.tryParse(formatted) == 0) {
       formatted = minQty.toString();
     }
 
@@ -709,7 +807,9 @@ class BinanceFuturesService extends ChangeNotifier {
       await closePosition(symbol);
 
       // Sonra ters pozisyon aç
-      final newSide = isLong ? 'SELL' : 'BUY';  // Long ise Short aç, Short ise Long aç
+      final newSide = isLong
+          ? 'SELL'
+          : 'BUY'; // Long ise Short aç, Short ise Long aç
 
       // Trading mode'a göre kontrol et
       if (newSide == 'BUY' && !canLong) {
@@ -726,11 +826,7 @@ class BinanceFuturesService extends ChangeNotifier {
         return true;
       }
 
-      await placeOrder(
-        symbol: symbol,
-        side: newSide,
-        type: 'MARKET',
-      );
+      await placeOrder(symbol: symbol, side: newSide, type: 'MARKET');
 
       _isLoading = false;
       notifyListeners();
@@ -744,11 +840,17 @@ class BinanceFuturesService extends ChangeNotifier {
   }
 
   /// Kaldıraç ayarla
-  Future<bool> setLeverage(String symbol, int leverage) async {
+  Future<bool> setLeverage(
+    String symbol,
+    int leverage, {
+    bool silent = false,
+  }) async {
     try {
-      _isLoading = true;
-      _lastError = null;
-      notifyListeners();
+      if (!silent) {
+        _isLoading = true;
+        _lastError = null;
+        notifyListeners();
+      }
 
       final params = <String, String>{
         'symbol': symbol,
@@ -759,13 +861,17 @@ class BinanceFuturesService extends ChangeNotifier {
 
       debugPrint('Leverage set to ${leverage}x for $symbol');
 
-      _isLoading = false;
-      notifyListeners();
+      if (!silent) {
+        _isLoading = false;
+        notifyListeners();
+      }
       return true;
     } catch (e) {
       _lastError = 'Kaldıraç ayarlama hatası: $e';
-      _isLoading = false;
-      notifyListeners();
+      if (!silent) {
+        _isLoading = false;
+        notifyListeners();
+      }
       return false;
     }
   }
@@ -774,7 +880,7 @@ class BinanceFuturesService extends ChangeNotifier {
   /// Signal geldiğinde çağrılır
   Future<Map<String, dynamic>?> executeSignal({
     required String symbol,
-    required String signalType,  // 'BUY' or 'SELL'
+    required String signalType, // 'BUY' or 'SELL'
   }) async {
     if (!_isTradingEnabled) {
       debugPrint('❌ Trading aktif değil, sinyal göz ardı edildi');
@@ -791,11 +897,19 @@ class BinanceFuturesService extends ChangeNotifier {
       );
 
       final hasPosition = existingPosition.isNotEmpty;
-      final positionAmt = hasPosition ? double.parse(existingPosition['positionAmt'].toString()) : 0.0;
+      final positionAmt = hasPosition
+          ? double.parse(existingPosition['positionAmt'].toString())
+          : 0.0;
       final isLong = positionAmt > 0;
       final isShort = positionAmt < 0;
 
-      debugPrint('📊 Sinyal: $signalType | Mevcut Pozisyon: ${isLong ? "LONG" : isShort ? "SHORT" : "YOK"} ($positionAmt)');
+      debugPrint(
+        '📊 Sinyal: $signalType | Mevcut Pozisyon: ${isLong
+            ? "LONG"
+            : isShort
+            ? "SHORT"
+            : "YOK"} ($positionAmt)',
+      );
 
       // BUY sinyali geldi
       if (signalType == 'BUY') {
@@ -820,7 +934,9 @@ class BinanceFuturesService extends ChangeNotifier {
           return await placeOrder(symbol: symbol, side: 'BUY', type: 'MARKET');
         } else if (isLong) {
           // ✅ FİX: Zaten Long pozisyon varsa, ne yapılacağına karar ver
-          debugPrint('⚠️ Zaten Long pozisyon var. Yeni BUY sinyali göz ardı ediliyor.');
+          debugPrint(
+            '⚠️ Zaten Long pozisyon var. Yeni BUY sinyali göz ardı ediliyor.',
+          );
           // Seçenek 1: Hiçbir şey yapma (mevcut davranış)
           return {'action': 'ignored', 'reason': 'already_long'};
 
@@ -853,7 +969,9 @@ class BinanceFuturesService extends ChangeNotifier {
           return await placeOrder(symbol: symbol, side: 'SELL', type: 'MARKET');
         } else if (isShort) {
           // ✅ FİX: Zaten Short pozisyon varsa, ne yapılacağına karar ver
-          debugPrint('⚠️ Zaten Short pozisyon var. Yeni SELL sinyali göz ardı ediliyor.');
+          debugPrint(
+            '⚠️ Zaten Short pozisyon var. Yeni SELL sinyali göz ardı ediliyor.',
+          );
           // Seçenek 1: Hiçbir şey yapma (mevcut davranış)
           return {'action': 'ignored', 'reason': 'already_short'};
 

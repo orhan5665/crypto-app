@@ -24,9 +24,12 @@ class BackgroundTaskHandler extends TaskHandler {
 
   // ✅ YENİ: Çoklu strateji yönetimi
   List<ActiveStrategyConfig> _activeStrategies = [];
-  Map<String, List<CandleData>> _chartDataMap = {}; // Key: 'symbol-interval'
-  Map<String, int> _lastProcessedCandleTimestamps = {}; // Key: active strategy id
-  Map<String, int> _lastNotificationTimestamps = {}; // Key: active strategy id
+  final Map<String, List<CandleData>> _chartDataMap =
+      {}; // Key: 'symbol-interval'
+  final Map<String, int> _lastProcessedCandleTimestamps =
+      {}; // Key: active strategy id
+  final Map<String, int> _lastNotificationTimestamps =
+      {}; // Key: active strategy id
 
   // Binance Trading değişkenleri (global ayarlar - fallback olarak kullanılır)
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
@@ -69,7 +72,9 @@ class BackgroundTaskHandler extends TaskHandler {
           return;
         }
 
-        print('[BackgroundTask] 🔍 Checking for signals for ${_activeStrategies.length} strategies...');
+        print(
+          '[BackgroundTask] 🔍 Checking for signals for ${_activeStrategies.length} strategies...',
+        );
 
         try {
           // ✅ Eski strateji ID'lerini kaydet (temizleme için)
@@ -86,7 +91,9 @@ class BackgroundTaskHandler extends TaskHandler {
           for (final removedId in removedIds) {
             _lastProcessedCandleTimestamps.remove(removedId);
             _lastNotificationTimestamps.remove(removedId);
-            print('[BackgroundTask] 🧹 Cleaned up removed strategy: $removedId');
+            print(
+              '[BackgroundTask] 🧹 Cleaned up removed strategy: $removedId',
+            );
           }
 
           // ✅ Kullanılmayan chart data'ları temizle
@@ -96,7 +103,9 @@ class BackgroundTaskHandler extends TaskHandler {
               .map((s) => '${s.symbol}-${s.interval}')
               .toSet();
 
-          final keysToRemove = _chartDataMap.keys.where((key) => !activeDataKeys.contains(key)).toList();
+          final keysToRemove = _chartDataMap.keys
+              .where((key) => !activeDataKeys.contains(key))
+              .toList();
           for (final key in keysToRemove) {
             _chartDataMap.remove(key);
             print('[BackgroundTask] 🧹 Removed unused chart data: $key');
@@ -105,18 +114,25 @@ class BackgroundTaskHandler extends TaskHandler {
           // Tüm aktif stratejiler için döngü
           for (final strategyConfig in _activeStrategies) {
             if (!strategyConfig.isEnabled) {
-              print('[BackgroundTask] ⏩ Skipping disabled strategy: ${strategyConfig.name}');
+              print(
+                '[BackgroundTask] ⏩ Skipping disabled strategy: ${strategyConfig.name}',
+              );
               continue;
             }
 
-            print('[BackgroundTask] 🔄 Processing strategy: ${strategyConfig.name}');
+            print(
+              '[BackgroundTask] 🔄 Processing strategy: ${strategyConfig.name}',
+            );
 
-
-            final dataKey = '${strategyConfig.symbol}-${strategyConfig.interval}';
+            final dataKey =
+                '${strategyConfig.symbol}-${strategyConfig.interval}';
 
             // Mum verilerini güncelle
-            await _fetchLatestCandles(strategyConfig.symbol, strategyConfig.interval);
-            
+            await _fetchLatestCandles(
+              strategyConfig.symbol,
+              strategyConfig.interval,
+            );
+
             final chartData = _chartDataMap[dataKey];
             if (chartData == null || chartData.isEmpty) {
               print('[BackgroundTask] ⚠️ No chart data for $dataKey, skipping');
@@ -136,45 +152,69 @@ class BackgroundTaskHandler extends TaskHandler {
             if (strategyConfig.strategyType == 'smart_adaptive' ||
                 strategyConfig.strategyType == 'adaptive_trend' ||
                 strategyConfig.strategyType == 'scalping_master') {
-              requiredDataPoints = 300; // Çok sayıda indikatör kullanan stratejiler
+              requiredDataPoints =
+                  300; // Çok sayıda indikatör kullanan stratejiler
             } else if (strategyConfig.strategyType == 'macd_rsi_adx' ||
-                       strategyConfig.strategyType == 'triple_ema' ||
-                       strategyConfig.strategyType == 'ema_ribbon') {
+                strategyConfig.strategyType == 'triple_ema' ||
+                strategyConfig.strategyType == 'ema_ribbon') {
               requiredDataPoints = 200; // Orta seviye karmaşıklık
             }
 
             int startIndex = 0;
-            final lastProcessedTimestamp = _lastProcessedCandleTimestamps[strategyConfig.id];
+            final lastProcessedTimestamp =
+                _lastProcessedCandleTimestamps[strategyConfig.id];
             if (lastProcessedTimestamp != null) {
-              final lastIndex = chartData.indexWhere((c) => c.timestamp.millisecondsSinceEpoch == lastProcessedTimestamp);
+              final lastIndex = chartData.indexWhere(
+                (c) =>
+                    c.timestamp.millisecondsSinceEpoch ==
+                    lastProcessedTimestamp,
+              );
               if (lastIndex != -1) {
                 // Yeterli veri noktası bırak (indikatör hesaplamaları için)
-                startIndex = lastIndex > requiredDataPoints ? lastIndex - requiredDataPoints : 0;
+                startIndex = lastIndex > requiredDataPoints
+                    ? lastIndex - requiredDataPoints
+                    : 0;
               }
             }
 
-            print('[BackgroundTask] 📊 Strategy: ${strategyConfig.strategyType}, Total candles: ${chartData.length}, Start index: $startIndex, Processing: ${chartData.length - startIndex} candles');
+            print(
+              '[BackgroundTask] 📊 Strategy: ${strategyConfig.strategyType}, Total candles: ${chartData.length}, Start index: $startIndex, Processing: ${chartData.length - startIndex} candles',
+            );
 
-            final signals = StrategyEngine.runStrategy(chartData, config, startIndex: startIndex);
+            final signals = StrategyEngine.runStrategy(
+              chartData,
+              config,
+              startIndex: startIndex,
+            );
 
             if (signals.isNotEmpty) {
               final lastSignal = signals.last;
-              final lastCandleTimestamp = chartData.last.timestamp.millisecondsSinceEpoch;
-              final lastNotificationTimestamp = _lastNotificationTimestamps[strategyConfig.id];
+              final lastCandleTimestamp =
+                  chartData.last.timestamp.millisecondsSinceEpoch;
+              final lastNotificationTimestamp =
+                  _lastNotificationTimestamps[strategyConfig.id];
 
-              if (lastSignal.timestamp == lastCandleTimestamp && lastSignal.timestamp != lastNotificationTimestamp) {
+              if (lastSignal.timestamp == lastCandleTimestamp &&
+                  lastSignal.timestamp != lastNotificationTimestamp) {
                 final signalType = lastSignal.type.toUpperCase();
                 final price = chartData.last.close;
 
-                print('[BackgroundTask] 🚨 NEW SIGNAL: $signalType ${strategyConfig.symbol} @ \$${price.toStringAsFixed(2)} (${strategyConfig.name})');
+                print(
+                  '[BackgroundTask] 🚨 NEW SIGNAL: $signalType ${strategyConfig.symbol} @ \$${price.toStringAsFixed(2)} (${strategyConfig.name})',
+                );
 
-                if (_isTradingEnabled && _apiKey != null && _secretKey != null) {
-                  print('[BackgroundTask] 💰 Trading enabled, executing order...');
+                if (_isTradingEnabled &&
+                    _apiKey != null &&
+                    _secretKey != null) {
+                  print(
+                    '[BackgroundTask] 💰 Trading enabled, executing order...',
+                  );
                   await _executeBinanceSignal(
                     signalType,
                     strategyConfig.symbol,
                     price,
-                    strategyConfig: strategyConfig, // 🆕 Strateji config'i gönder
+                    strategyConfig:
+                        strategyConfig, // 🆕 Strateji config'i gönder
                     stopLoss: lastSignal.stopLoss,
                     takeProfit: lastSignal.takeProfit,
                   );
@@ -195,20 +235,23 @@ class BackgroundTaskHandler extends TaskHandler {
                   strategyConfig.id, // Strateji ID'sini de kaydet
                 );
 
-                _lastNotificationTimestamps[strategyConfig.id] = lastSignal.timestamp;
+                _lastNotificationTimestamps[strategyConfig.id] =
+                    lastSignal.timestamp;
               }
             } else {
-              print('[BackgroundTask] ✓ No new signals for ${strategyConfig.name}');
+              print(
+                '[BackgroundTask] ✓ No new signals for ${strategyConfig.name}',
+              );
             }
 
             if (chartData.isNotEmpty) {
-              _lastProcessedCandleTimestamps[strategyConfig.id] = chartData.last.timestamp.millisecondsSinceEpoch;
+              _lastProcessedCandleTimestamps[strategyConfig.id] =
+                  chartData.last.timestamp.millisecondsSinceEpoch;
             }
           }
-          
+
           // Her döngü sonunda genel durumu kaydet
           await _saveStatusInfo();
-
         } catch (e, stackTrace) {
           print('[BackgroundTask] ❌ Loop Error: $e');
           print(stackTrace);
@@ -234,7 +277,9 @@ class BackgroundTaskHandler extends TaskHandler {
         _activeStrategies = decodedList
             .map((json) => ActiveStrategyConfig.fromJson(json))
             .toList();
-        print('[BackgroundTask] 📋 Loaded ${_activeStrategies.length} active strategies.');
+        print(
+          '[BackgroundTask] 📋 Loaded ${_activeStrategies.length} active strategies.',
+        );
       } else {
         _activeStrategies = [];
         print('[BackgroundTask] 📋 No active strategies found.');
@@ -245,7 +290,7 @@ class BackgroundTaskHandler extends TaskHandler {
       _activeStrategies = [];
     }
   }
-  
+
   /// Tüm stratejiler için ilk mum verilerini çek
   Future<void> _initializeAllChartData() async {
     final uniqueDataKeys = _activeStrategies
@@ -287,7 +332,10 @@ class BackgroundTaskHandler extends TaskHandler {
         };
       }).toList();
 
-      await prefs.setString('background_status_info_list', jsonEncode(statusList));
+      await prefs.setString(
+        'background_status_info_list',
+        jsonEncode(statusList),
+      );
     } catch (e) {
       print('[BackgroundTask] ⚠️ Failed to save status info: $e');
     }
@@ -298,7 +346,8 @@ class BackgroundTaskHandler extends TaskHandler {
     const limit = '1500';
     // ✅ Futures API kullan (daha fazla coin mevcut)
     final uri = Uri.parse(
-        'https://fapi.binance.com/fapi/v1/klines?symbol=$symbol&interval=$interval&limit=$limit');
+      'https://fapi.binance.com/fapi/v1/klines?symbol=$symbol&interval=$interval&limit=$limit',
+    );
     final dataKey = '$symbol-$interval';
 
     try {
@@ -306,15 +355,19 @@ class BackgroundTaskHandler extends TaskHandler {
       if (response.statusCode == 200) {
         final List<dynamic> data = jsonDecode(response.body);
         _chartDataMap[dataKey] = data
-            .map((item) => CandleData(
-                  DateTime.fromMillisecondsSinceEpoch(item[0]),
-                  double.parse(item[1]),
-                  double.parse(item[2]),
-                  double.parse(item[3]),
-                  double.parse(item[4]),
-                ))
+            .map(
+              (item) => CandleData(
+                DateTime.fromMillisecondsSinceEpoch(item[0]),
+                double.parse(item[1]),
+                double.parse(item[2]),
+                double.parse(item[3]),
+                double.parse(item[4]),
+              ),
+            )
             .toList();
-        print('[BackgroundTask] ✅ Initial data for $dataKey: ${_chartDataMap[dataKey]?.length} candles');
+        print(
+          '[BackgroundTask] ✅ Initial data for $dataKey: ${_chartDataMap[dataKey]?.length} candles',
+        );
       }
     } catch (e) {
       print('[BackgroundTask] ❌ Failed to fetch chart data for $dataKey: $e');
@@ -326,7 +379,8 @@ class BackgroundTaskHandler extends TaskHandler {
     const limit = '5';
     // ✅ Futures API kullan
     final uri = Uri.parse(
-        'https://fapi.binance.com/fapi/v1/klines?symbol=$symbol&interval=$interval&limit=$limit');
+      'https://fapi.binance.com/fapi/v1/klines?symbol=$symbol&interval=$interval&limit=$limit',
+    );
     final dataKey = '$symbol-$interval';
 
     try {
@@ -334,18 +388,22 @@ class BackgroundTaskHandler extends TaskHandler {
       if (response.statusCode == 200) {
         final List<dynamic> data = jsonDecode(response.body);
         final latestCandles = data
-            .map((item) => CandleData(
-                  DateTime.fromMillisecondsSinceEpoch(item[0]),
-                  double.parse(item[1]),
-                  double.parse(item[2]),
-                  double.parse(item[3]),
-                  double.parse(item[4]),
-                ))
+            .map(
+              (item) => CandleData(
+                DateTime.fromMillisecondsSinceEpoch(item[0]),
+                double.parse(item[1]),
+                double.parse(item[2]),
+                double.parse(item[3]),
+                double.parse(item[4]),
+              ),
+            )
             .toList();
 
         final currentData = _chartDataMap[dataKey] ?? [];
         for (var newCandle in latestCandles) {
-          final index = currentData.indexWhere((c) => c.timestamp == newCandle.timestamp);
+          final index = currentData.indexWhere(
+            (c) => c.timestamp == newCandle.timestamp,
+          );
           if (index != -1) {
             currentData[index] = newCandle;
           } else {
@@ -355,13 +413,17 @@ class BackgroundTaskHandler extends TaskHandler {
 
         currentData.sort((a, b) => a.timestamp.compareTo(b.timestamp));
         if (currentData.length > 1500) {
-          _chartDataMap[dataKey] = currentData.sublist(currentData.length - 1500);
+          _chartDataMap[dataKey] = currentData.sublist(
+            currentData.length - 1500,
+          );
         } else {
           _chartDataMap[dataKey] = currentData;
         }
       }
     } catch (e) {
-      print('[BackgroundTask] ⚠️ Failed to fetch latest candles for $dataKey: $e');
+      print(
+        '[BackgroundTask] ⚠️ Failed to fetch latest candles for $dataKey: $e',
+      );
     }
   }
 
@@ -406,7 +468,13 @@ class BackgroundTaskHandler extends TaskHandler {
   }
 
   /// Sinyali SharedPreferences'a kaydet
-  Future<void> _saveSignalToHistory(String signalType, double price, String symbol, String strategyName, String activeStrategyId) async {
+  Future<void> _saveSignalToHistory(
+    String signalType,
+    double price,
+    String symbol,
+    String strategyName,
+    String activeStrategyId,
+  ) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final signal = BackgroundSignal(
@@ -414,7 +482,8 @@ class BackgroundTaskHandler extends TaskHandler {
         type: signalType,
         price: price,
         symbol: symbol,
-        strategyName: strategyName, // UI'da kolay gösterim için ismi hala tutuyoruz
+        strategyName:
+            strategyName, // UI'da kolay gösterim için ismi hala tutuyoruz
       );
 
       // Sinyal geçmişini strateji ID'sine göre ayır
@@ -427,7 +496,9 @@ class BackgroundTaskHandler extends TaskHandler {
       }
 
       await prefs.setStringList(historyKey, signalsJson);
-      print('[BackgroundTask] ✅ Signal for $strategyName ($activeStrategyId) saved to history.');
+      print(
+        '[BackgroundTask] ✅ Signal for $strategyName ($activeStrategyId) saved to history.',
+      );
     } catch (e) {
       print('[BackgroundTask] ❌ Error saving signal: $e');
     }
@@ -435,8 +506,8 @@ class BackgroundTaskHandler extends TaskHandler {
 
   // ... (Binance Trading Metodları aynı kalabilir, aşağıya kopyalanacak)
   // ... (Bu metodlar stratejiye özel değil, genel Binance hesabını kullanır)
-  
-    /// Binance ayarlarını yükle
+
+  /// Binance ayarlarını yükle
   Future<void> _loadBinanceSettings() async {
     try {
       _apiKey = await _secureStorage.read(key: 'binance_api_key');
@@ -448,17 +519,23 @@ class BackgroundTaskHandler extends TaskHandler {
       }
 
       // 🆕 Global fallback değerler (eskiden kullanılıyordu, artık sadece backward compatibility)
-      final tradeAmountStr = await _secureStorage.read(key: 'binance_trade_amount');
+      final tradeAmountStr = await _secureStorage.read(
+        key: 'binance_trade_amount',
+      );
       if (tradeAmountStr != null) {
         _globalTradeAmount = double.tryParse(tradeAmountStr) ?? 100.0;
       }
 
-      final tradingModeStr = await _secureStorage.read(key: 'binance_trading_mode');
+      final tradingModeStr = await _secureStorage.read(
+        key: 'binance_trading_mode',
+      );
       if (tradingModeStr != null) {
         _globalTradingMode = tradingModeStr;
       }
 
-      final tradingEnabledStr = await _secureStorage.read(key: 'binance_trading_enabled');
+      final tradingEnabledStr = await _secureStorage.read(
+        key: 'binance_trading_enabled',
+      );
       if (tradingEnabledStr != null) {
         _isTradingEnabled = tradingEnabledStr == 'true';
       }
@@ -469,7 +546,9 @@ class BackgroundTaskHandler extends TaskHandler {
       print('  - Testnet: $_isTestnet');
       print('  - Global Trade Amount (fallback): $_globalTradeAmount USDT');
       print('  - Global Trading Mode (fallback): $_globalTradingMode');
-      print('  - NOTE: Strategies will use their own TradingSettings if configured');
+      print(
+        '  - NOTE: Strategies will use their own TradingSettings if configured',
+      );
     } catch (e) {
       print('[BackgroundTask] ⚠️ Failed to load Binance settings: $e');
     }
@@ -493,7 +572,9 @@ class BackgroundTaskHandler extends TaskHandler {
 
       // Auto trade devre dışıysa göz ardı et
       if (!autoTrade) {
-        print('[BackgroundTask] ⚠️ Sinyal göz ardı edildi (${strategyConfig.name}: autoTrade=false)');
+        print(
+          '[BackgroundTask] ⚠️ Sinyal göz ardı edildi (${strategyConfig.name}: autoTrade=false)',
+        );
         return null;
       }
 
@@ -504,11 +585,15 @@ class BackgroundTaskHandler extends TaskHandler {
 
       // Trading mode kontrolü
       if (signalType == 'BUY' && tradingMode == 'short_only') {
-        print('[BackgroundTask] ⚠️ BUY sinyali göz ardı edildi (mode: short_only)');
+        print(
+          '[BackgroundTask] ⚠️ BUY sinyali göz ardı edildi (mode: short_only)',
+        );
         return null;
       }
       if (signalType == 'SELL' && tradingMode == 'long_only') {
-        print('[BackgroundTask] ⚠️ SELL sinyali göz ardı edildi (mode: long_only)');
+        print(
+          '[BackgroundTask] ⚠️ SELL sinyali göz ardı edildi (mode: long_only)',
+        );
         return null;
       }
 
@@ -517,17 +602,21 @@ class BackgroundTaskHandler extends TaskHandler {
       print('[BackgroundTask] 📊 Mevcut pozisyonlar: $positions');
 
       // Pozisyon yönlerini tespit et
-      bool hasLongPosition = positions['long'] != null && positions['long']! > 0;
-      bool hasShortPosition = positions['short'] != null && positions['short']! < 0;
+      bool hasLongPosition =
+          positions['long'] != null && positions['long']! > 0;
+      bool hasShortPosition =
+          positions['short'] != null && positions['short']! < 0;
 
       // 🆕 Hedge mode için positionSide belirle
       String positionSide;
       if (signalType == 'BUY') {
-        positionSide = 'LONG';  // BUY = Long pozisyon
+        positionSide = 'LONG'; // BUY = Long pozisyon
 
         // Zaten Long varsa göz ardı et
         if (hasLongPosition) {
-          print('[BackgroundTask] ⚠️ Zaten Long pozisyon var, yeni BUY sinyali göz ardı edildi');
+          print(
+            '[BackgroundTask] ⚠️ Zaten Long pozisyon var, yeni BUY sinyali göz ardı edildi',
+          );
           return {'action': 'ignored', 'reason': 'already_long'};
         }
 
@@ -542,7 +631,9 @@ class BackgroundTaskHandler extends TaskHandler {
 
         // Zaten Short varsa göz ardı et
         if (hasShortPosition) {
-          print('[BackgroundTask] ⚠️ Zaten Short pozisyon var, yeni SELL sinyali göz ardı edildi');
+          print(
+            '[BackgroundTask] ⚠️ Zaten Short pozisyon var, yeni SELL sinyali göz ardı edildi',
+          );
           return {'action': 'ignored', 'reason': 'already_short'};
         }
 
@@ -591,9 +682,9 @@ class BackgroundTaskHandler extends TaskHandler {
     required String symbol,
     required String side,
     required String type,
-    String positionSide = 'LONG',  // 🆕 Default LONG
-    required double tradeAmount,   // 🆕 Strateji-spesifik trade amount
-    int? leverage,                 // 🆕 Kaldıraç (opsiyonel)
+    String positionSide = 'LONG', // 🆕 Default LONG
+    required double tradeAmount, // 🆕 Strateji-spesifik trade amount
+    int? leverage, // 🆕 Kaldıraç (opsiyonel)
   }) async {
     try {
       final baseUrl = _isTestnet
@@ -612,7 +703,9 @@ class BackgroundTaskHandler extends TaskHandler {
           await _setLeverage(symbol, leverage, baseUrl);
           print('[BackgroundTask] ✅ Leverage ayarlandı: ${leverage}x');
         } catch (e) {
-          print('[BackgroundTask] ⚠️ Leverage ayarlama hatası (devam ediliyor): $e');
+          print(
+            '[BackgroundTask] ⚠️ Leverage ayarlama hatası (devam ediliyor): $e',
+          );
           // Leverage hatası işlemi durdurmasın, devam et
         }
       }
@@ -623,8 +716,21 @@ class BackgroundTaskHandler extends TaskHandler {
         throw Exception('Geçersiz fiyat: $currentPrice');
       }
 
-      // Quantity hesapla
-      double quantity = tradeAmount / currentPrice;
+      // ✅ Quantity hesapla (leverage dahil!)
+      final effectiveLeverage = leverage ?? 1;
+      final totalNotional = tradeAmount * effectiveLeverage;
+
+      // ⚠️ Binance minimum notional kontrolü (20 USDT)
+      const minNotional = 20.0;
+      if (totalNotional < minNotional) {
+        throw Exception(
+          'Binance Futures minimum işlem tutarı $minNotional USDT\'dir.\n'
+          'Mevcut: ${totalNotional.toStringAsFixed(2)} USDT (Trade Amount: $tradeAmount × Leverage: ${effectiveLeverage}x)\n'
+          'Lütfen Trade Amount değerini artırın veya kaldıracı yükseltin.',
+        );
+      }
+
+      double quantity = totalNotional / currentPrice;
 
       // ✅ Quantity'yi dinamik olarak formatla (symbol kurallarına göre)
       final quantityStr = _formatQuantity(quantity, symbolInfo);
@@ -634,11 +740,16 @@ class BackgroundTaskHandler extends TaskHandler {
       print('  - Side: $side');
       print('  - Type: $type');
       print('  - Position Side: $positionSide');
-      print('  - Leverage: ${leverage ?? "Default"}x');
+      print('  - Leverage: ${effectiveLeverage}x');
       print('  - Price: \$${currentPrice.toStringAsFixed(2)}');
-      print('  - Quantity: $quantityStr (original: ${quantity.toStringAsFixed(6)})');
+      print(
+        '  - Quantity: $quantityStr (original: ${quantity.toStringAsFixed(6)})',
+      );
       print('  - Trade Amount: $tradeAmount USDT');
-      print('  - Precision: ${symbolInfo['quantityPrecision']}, MinQty: ${symbolInfo['minQty']}, StepSize: ${symbolInfo['stepSize']}');
+      print('  - Total Notional: ${totalNotional.toStringAsFixed(2)} USDT');
+      print(
+        '  - Precision: ${symbolInfo['quantityPrecision']}, MinQty: ${symbolInfo['minQty']}, StepSize: ${symbolInfo['stepSize']}',
+      );
 
       // Parametreler
       final params = <String, String>{
@@ -652,22 +763,28 @@ class BackgroundTaskHandler extends TaskHandler {
       };
 
       // İmza oluştur
-      final queryString = params.entries.map((e) => '${e.key}=${e.value}').join('&');
+      final queryString = params.entries
+          .map((e) => '${e.key}=${e.value}')
+          .join('&');
       final signature = _generateSignature(queryString);
       final url = '$baseUrl/fapi/v1/order?$queryString&signature=$signature';
 
       // POST request
-      final response = await http.post(
-        Uri.parse(url),
-        headers: {
-          'X-MBX-APIKEY': _apiKey!,
-          'Content-Type': 'application/json',
-        },
-      ).timeout(const Duration(seconds: 10));
+      final response = await http
+          .post(
+            Uri.parse(url),
+            headers: {
+              'X-MBX-APIKEY': _apiKey!,
+              'Content-Type': 'application/json',
+            },
+          )
+          .timeout(const Duration(seconds: 10));
 
       if (response.statusCode == 200) {
         final result = jsonDecode(response.body);
-        print('[BackgroundTask] ✅ Order placed successfully: ${result['orderId']}');
+        print(
+          '[BackgroundTask] ✅ Order placed successfully: ${result['orderId']}',
+        );
         return result;
       } else {
         final error = jsonDecode(response.body);
@@ -689,17 +806,21 @@ class BackgroundTaskHandler extends TaskHandler {
       'recvWindow': '5000',
     };
 
-    final queryString = params.entries.map((e) => '${e.key}=${e.value}').join('&');
+    final queryString = params.entries
+        .map((e) => '${e.key}=${e.value}')
+        .join('&');
     final signature = _generateSignature(queryString);
     final url = '$baseUrl/fapi/v1/leverage?$queryString&signature=$signature';
 
-    final response = await http.post(
-      Uri.parse(url),
-      headers: {
-        'X-MBX-APIKEY': _apiKey!,
-        'Content-Type': 'application/json',
-      },
-    ).timeout(const Duration(seconds: 5));
+    final response = await http
+        .post(
+          Uri.parse(url),
+          headers: {
+            'X-MBX-APIKEY': _apiKey!,
+            'Content-Type': 'application/json',
+          },
+        )
+        .timeout(const Duration(seconds: 5));
 
     if (response.statusCode != 200) {
       final error = jsonDecode(response.body);
@@ -710,9 +831,9 @@ class BackgroundTaskHandler extends TaskHandler {
   /// Mevcut fiyatı al
   Future<double> _getCurrentPrice(String symbol, String baseUrl) async {
     try {
-      final response = await http.get(
-        Uri.parse('$baseUrl/fapi/v1/ticker/price?symbol=$symbol'),
-      ).timeout(const Duration(seconds: 5));
+      final response = await http
+          .get(Uri.parse('$baseUrl/fapi/v1/ticker/price?symbol=$symbol'))
+          .timeout(const Duration(seconds: 5));
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -726,7 +847,10 @@ class BackgroundTaskHandler extends TaskHandler {
   }
 
   /// Symbol bilgilerini al (precision, lot size vb.)
-  Future<Map<String, dynamic>?> _getSymbolInfo(String symbol, String baseUrl) async {
+  Future<Map<String, dynamic>?> _getSymbolInfo(
+    String symbol,
+    String baseUrl,
+  ) async {
     // Cache'de varsa direkt döndür
     if (_symbolInfoCache.containsKey(symbol)) {
       return _symbolInfoCache[symbol];
@@ -735,9 +859,9 @@ class BackgroundTaskHandler extends TaskHandler {
     try {
       // ✅ FIX: Tüm sembolleri çek, sonra filtrele
       // ?symbol=X parametresi bazen doğru çalışmıyor
-      final response = await http.get(
-        Uri.parse('$baseUrl/fapi/v1/exchangeInfo'),
-      ).timeout(const Duration(seconds: 10));
+      final response = await http
+          .get(Uri.parse('$baseUrl/fapi/v1/exchangeInfo'))
+          .timeout(const Duration(seconds: 10));
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -770,22 +894,38 @@ class BackgroundTaskHandler extends TaskHandler {
         final info = {
           'quantityPrecision': symbolData['quantityPrecision'] ?? 3,
           'pricePrecision': symbolData['pricePrecision'] ?? 2,
-          'minQty': lotSizeFilter != null ? double.parse(lotSizeFilter['minQty'].toString()) : 0.001,
-          'maxQty': lotSizeFilter != null ? double.parse(lotSizeFilter['maxQty'].toString()) : 1000000.0,
-          'stepSize': lotSizeFilter != null ? double.parse(lotSizeFilter['stepSize'].toString()) : 0.001,
-          'minPrice': priceFilter != null ? double.parse(priceFilter['minPrice'].toString()) : 0.01,
-          'maxPrice': priceFilter != null ? double.parse(priceFilter['maxPrice'].toString()) : 1000000.0,
-          'tickSize': priceFilter != null ? double.parse(priceFilter['tickSize'].toString()) : 0.01,
+          'minQty': lotSizeFilter != null
+              ? double.parse(lotSizeFilter['minQty'].toString())
+              : 0.001,
+          'maxQty': lotSizeFilter != null
+              ? double.parse(lotSizeFilter['maxQty'].toString())
+              : 1000000.0,
+          'stepSize': lotSizeFilter != null
+              ? double.parse(lotSizeFilter['stepSize'].toString())
+              : 0.001,
+          'minPrice': priceFilter != null
+              ? double.parse(priceFilter['minPrice'].toString())
+              : 0.01,
+          'maxPrice': priceFilter != null
+              ? double.parse(priceFilter['maxPrice'].toString())
+              : 1000000.0,
+          'tickSize': priceFilter != null
+              ? double.parse(priceFilter['tickSize'].toString())
+              : 0.01,
         };
 
         // Cache'e kaydet
         _symbolInfoCache[symbol] = info;
 
-        print('[BackgroundTask] 📋 Symbol info loaded: $symbol -> qtyPrecision: ${info['quantityPrecision']}, minQty: ${info['minQty']}, stepSize: ${info['stepSize']}');
+        print(
+          '[BackgroundTask] 📋 Symbol info loaded: $symbol -> qtyPrecision: ${info['quantityPrecision']}, minQty: ${info['minQty']}, stepSize: ${info['stepSize']}',
+        );
 
         return info;
       } else {
-        print('[BackgroundTask] ⚠️ Exchange info hatası: ${response.statusCode}');
+        print(
+          '[BackgroundTask] ⚠️ Exchange info hatası: ${response.statusCode}',
+        );
         return null;
       }
     } catch (e) {
@@ -825,7 +965,9 @@ class BackgroundTaskHandler extends TaskHandler {
     }
 
     // Eğer boş kaldıysa minQty kullan
-    if (formatted.isEmpty || formatted == '0' || double.tryParse(formatted) == 0) {
+    if (formatted.isEmpty ||
+        formatted == '0' ||
+        double.tryParse(formatted) == 0) {
       formatted = minQty.toString();
     }
 
@@ -855,7 +997,9 @@ class BackgroundTaskHandler extends TaskHandler {
 
       // Stop Loss koy (STOP_MARKET)
       if (stopLoss != null) {
-        print('[BackgroundTask] 🛡️ Stop Loss koyuluyor: \$${stopLoss.toStringAsFixed(2)}');
+        print(
+          '[BackgroundTask] 🛡️ Stop Loss koyuluyor: \$${stopLoss.toStringAsFixed(2)}',
+        );
 
         // Long pozisyon için SELL, Short için BUY
         final slSide = positionSide == 'LONG' ? 'SELL' : 'BUY';
@@ -865,27 +1009,34 @@ class BackgroundTaskHandler extends TaskHandler {
           'side': slSide,
           'type': 'STOP_MARKET',
           'stopPrice': stopLoss.toStringAsFixed(2),
-          'closePosition': 'true',  // Tüm pozisyonu kapat
+          'closePosition': 'true', // Tüm pozisyonu kapat
           'positionSide': positionSide,
           'timestamp': DateTime.now().millisecondsSinceEpoch.toString(),
           'recvWindow': '5000',
         };
 
-        final slQueryString = slParams.entries.map((e) => '${e.key}=${e.value}').join('&');
+        final slQueryString = slParams.entries
+            .map((e) => '${e.key}=${e.value}')
+            .join('&');
         final slSignature = _generateSignature(slQueryString);
-        final slUrl = '$baseUrl/fapi/v1/order?$slQueryString&signature=$slSignature';
+        final slUrl =
+            '$baseUrl/fapi/v1/order?$slQueryString&signature=$slSignature';
 
-        final slResponse = await http.post(
-          Uri.parse(slUrl),
-          headers: {
-            'X-MBX-APIKEY': _apiKey!,
-            'Content-Type': 'application/json',
-          },
-        ).timeout(const Duration(seconds: 10));
+        final slResponse = await http
+            .post(
+              Uri.parse(slUrl),
+              headers: {
+                'X-MBX-APIKEY': _apiKey!,
+                'Content-Type': 'application/json',
+              },
+            )
+            .timeout(const Duration(seconds: 10));
 
         if (slResponse.statusCode == 200) {
           final result = jsonDecode(slResponse.body);
-          print('[BackgroundTask] ✅ Stop Loss kondu: Order ID ${result['orderId']}');
+          print(
+            '[BackgroundTask] ✅ Stop Loss kondu: Order ID ${result['orderId']}',
+          );
         } else {
           final error = jsonDecode(slResponse.body);
           print('[BackgroundTask] ⚠️ Stop Loss hatası: ${error['msg']}');
@@ -894,7 +1045,9 @@ class BackgroundTaskHandler extends TaskHandler {
 
       // Take Profit koy (TAKE_PROFIT_MARKET)
       if (takeProfit != null) {
-        print('[BackgroundTask] 🎯 Take Profit koyuluyor: \$${takeProfit.toStringAsFixed(2)}');
+        print(
+          '[BackgroundTask] 🎯 Take Profit koyuluyor: \$${takeProfit.toStringAsFixed(2)}',
+        );
 
         // Long pozisyon için SELL, Short için BUY
         final tpSide = positionSide == 'LONG' ? 'SELL' : 'BUY';
@@ -904,27 +1057,34 @@ class BackgroundTaskHandler extends TaskHandler {
           'side': tpSide,
           'type': 'TAKE_PROFIT_MARKET',
           'stopPrice': takeProfit.toStringAsFixed(2),
-          'closePosition': 'true',  // Tüm pozisyonu kapat
+          'closePosition': 'true', // Tüm pozisyonu kapat
           'positionSide': positionSide,
           'timestamp': DateTime.now().millisecondsSinceEpoch.toString(),
           'recvWindow': '5000',
         };
 
-        final tpQueryString = tpParams.entries.map((e) => '${e.key}=${e.value}').join('&');
+        final tpQueryString = tpParams.entries
+            .map((e) => '${e.key}=${e.value}')
+            .join('&');
         final tpSignature = _generateSignature(tpQueryString);
-        final tpUrl = '$baseUrl/fapi/v1/order?$tpQueryString&signature=$tpSignature';
+        final tpUrl =
+            '$baseUrl/fapi/v1/order?$tpQueryString&signature=$tpSignature';
 
-        final tpResponse = await http.post(
-          Uri.parse(tpUrl),
-          headers: {
-            'X-MBX-APIKEY': _apiKey!,
-            'Content-Type': 'application/json',
-          },
-        ).timeout(const Duration(seconds: 10));
+        final tpResponse = await http
+            .post(
+              Uri.parse(tpUrl),
+              headers: {
+                'X-MBX-APIKEY': _apiKey!,
+                'Content-Type': 'application/json',
+              },
+            )
+            .timeout(const Duration(seconds: 10));
 
         if (tpResponse.statusCode == 200) {
           final result = jsonDecode(tpResponse.body);
-          print('[BackgroundTask] ✅ Take Profit kondu: Order ID ${result['orderId']}');
+          print(
+            '[BackgroundTask] ✅ Take Profit kondu: Order ID ${result['orderId']}',
+          );
         } else {
           final error = jsonDecode(tpResponse.body);
           print('[BackgroundTask] ⚠️ Take Profit hatası: ${error['msg']}');
@@ -947,17 +1107,22 @@ class BackgroundTaskHandler extends TaskHandler {
         'recvWindow': '5000',
       };
 
-      final queryString = params.entries.map((e) => '${e.key}=${e.value}').join('&');
+      final queryString = params.entries
+          .map((e) => '${e.key}=${e.value}')
+          .join('&');
       final signature = _generateSignature(queryString);
-      final url = '$baseUrl/fapi/v2/positionRisk?$queryString&signature=$signature';
+      final url =
+          '$baseUrl/fapi/v2/positionRisk?$queryString&signature=$signature';
 
-      final response = await http.get(
-        Uri.parse(url),
-        headers: {
-          'X-MBX-APIKEY': _apiKey!,
-          'Content-Type': 'application/json',
-        },
-      ).timeout(const Duration(seconds: 10));
+      final response = await http
+          .get(
+            Uri.parse(url),
+            headers: {
+              'X-MBX-APIKEY': _apiKey!,
+              'Content-Type': 'application/json',
+            },
+          )
+          .timeout(const Duration(seconds: 10));
 
       if (response.statusCode == 200) {
         final List<dynamic> positions = jsonDecode(response.body);
@@ -979,12 +1144,11 @@ class BackgroundTaskHandler extends TaskHandler {
           }
         }
 
-        return {
-          'long': longPosition,
-          'short': shortPosition,
-        };
+        return {'long': longPosition, 'short': shortPosition};
       } else {
-        print('[BackgroundTask] ⚠️ Pozisyon sorgulanamadı: ${response.statusCode}');
+        print(
+          '[BackgroundTask] ⚠️ Pozisyon sorgulanamadı: ${response.statusCode}',
+        );
         return {'long': null, 'short': null};
       }
     } catch (e) {
@@ -994,7 +1158,11 @@ class BackgroundTaskHandler extends TaskHandler {
   }
 
   /// 🆕 Pozisyonu kapat
-  Future<void> _closePosition(String symbol, String positionSide, double positionAmount) async {
+  Future<void> _closePosition(
+    String symbol,
+    String positionSide,
+    double positionAmount,
+  ) async {
     try {
       final baseUrl = _isTestnet
           ? 'https://testnet.binancefuture.com'
@@ -1019,33 +1187,41 @@ class BackgroundTaskHandler extends TaskHandler {
       print('  - Symbol: $symbol');
       print('  - Position Side: $positionSide');
       print('  - Side: $side');
-      print('  - Quantity: $quantityStr (original: ${absQuantity.toStringAsFixed(6)})');
+      print(
+        '  - Quantity: $quantityStr (original: ${absQuantity.toStringAsFixed(6)})',
+      );
 
       final params = <String, String>{
         'symbol': symbol,
         'side': side,
         'type': 'MARKET',
         'positionSide': positionSide,
-        'quantity': quantityStr,  // 🆕 closePosition yerine quantity kullan
+        'quantity': quantityStr, // 🆕 closePosition yerine quantity kullan
         'timestamp': DateTime.now().millisecondsSinceEpoch.toString(),
         'recvWindow': '5000',
       };
 
-      final queryString = params.entries.map((e) => '${e.key}=${e.value}').join('&');
+      final queryString = params.entries
+          .map((e) => '${e.key}=${e.value}')
+          .join('&');
       final signature = _generateSignature(queryString);
       final url = '$baseUrl/fapi/v1/order?$queryString&signature=$signature';
 
-      final response = await http.post(
-        Uri.parse(url),
-        headers: {
-          'X-MBX-APIKEY': _apiKey!,
-          'Content-Type': 'application/json',
-        },
-      ).timeout(const Duration(seconds: 10));
+      final response = await http
+          .post(
+            Uri.parse(url),
+            headers: {
+              'X-MBX-APIKEY': _apiKey!,
+              'Content-Type': 'application/json',
+            },
+          )
+          .timeout(const Duration(seconds: 10));
 
       if (response.statusCode == 200) {
         final result = jsonDecode(response.body);
-        print('[BackgroundTask] ✅ Pozisyon kapatıldı: Order ID ${result['orderId']}');
+        print(
+          '[BackgroundTask] ✅ Pozisyon kapatıldı: Order ID ${result['orderId']}',
+        );
       } else {
         final error = jsonDecode(response.body);
         print('[BackgroundTask] ❌ Pozisyon kapatma hatası: ${error['msg']}');
