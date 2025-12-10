@@ -1,17 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../services/binance_futures_service.dart';
-import '../trading_bot_service.dart';
+import '../market_list_service.dart';
 
 /// Binance Futures API ayarları ekranı
 class BinanceFuturesSettingsScreen extends StatefulWidget {
   const BinanceFuturesSettingsScreen({super.key});
 
   @override
-  State<BinanceFuturesSettingsScreen> createState() => _BinanceFuturesSettingsScreenState();
+  State<BinanceFuturesSettingsScreen> createState() =>
+      _BinanceFuturesSettingsScreenState();
 }
 
-class _BinanceFuturesSettingsScreenState extends State<BinanceFuturesSettingsScreen> {
+class _BinanceFuturesSettingsScreenState
+    extends State<BinanceFuturesSettingsScreen> {
   final _apiKeyController = TextEditingController();
   final _secretKeyController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
@@ -24,7 +26,10 @@ class _BinanceFuturesSettingsScreenState extends State<BinanceFuturesSettingsScr
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final service = Provider.of<BinanceFuturesService>(context, listen: false);
+      final service = Provider.of<BinanceFuturesService>(
+        context,
+        listen: false,
+      );
       setState(() {
         _isTestnet = service.isTestnet;
       });
@@ -59,15 +64,19 @@ class _BinanceFuturesSettingsScreenState extends State<BinanceFuturesSettingsScr
                   // Durum kartı
                   Card(
                     color: service.isConfigured
-                        ? Colors.green.withValues(alpha: 0.1)
-                        : Colors.orange.withValues(alpha: 0.1),
+                        ? Colors.green.withOpacity(0.1)
+                        : Colors.orange.withOpacity(0.1),
                     child: Padding(
                       padding: const EdgeInsets.all(16),
                       child: Row(
                         children: [
                           Icon(
-                            service.isConfigured ? Icons.check_circle : Icons.warning,
-                            color: service.isConfigured ? Colors.green : Colors.orange,
+                            service.isConfigured
+                                ? Icons.check_circle
+                                : Icons.warning,
+                            color: service.isConfigured
+                                ? Colors.green
+                                : Colors.orange,
                             size: 32,
                           ),
                           const SizedBox(width: 12),
@@ -137,7 +146,11 @@ class _BinanceFuturesSettingsScreenState extends State<BinanceFuturesSettingsScr
                       hintText: 'Binance API Key girin',
                       prefixIcon: const Icon(Icons.vpn_key),
                       suffixIcon: IconButton(
-                        icon: Icon(_obscureApiKey ? Icons.visibility : Icons.visibility_off),
+                        icon: Icon(
+                          _obscureApiKey
+                              ? Icons.visibility
+                              : Icons.visibility_off,
+                        ),
                         onPressed: () {
                           setState(() {
                             _obscureApiKey = !_obscureApiKey;
@@ -166,7 +179,11 @@ class _BinanceFuturesSettingsScreenState extends State<BinanceFuturesSettingsScr
                       hintText: 'Binance Secret Key girin',
                       prefixIcon: const Icon(Icons.lock),
                       suffixIcon: IconButton(
-                        icon: Icon(_obscureSecretKey ? Icons.visibility : Icons.visibility_off),
+                        icon: Icon(
+                          _obscureSecretKey
+                              ? Icons.visibility
+                              : Icons.visibility_off,
+                        ),
                         onPressed: () {
                           setState(() {
                             _obscureSecretKey = !_obscureSecretKey;
@@ -190,9 +207,13 @@ class _BinanceFuturesSettingsScreenState extends State<BinanceFuturesSettingsScr
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: const Color(0x1A2196F3), // Colors.blue with 10% opacity
+                      color: const Color(
+                        0x1A2196F3,
+                      ), // Colors.blue with 10% opacity
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: const Color(0x4D2196F3)), // Colors.blue with 30% opacity
+                      border: Border.all(
+                        color: const Color(0x4D2196F3),
+                      ), // Colors.blue with 30% opacity
                     ),
                     child: const Row(
                       children: [
@@ -201,7 +222,10 @@ class _BinanceFuturesSettingsScreenState extends State<BinanceFuturesSettingsScr
                         Expanded(
                           child: Text(
                             'İşlem miktarı ve kaldıraç ayarları Active Strategies ekranından strateji bazlı yapılır',
-                            style: TextStyle(fontSize: 12, color: Color(0xFF90CAF9)),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFF90CAF9),
+                            ),
                           ),
                         ),
                       ],
@@ -230,7 +254,7 @@ class _BinanceFuturesSettingsScreenState extends State<BinanceFuturesSettingsScr
                   if (service.lastError != null) ...[
                     const SizedBox(height: 16),
                     Card(
-                      color: Colors.red.withValues(alpha: 0.1),
+                      color: Colors.red.withOpacity(0.1),
                       child: Padding(
                         padding: const EdgeInsets.all(12),
                         child: Row(
@@ -280,8 +304,14 @@ class _BinanceFuturesSettingsScreenState extends State<BinanceFuturesSettingsScr
                               ],
                             ),
                             const Divider(),
-                            _buildInfoRow('Bakiye', '\$${service.availableBalance.toStringAsFixed(2)} USDT'),
-                            _buildInfoRow('Açık Pozisyonlar', '${service.positions.length}'),
+                            _buildInfoRow(
+                              'Bakiye',
+                              '\$${service.availableBalance.toStringAsFixed(2)} USDT',
+                            ),
+                            _buildInfoRow(
+                              'Açık Pozisyonlar',
+                              '${service.positions.length}',
+                            ),
                           ],
                         ),
                       ),
@@ -318,7 +348,7 @@ class _BinanceFuturesSettingsScreenState extends State<BinanceFuturesSettingsScr
 
                   // Bilgilendirme
                   Card(
-                    color: Colors.blue.withValues(alpha: 0.1),
+                    color: Colors.blue.withOpacity(0.1),
                     child: Padding(
                       padding: const EdgeInsets.all(16),
                       child: Column(
@@ -326,7 +356,10 @@ class _BinanceFuturesSettingsScreenState extends State<BinanceFuturesSettingsScr
                         children: [
                           Row(
                             children: [
-                              const Icon(Icons.info_outline, color: Colors.blue),
+                              const Icon(
+                                Icons.info_outline,
+                                color: Colors.blue,
+                              ),
                               const SizedBox(width: 8),
                               const Text(
                                 'Binance Futures API',
@@ -370,10 +403,7 @@ class _BinanceFuturesSettingsScreenState extends State<BinanceFuturesSettingsScr
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(label, style: const TextStyle(color: Colors.white70)),
-          Text(
-            value,
-            style: const TextStyle(fontWeight: FontWeight.bold),
-          ),
+          Text(value, style: const TextStyle(fontWeight: FontWeight.bold)),
         ],
       ),
     );
@@ -405,7 +435,9 @@ class _BinanceFuturesSettingsScreenState extends State<BinanceFuturesSettingsScr
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('❌ ${service.lastError ?? "API doğrulama başarısız"}'),
+            content: Text(
+              '❌ ${service.lastError ?? "API doğrulama başarısız"}',
+            ),
             backgroundColor: Colors.red,
           ),
         );
@@ -415,10 +447,9 @@ class _BinanceFuturesSettingsScreenState extends State<BinanceFuturesSettingsScr
 
   Future<void> _placeTestOrder() async {
     final service = Provider.of<BinanceFuturesService>(context, listen: false);
-    final botService = Provider.of<TradingBotService>(context, listen: false);
 
-    // ✅ TradingBotService'den aktif sembolü al
-    final symbol = botService.currentSymbol;
+    // Varsayılan olarak popüler listeden ilk sembolü al
+    final symbol = MarketListService.popularSymbols.first;
 
     // Onay dialogu göster
     final confirmed = await showDialog<bool>(
@@ -432,9 +463,15 @@ class _BinanceFuturesSettingsScreenState extends State<BinanceFuturesSettingsScr
             Text('Aşağıdaki ayarlarla test alımı yapılacak:'),
             const SizedBox(height: 12),
             _buildTestInfoRow('Sembol', symbol),
-            _buildTestInfoRow('İşlem Miktarı', '\$${service.tradeAmount.toStringAsFixed(2)} USDT'),
+            _buildTestInfoRow(
+              'İşlem Miktarı',
+              '\$${service.tradeAmount.toStringAsFixed(2)} USDT',
+            ),
             _buildTestInfoRow('Kaldıraç', '${service.leverage}x'),
-            _buildTestInfoRow('Mod', service.isTestnet ? 'Testnet' : 'GERÇEK PARA'),
+            _buildTestInfoRow(
+              'Mod',
+              service.isTestnet ? 'Testnet' : 'GERÇEK PARA',
+            ),
             const SizedBox(height: 12),
             Text(
               service.isTestnet
@@ -466,7 +503,6 @@ class _BinanceFuturesSettingsScreenState extends State<BinanceFuturesSettingsScr
 
     if (confirmed != true) return;
 
-    // ✅ Önce kaldıracı ayarla
     final leverageSet = await service.setLeverage(symbol, service.leverage);
     if (!leverageSet && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -477,11 +513,7 @@ class _BinanceFuturesSettingsScreenState extends State<BinanceFuturesSettingsScr
       );
     }
 
-    // ✅ Test order gönder
-    final success = await service.placeTestOrder(
-      symbol: symbol,
-      side: 'BUY',
-    );
+    final success = await service.placeTestOrder(symbol: symbol, side: 'BUY');
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -504,7 +536,10 @@ class _BinanceFuturesSettingsScreenState extends State<BinanceFuturesSettingsScr
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(fontSize: 12, color: Colors.white70)),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 12, color: Colors.white70),
+          ),
           Text(
             value,
             style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
@@ -535,8 +570,10 @@ class _BinanceFuturesSettingsScreenState extends State<BinanceFuturesSettingsScr
     );
 
     if (confirmed == true) {
-      // Service ve ScaffoldMessenger'ı await'ten önce al
-      final service = Provider.of<BinanceFuturesService>(context, listen: false);
+      final service = Provider.of<BinanceFuturesService>(
+        context,
+        listen: false,
+      );
       final scaffoldMessenger = ScaffoldMessenger.of(context);
 
       await service.clearApiCredentials();

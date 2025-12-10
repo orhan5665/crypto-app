@@ -47,7 +47,8 @@ class AiOptimizerService {
   Future<OptimizationResult> optimizeStrategy({
     required IStrategy strategy,
     required List<CandleData> historicalData,
-    required Future<dynamic> Function(List<CandleData>, Map<String, dynamic>) backtestFunction,
+    required Future<dynamic> Function(List<CandleData>, Map<String, dynamic>)
+    backtestFunction,
     Map<String, Map<String, double>>? parameterRanges,
     String? targetMetric, // 'profit', 'sharpe', 'winRate', etc.
     int testCount = 5, // Test edilecek kombinasyon sayısı
@@ -59,15 +60,14 @@ class AiOptimizerService {
 
     final apiKey = await getApiKey();
     if (apiKey == null || apiKey.isEmpty) {
-      throw Exception('Gemini API key bulunamadı. Lütfen ayarlardan API key ekleyin.');
+      throw Exception(
+        'Gemini API key bulunamadı. Lütfen ayarlardan API key ekleyin.',
+      );
     }
 
     // Gemini model oluştur (En yeni model: gemini-2.5-flash)
     // Not: API key Google AI Studio'dan alınmalı: https://aistudio.google.com/app/apikey
-    final model = GenerativeModel(
-      model: 'gemini-2.5-flash',
-      apiKey: apiKey,
-    );
+    final model = GenerativeModel(model: 'gemini-2.5-flash', apiKey: apiKey);
 
     _currentStatus = 'Hazırlanıyor...';
     onProgress?.call(0.0, _currentStatus);
@@ -86,7 +86,7 @@ class AiOptimizerService {
       throw Exception(
         'Bu strateji optimize edilemiyor: Parametre bulunamadı.\n\n'
         'Bu strateji ayarlanabilir parametre içermiyor.\n'
-        'Sadece metadata (confidence, vb.) içeren stratejiler optimize edilemez.'
+        'Sadece metadata (confidence, vb.) içeren stratejiler optimize edilemez.',
       );
     }
 
@@ -98,7 +98,10 @@ class AiOptimizerService {
     // 2. İlk backtest yap (baseline)
     _currentStatus = 'Baseline backtest çalışıyor...';
     onProgress?.call(0.1, _currentStatus);
-    final baselineResult = await backtestFunction(historicalData, currentParams);
+    final baselineResult = await backtestFunction(
+      historicalData,
+      currentParams,
+    );
     final baselineMetrics = _extractMetrics(baselineResult);
 
     if (_isCancelled) throw Exception('Optimizasyon iptal edildi');
@@ -124,12 +127,11 @@ class AiOptimizerService {
       final metrics = _extractMetrics(result);
 
       // Debug: Sonuçları yazdır
-      print('📊 Test ${i + 1} Sonuçları: totalProfit=${metrics['totalProfit']?.toStringAsFixed(2)}');
+      print(
+        '📊 Test ${i + 1} Sonuçları: totalProfit=${metrics['totalProfit']?.toStringAsFixed(2)}',
+      );
 
-      testResults.add({
-        'parameters': testParams,
-        'metrics': metrics,
-      });
+      testResults.add({'parameters': testParams, 'metrics': metrics});
     }
 
     if (_isCancelled) throw Exception('Optimizasyon iptal edildi');
@@ -163,9 +165,11 @@ class AiOptimizerService {
         responseText = response.text ?? '';
         break; // Success, exit retry loop
       } catch (e) {
-        if (e.toString().contains('503') || e.toString().contains('overloaded')) {
+        if (e.toString().contains('503') ||
+            e.toString().contains('overloaded')) {
           if (attempt < maxRetries) {
-            _currentStatus = 'API meşgul, ${retryDelay}s sonra tekrar deneniyor... (Deneme $attempt/$maxRetries)';
+            _currentStatus =
+                'API meşgul, ${retryDelay}s sonra tekrar deneniyor... (Deneme $attempt/$maxRetries)';
             onProgress?.call(0.6, _currentStatus);
             await Future.delayed(Duration(seconds: retryDelay));
             retryDelay *= 2; // Exponential backoff
@@ -173,7 +177,7 @@ class AiOptimizerService {
             throw Exception(
               'Google Gemini API şu anda çok meşgul.\n\n'
               'Lütfen birkaç dakika sonra tekrar deneyin.\n'
-              'Alternatif olarak başka bir saat diliminde deneyebilirsiniz.'
+              'Alternatif olarak başka bir saat diliminde deneyebilirsiniz.',
             );
           }
         } else {
@@ -190,7 +194,10 @@ class AiOptimizerService {
 
     // 6. Test sonuçları arasından en iyisini bul (target metric'e göre)
     Map<String, dynamic> bestParams = currentParams;
-    double bestMetricValue = _getMetricValue(baselineMetrics, targetMetric ?? 'profit');
+    double bestMetricValue = _getMetricValue(
+      baselineMetrics,
+      targetMetric ?? 'profit',
+    );
 
     for (var test in testResults) {
       final metrics = test['metrics'] as Map<String, double>;
@@ -215,7 +222,8 @@ class AiOptimizerService {
     onProgress?.call(1.0, _currentStatus);
 
     // AI'nin açıklamasını ekle
-    final explanation = '$responseText\n\n'
+    final explanation =
+        '$responseText\n\n'
         '⚠️ Not: AI\'nin önerdiği parametreler yerine, test edilen parametreler arasında en iyi sonucu veren set uygulandı:\n'
         '${bestParams.entries.map((e) => '  ${e.key}: ${e.value}').join('\n')}';
 
@@ -233,7 +241,9 @@ class AiOptimizerService {
   }
 
   /// Parametre aralıklarını otomatik oluştur
-  Map<String, Map<String, double>> _generateParameterRanges(IStrategy strategy) {
+  Map<String, Map<String, double>> _generateParameterRanges(
+    IStrategy strategy,
+  ) {
     final ranges = <String, Map<String, double>>{};
 
     for (var param in strategy.parameters) {
@@ -258,8 +268,8 @@ class AiOptimizerService {
           maxValue = defaultValue * 2.0;
         } else {
           // Negatif değerler için (işaretleri ters çevir)
-          minValue = defaultValue * 2.0;  // Daha negatif = daha düşük
-          maxValue = defaultValue * 0.5;  // Daha az negatif = daha yüksek
+          minValue = defaultValue * 2.0; // Daha negatif = daha düşük
+          maxValue = defaultValue * 0.5; // Daha az negatif = daha yüksek
         }
       }
 
@@ -287,7 +297,10 @@ class AiOptimizerService {
       final max = entry.value['max']!;
 
       // Gerçek rastgele değer üret ve sınırla
-      final randomValue = (min + (random.nextDouble() * (max - min))).clamp(min, max);
+      final randomValue = (min + (random.nextDouble() * (max - min))).clamp(
+        min,
+        max,
+      );
 
       // Parametrenin orijinal tipini bul
       final param = strategy.parameters.firstWhere(
@@ -303,9 +316,9 @@ class AiOptimizerService {
 
       // defaultValue'nun tipine göre dönüştür
       if (param.defaultValue is int) {
-        params[name] = randomValue.round();  // int döndür
+        params[name] = randomValue.round(); // int döndür
       } else {
-        params[name] = randomValue;  // double döndür
+        params[name] = randomValue; // double döndür
       }
     }
 
@@ -371,7 +384,9 @@ class AiOptimizerService {
       buffer.writeln('${entry.key}:');
       buffer.writeln('  - Min: ${entry.value['min']}');
       buffer.writeln('  - Max: ${entry.value['max']}');
-      buffer.writeln('  - Varsayılan: ${strategy.parameters.firstWhere((p) => p.name == entry.key).defaultValue}');
+      buffer.writeln(
+        '  - Varsayılan: ${strategy.parameters.firstWhere((p) => p.name == entry.key).defaultValue}',
+      );
     }
     buffer.writeln();
 
@@ -387,8 +402,12 @@ class AiOptimizerService {
       buffer.writeln('Parametreler:');
       final params = testResults[i]['parameters'] as Map<String, dynamic>;
       for (var entry in params.entries) {
-        final value = entry.value is int ? entry.value : (entry.value as double);
-        buffer.writeln('  ${entry.key}: ${value is int ? value : value.toStringAsFixed(1)}');
+        final value = entry.value is int
+            ? entry.value
+            : (entry.value as double);
+        buffer.writeln(
+          '  ${entry.key}: ${value is int ? value : value.toStringAsFixed(1)}',
+        );
       }
       buffer.writeln('Sonuçlar:');
       final metrics = testResults[i]['metrics'] as Map<String, double>;
@@ -399,7 +418,9 @@ class AiOptimizerService {
     }
 
     buffer.writeln('## Görev');
-    buffer.writeln('Yukarıdaki test sonuçlarını analiz ederek, $targetMetric metriğini maksimize edecek');
+    buffer.writeln(
+      'Yukarıdaki test sonuçlarını analiz ederek, $targetMetric metriğini maksimize edecek',
+    );
     buffer.writeln('en iyi parametre setini öner. Şu formatta yanıt ver:');
     buffer.writeln();
     buffer.writeln('SUGGESTED_PARAMETERS:');
@@ -442,7 +463,10 @@ class AiOptimizerService {
 
             // Değeri aralık içinde sınırla
             final clampedValue = ranges.containsKey(paramName)
-                ? value.clamp(ranges[paramName]!['min']!, ranges[paramName]!['max']!)
+                ? value.clamp(
+                    ranges[paramName]!['min']!,
+                    ranges[paramName]!['max']!,
+                  )
                 : value;
 
             // Parametrenin orijinal tipine göre dönüştür
@@ -491,20 +515,36 @@ class AiOptimizerService {
     buffer.writeln('🎯 AI Optimizasyon Sonuçları\n');
 
     buffer.writeln('📊 Baseline (Önceki):');
-    buffer.writeln('  Kar: \$${baselineMetrics['totalProfit']?.toStringAsFixed(2) ?? '0.00'}');
-    buffer.writeln('  Kazanma Oranı: ${(baselineMetrics['winRate']?.toStringAsFixed(1) ?? '0')}%');
-    buffer.writeln('  Sharpe Ratio: ${baselineMetrics['sharpeRatio']?.toStringAsFixed(2) ?? '0.00'}');
+    buffer.writeln(
+      '  Kar: \$${baselineMetrics['totalProfit']?.toStringAsFixed(2) ?? '0.00'}',
+    );
+    buffer.writeln(
+      '  Kazanma Oranı: ${(baselineMetrics['winRate']?.toStringAsFixed(1) ?? '0')}%',
+    );
+    buffer.writeln(
+      '  Sharpe Ratio: ${baselineMetrics['sharpeRatio']?.toStringAsFixed(2) ?? '0.00'}',
+    );
     buffer.writeln();
 
     buffer.writeln('✨ Optimize Edilmiş (Yeni):');
-    buffer.writeln('  Kar: \$${finalMetrics['totalProfit']?.toStringAsFixed(2) ?? '0.00'}');
-    buffer.writeln('  Kazanma Oranı: ${(finalMetrics['winRate']?.toStringAsFixed(1) ?? '0')}%');
-    buffer.writeln('  Sharpe Ratio: ${finalMetrics['sharpeRatio']?.toStringAsFixed(2) ?? '0.00'}');
+    buffer.writeln(
+      '  Kar: \$${finalMetrics['totalProfit']?.toStringAsFixed(2) ?? '0.00'}',
+    );
+    buffer.writeln(
+      '  Kazanma Oranı: ${(finalMetrics['winRate']?.toStringAsFixed(1) ?? '0')}%',
+    );
+    buffer.writeln(
+      '  Sharpe Ratio: ${finalMetrics['sharpeRatio']?.toStringAsFixed(2) ?? '0.00'}',
+    );
     buffer.writeln();
 
-    final profitImprovement = ((finalMetrics['totalProfit'] ?? 0) - (baselineMetrics['totalProfit'] ?? 0));
+    final profitImprovement =
+        ((finalMetrics['totalProfit'] ?? 0) -
+        (baselineMetrics['totalProfit'] ?? 0));
     final improvement = profitImprovement >= 0 ? '+' : '';
-    buffer.writeln('📈 Gelişme: $improvement\$${profitImprovement.toStringAsFixed(2)}');
+    buffer.writeln(
+      '📈 Gelişme: $improvement\$${profitImprovement.toStringAsFixed(2)}',
+    );
     buffer.writeln();
 
     buffer.writeln('🤖 AI Açıklaması:');

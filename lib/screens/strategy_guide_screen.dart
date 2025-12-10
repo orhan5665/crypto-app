@@ -17,18 +17,9 @@ class StrategyGuideScreen extends StatefulWidget {
 class _StrategyGuideScreenState extends State<StrategyGuideScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
-  final Map<String, String> _markdownData = {
-    'app': '',
-    'strategy': '',
-  };
-  final Map<String, bool> _isLoading = {
-    'app': true,
-    'strategy': true,
-  };
-  final Map<String, String?> _errors = {
-    'app': null,
-    'strategy': null,
-  };
+  final Map<String, String> _markdownData = {'app': '', 'strategy': ''};
+  final Map<String, bool> _isLoading = {'app': true, 'strategy': true};
+  final Map<String, String?> _errors = {'app': null, 'strategy': null};
 
   final ScrollController _appScrollController = ScrollController();
   final ScrollController _strategyScrollController = ScrollController();
@@ -57,7 +48,9 @@ class _StrategyGuideScreenState extends State<StrategyGuideScreen>
 
     // Load Strategy Guide
     try {
-      final strategyData = await rootBundle.loadString('assets/STRATEGY_GUIDE.md');
+      final strategyData = await rootBundle.loadString(
+        'assets/STRATEGY_GUIDE.md',
+      );
       setState(() {
         _markdownData['strategy'] = strategyData;
         _isLoading['strategy'] = false;
@@ -81,14 +74,8 @@ class _StrategyGuideScreenState extends State<StrategyGuideScreen>
         bottom: TabBar(
           controller: _tabController,
           tabs: const [
-            Tab(
-              icon: Icon(Icons.app_settings_alt),
-              text: 'Uygulama Rehberi',
-            ),
-            Tab(
-              icon: Icon(Icons.show_chart),
-              text: 'Strateji Rehberi',
-            ),
+            Tab(icon: Icon(Icons.app_settings_alt), text: 'Uygulama Rehberi'),
+            Tab(icon: Icon(Icons.show_chart), text: 'Strateji Rehberi'),
           ],
         ),
         actions: [
@@ -127,13 +114,17 @@ class _StrategyGuideScreenState extends State<StrategyGuideScreen>
             );
           }
         },
-        child: const Icon(Icons.arrow_upward),
         tooltip: 'Başa Dön',
+        child: const Icon(Icons.arrow_upward),
       ),
     );
   }
 
-  Widget _buildGuideTab(String guideType, ScrollController scrollController, bool isDark) {
+  Widget _buildGuideTab(
+    String guideType,
+    ScrollController scrollController,
+    bool isDark,
+  ) {
     if (_isLoading[guideType] == true) {
       return const Center(
         child: Column(
@@ -241,9 +232,7 @@ class _StrategyGuideScreenState extends State<StrategyGuideScreen>
           fontWeight: FontWeight.bold,
           color: isDark ? Colors.blue[300] : Colors.blue[900],
         ),
-        tableBody: TextStyle(
-          color: isDark ? Colors.grey[300] : Colors.black87,
-        ),
+        tableBody: TextStyle(color: isDark ? Colors.grey[300] : Colors.black87),
         tableBorder: TableBorder.all(
           color: isDark ? Colors.grey[700]! : Colors.grey[400]!,
           width: 1,
@@ -253,9 +242,7 @@ class _StrategyGuideScreenState extends State<StrategyGuideScreen>
           fontSize: 16,
           color: isDark ? Colors.blue[300] : Colors.blue,
         ),
-        checkbox: TextStyle(
-          color: isDark ? Colors.green[300] : Colors.green,
-        ),
+        checkbox: TextStyle(color: isDark ? Colors.green[300] : Colors.green),
         horizontalRuleDecoration: BoxDecoration(
           border: Border(
             top: BorderSide(
@@ -297,16 +284,16 @@ class _StrategyGuideScreenState extends State<StrategyGuideScreen>
     try {
       if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Link açılamadı: $url')),
-          );
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text('Link açılamadı: $url')));
         }
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Link hatası: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Link hatası: $e')));
       }
     }
   }

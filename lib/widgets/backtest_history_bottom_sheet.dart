@@ -6,7 +6,7 @@ import 'package:crypto_app/widgets/trade_list_widget.dart';
 
 /// Backtest geçmişi bottom sheet widget'ı
 class BacktestHistoryBottomSheet extends StatelessWidget {
-  const BacktestHistoryBottomSheet({Key? key}) : super(key: key);
+  const BacktestHistoryBottomSheet({super.key});
 
   static void show(BuildContext context) {
     showModalBottomSheet(
@@ -51,8 +51,8 @@ class BacktestHistoryBottomSheet extends StatelessWidget {
                     Text(
                       'Backtest Geçmişi',
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                     const Spacer(),
                     IconButton(
@@ -103,26 +103,16 @@ class BacktestHistoryBottomSheet extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(
-            Icons.analytics_outlined,
-            size: 80,
-            color: Colors.grey[400],
-          ),
+          Icon(Icons.analytics_outlined, size: 80, color: Colors.grey[400]),
           const SizedBox(height: 16),
           Text(
             'Henüz backtest yapılmadı',
-            style: TextStyle(
-              fontSize: 18,
-              color: Colors.grey[600],
-            ),
+            style: TextStyle(fontSize: 18, color: Colors.grey[600]),
           ),
           const SizedBox(height: 8),
           Text(
             'Trading sekmesinden backtest çalıştırın',
-            style: TextStyle(
-              fontSize: 14,
-              color: Colors.grey[500],
-            ),
+            style: TextStyle(fontSize: 14, color: Colors.grey[500]),
           ),
         ],
       ),
@@ -145,16 +135,13 @@ class BacktestHistoryBottomSheet extends StatelessWidget {
                 Text(
                   'Performans Özeti',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 const Spacer(),
                 Text(
                   '${report.totalTrades} işlem',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Colors.grey[400],
-                  ),
+                  style: TextStyle(fontSize: 12, color: Colors.grey[400]),
                 ),
               ],
             ),
@@ -202,13 +189,7 @@ class BacktestHistoryBottomSheet extends StatelessWidget {
   ) {
     return Column(
       children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 11,
-            color: Colors.grey[400],
-          ),
-        ),
+        Text(label, style: TextStyle(fontSize: 11, color: Colors.grey[400])),
         const SizedBox(height: 4),
         Text(
           value,

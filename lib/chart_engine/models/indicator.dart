@@ -25,13 +25,9 @@ class SMAIndicator extends Indicator {
   SMAIndicator({
     required this.period,
     String? name,
-    Color color = Colors.blue,
-    double strokeWidth = 2.0,
-  }) : super(
-          name: name ?? 'SMA($period)',
-          color: color,
-          strokeWidth: strokeWidth,
-        );
+    super.color,
+    super.strokeWidth,
+  }) : super(name: name ?? 'SMA($period)');
 
   @override
   List<double?> calculate(List<Candle> candles) {
@@ -60,13 +56,9 @@ class EMAIndicator extends Indicator {
   EMAIndicator({
     required this.period,
     String? name,
-    Color color = Colors.orange,
-    double strokeWidth = 2.0,
-  }) : super(
-          name: name ?? 'EMA($period)',
-          color: color,
-          strokeWidth: strokeWidth,
-        );
+    super.color = Colors.orange,
+    super.strokeWidth,
+  }) : super(name: name ?? 'EMA($period)');
 
   @override
   List<double?> calculate(List<Candle> candles) {
@@ -107,13 +99,9 @@ class BollingerBands extends Indicator {
     required this.period,
     this.standardDeviations = 2.0,
     String? name,
-    Color color = Colors.purple,
-    double strokeWidth = 1.5,
-  }) : super(
-          name: name ?? 'BB($period, $standardDeviations)',
-          color: color,
-          strokeWidth: strokeWidth,
-        );
+    super.color = Colors.purple,
+    super.strokeWidth = 1.5,
+  }) : super(name: name ?? 'BB($period, $standardDeviations)');
 
   @override
   List<double?> calculate(List<Candle> candles) {

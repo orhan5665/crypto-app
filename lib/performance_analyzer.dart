@@ -4,13 +4,15 @@ import 'technical_indicators.dart';
 
 /// Gelişmiş performans analizi sınıfı
 class PerformanceAnalyzer {
-
   /// Detaylı performans raporu oluştur
   static DetailedPerformanceReport calculateDetailedPerformance(
-      List<PaperTrade> trades,
-      {double initialCapital = 10000, double riskFreeRate = 0.0}
-      ) {
-    print('[PerformanceAnalyzer] Detaylı performans hesaplanıyor... (${trades.length} işlem)');
+    List<PaperTrade> trades, {
+    double initialCapital = 10000,
+    double riskFreeRate = 0.0,
+  }) {
+    print(
+      '[PerformanceAnalyzer] Detaylı performans hesaplanıyor... (${trades.length} işlem)',
+    );
     if (trades.isEmpty) {
       return DetailedPerformanceReport.empty(initialCapital);
     }
@@ -33,9 +35,15 @@ class PerformanceAnalyzer {
     final List<double> winPnls = winningTrades.map((t) => t.pnl).toList();
     final List<double> lossPnls = losingTrades.map((t) => t.pnl).toList();
 
-    final totalNetProfit = pnlList.isNotEmpty ? pnlList.reduce((a, b) => a + b) : 0.0;
-    final grossProfit = winPnls.isNotEmpty ? winPnls.reduce((a, b) => a + b) : 0.0;
-    final grossLoss = lossPnls.isNotEmpty ? lossPnls.reduce((a, b) => a + b) : 0.0;
+    final totalNetProfit = pnlList.isNotEmpty
+        ? pnlList.reduce((a, b) => a + b)
+        : 0.0;
+    final grossProfit = winPnls.isNotEmpty
+        ? winPnls.reduce((a, b) => a + b)
+        : 0.0;
+    final grossLoss = lossPnls.isNotEmpty
+        ? lossPnls.reduce((a, b) => a + b)
+        : 0.0;
 
     // Equity curve hesapla
     List<double> equityCurve = [initialCapital];
@@ -44,36 +52,56 @@ class PerformanceAnalyzer {
       currentCapital += trade.pnl;
       equityCurve.add(currentCapital);
     }
-    print('[PerformanceAnalyzer] Equity Curve: ${equityCurve.map((e) => e.toStringAsFixed(2)).toList()}');
+    print(
+      '[PerformanceAnalyzer] Equity Curve: ${equityCurve.map((e) => e.toStringAsFixed(2)).toList()}',
+    );
 
     final finalCapital = equityCurve.last;
-    final totalReturn = ((finalCapital - initialCapital) / initialCapital) * 100;
+    final totalReturn =
+        ((finalCapital - initialCapital) / initialCapital) * 100;
 
     // Ortalama kazanç/kayıp
     final avgWin = winPnls.isNotEmpty ? (grossProfit / winPnls.length) : 0.0;
     final avgLoss = lossPnls.isNotEmpty ? (grossLoss / lossPnls.length) : 0.0;
 
     // Kar/Zarar oranı
-    final profitFactor = grossLoss != 0 ? (grossProfit / grossLoss.abs()) : double.infinity;
+    final profitFactor = grossLoss != 0
+        ? (grossProfit / grossLoss.abs())
+        : double.infinity;
 
     // Sharpe Ratio (basitleştirilmiş)
     final returns = sortedTrades.map((t) => t.pnlPercent).toList();
-    final avgReturn = returns.isNotEmpty ? returns.reduce((a, b) => a + b) / returns.length : 0.0;
-    final variance = returns.isNotEmpty ? returns.map((r) => math.pow(r - avgReturn, 2)).reduce((a, b) => a + b) / returns.length : 0.0;
+    final avgReturn = returns.isNotEmpty
+        ? returns.reduce((a, b) => a + b) / returns.length
+        : 0.0;
+    final variance = returns.isNotEmpty
+        ? returns
+                  .map((r) => math.pow(r - avgReturn, 2))
+                  .reduce((a, b) => a + b) /
+              returns.length
+        : 0.0;
     final standardDeviation = math.sqrt(variance);
-    final sharpeRatio = standardDeviation != 0 ? (avgReturn - riskFreeRate) / standardDeviation * math.sqrt(365) : 0.0; // Yıllık bazda
-    print('[PerformanceAnalyzer] Sharpe Oranı: $sharpeRatio (Avg Return: $avgReturn, Std Dev: $standardDeviation)');
+    final sharpeRatio = standardDeviation != 0
+        ? (avgReturn - riskFreeRate) / standardDeviation * math.sqrt(365)
+        : 0.0; // Yıllık bazda
+    print(
+      '[PerformanceAnalyzer] Sharpe Oranı: $sharpeRatio (Avg Return: $avgReturn, Std Dev: $standardDeviation)',
+    );
 
     // Maximum Drawdown hesapla
     final drawdownData = _calculateMaxDrawdown(equityCurve);
 
     // Consecutive wins/losses
     final consecutiveData = _calculateConsecutiveWinsLosses(sortedTrades);
-    print('[PerformanceAnalyzer] Ardışık Kazanma/Kaybetme: ${consecutiveData}');
+    print('[PerformanceAnalyzer] Ardışık Kazanma/Kaybetme: $consecutiveData');
 
     // Trade duration analizi
-    final durations = sortedTrades.map((t) => t.exitTime.difference(t.entryTime).inMinutes).toList();
-    final avgTradeDuration = durations.isNotEmpty ? durations.reduce((a, b) => a + b) / durations.length : 0.0;
+    final durations = sortedTrades
+        .map((t) => t.exitTime.difference(t.entryTime).inMinutes)
+        .toList();
+    final avgTradeDuration = durations.isNotEmpty
+        ? durations.reduce((a, b) => a + b) / durations.length
+        : 0.0;
 
     // ✅ YENİ: Gelişmiş performans metrikleri hesaplama
 
@@ -85,7 +113,8 @@ class PerformanceAnalyzer {
     // Sortino Ratio: Risk-adjusted return (sadece downside volatility kullanır)
     final negativeReturns = returns.where((r) => r < 0).toList();
     final downsideVariance = negativeReturns.isNotEmpty
-        ? negativeReturns.map((r) => math.pow(r, 2)).reduce((a, b) => a + b) / negativeReturns.length
+        ? negativeReturns.map((r) => math.pow(r, 2)).reduce((a, b) => a + b) /
+              negativeReturns.length
         : 0.0;
     final downsideDeviation = math.sqrt(downsideVariance);
     final sortinoRatio = downsideDeviation != 0
@@ -99,7 +128,7 @@ class PerformanceAnalyzer {
 
     // Expectancy: Beklenen kazanç per trade
     final expectancy = totalTrades > 0
-        ? (winRate/100 * avgWin) - ((100-winRate)/100 * avgLoss.abs())
+        ? (winRate / 100 * avgWin) - ((100 - winRate) / 100 * avgLoss.abs())
         : 0.0;
 
     // R-Multiple: Risk/Reward oranı (Avg Win / Avg Loss)
@@ -171,12 +200,18 @@ class PerformanceAnalyzer {
   }
 
   /// Consecutive wins/losses hesapla
-  static Map<String, double> _calculateConsecutiveWinsLosses(List<PaperTrade> trades) {
+  static Map<String, double> _calculateConsecutiveWinsLosses(
+    List<PaperTrade> trades,
+  ) {
     if (trades.isEmpty) {
-      return {'maxWins': 0.0, 'maxLosses': 0.0, 'currentStreak': 0.0,};
+      return {'maxWins': 0.0, 'maxLosses': 0.0, 'currentStreak': 0.0};
     }
 
-    int maxWins = 0, maxLosses = 0, currentWins = 0, currentLosses = 0, currentStreak = 0;
+    int maxWins = 0,
+        maxLosses = 0,
+        currentWins = 0,
+        currentLosses = 0,
+        currentStreak = 0;
 
     if (trades.first.isWin) {
       currentWins = 1;
@@ -186,7 +221,7 @@ class PerformanceAnalyzer {
 
     for (int i = 1; i < trades.length; i++) {
       if (trades[i].isWin) {
-        if (trades[i-1].isWin) {
+        if (trades[i - 1].isWin) {
           currentWins++;
         } else {
           maxLosses = math.max(maxLosses, currentLosses);
@@ -194,7 +229,7 @@ class PerformanceAnalyzer {
           currentLosses = 0;
         }
       } else {
-        if (!trades[i-1].isWin) {
+        if (!trades[i - 1].isWin) {
           currentLosses++;
         } else {
           maxWins = math.max(maxWins, currentWins);
@@ -208,15 +243,23 @@ class PerformanceAnalyzer {
     maxLosses = math.max(maxLosses, currentLosses);
     currentStreak = trades.last.isWin ? currentWins : -currentLosses;
 
-    return {'maxWins': maxWins.toDouble(), 'maxLosses': maxLosses.toDouble(), 'currentStreak': currentStreak.toDouble(),};
+    return {
+      'maxWins': maxWins.toDouble(),
+      'maxLosses': maxLosses.toDouble(),
+      'currentStreak': currentStreak.toDouble(),
+    };
   }
 
   /// Aylık getiriler hesapla
-  static List<MonthlyReturn> _calculateMonthlyReturns(List<PaperTrade> trades, double initialCapital) {
+  static List<MonthlyReturn> _calculateMonthlyReturns(
+    List<PaperTrade> trades,
+    double initialCapital,
+  ) {
     final Map<String, List<PaperTrade>> monthlyTrades = {};
 
     for (final trade in trades) {
-      final monthKey = '${trade.exitTime.year}-${trade.exitTime.month.toString().padLeft(2, '0')}';
+      final monthKey =
+          '${trade.exitTime.year}-${trade.exitTime.month.toString().padLeft(2, '0')}';
       monthlyTrades.putIfAbsent(monthKey, () => []).add(trade);
     }
 
@@ -227,14 +270,20 @@ class PerformanceAnalyzer {
 
     for (final monthKey in sortedKeys) {
       final tradesInMonth = monthlyTrades[monthKey]!;
-      final monthEndCapital = tradesInMonth.fold(lastMonthCapital, (prev, trade) => prev + trade.pnl);
-      final monthlyReturnPercent = ((monthEndCapital - lastMonthCapital) / lastMonthCapital) * 100;
+      final monthEndCapital = tradesInMonth.fold(
+        lastMonthCapital,
+        (prev, trade) => prev + trade.pnl,
+      );
+      final monthlyReturnPercent =
+          ((monthEndCapital - lastMonthCapital) / lastMonthCapital) * 100;
 
-      monthlyReturns.add(MonthlyReturn(
-        month: monthKey,
-        returnPercent: monthlyReturnPercent,
-        tradeCount: tradesInMonth.length,
-      ));
+      monthlyReturns.add(
+        MonthlyReturn(
+          month: monthKey,
+          returnPercent: monthlyReturnPercent,
+          tradeCount: tradesInMonth.length,
+        ),
+      );
       lastMonthCapital = monthEndCapital;
     }
     return monthlyReturns;
@@ -338,15 +387,17 @@ class PerformanceAnalyzer {
           final dd = peak - equityCurve[i - 1];
           final ddPercent = (dd / peak) * 100;
 
-          drawdownPeriods.add(DrawdownPeriod(
-            startIndex: drawdownStart,
-            endIndex: i - 1,
-            peakValue: peak,
-            troughValue: equityCurve[i - 1],
-            drawdown: dd,
-            drawdownPercent: ddPercent,
-            duration: duration,
-          ));
+          drawdownPeriods.add(
+            DrawdownPeriod(
+              startIndex: drawdownStart,
+              endIndex: i - 1,
+              peakValue: peak,
+              troughValue: equityCurve[i - 1],
+              drawdown: dd,
+              drawdownPercent: ddPercent,
+              duration: duration,
+            ),
+          );
 
           drawdownStart = null;
         }
@@ -374,15 +425,17 @@ class PerformanceAnalyzer {
       final dd = peak - equityCurve.last;
       final ddPercent = (dd / peak) * 100;
 
-      drawdownPeriods.add(DrawdownPeriod(
-        startIndex: drawdownStart,
-        endIndex: equityCurve.length - 1,
-        peakValue: peak,
-        troughValue: equityCurve.last,
-        drawdown: dd,
-        drawdownPercent: ddPercent,
-        duration: duration,
-      ));
+      drawdownPeriods.add(
+        DrawdownPeriod(
+          startIndex: drawdownStart,
+          endIndex: equityCurve.length - 1,
+          peakValue: peak,
+          troughValue: equityCurve.last,
+          drawdown: dd,
+          drawdownPercent: ddPercent,
+          duration: duration,
+        ),
+      );
     }
 
     final currentDrawdown = ((peak - equityCurve.last) / peak) * 100;
@@ -406,7 +459,9 @@ class PerformanceAnalyzer {
     final losingTrades = trades.where((t) => !t.isWin).toList();
 
     // İşlem süreleri
-    final durations = trades.map((t) => t.exitTime.difference(t.entryTime).inMinutes).toList();
+    final durations = trades
+        .map((t) => t.exitTime.difference(t.entryTime).inMinutes)
+        .toList();
     final avgDuration = durations.reduce((a, b) => a + b) / durations.length;
     final maxDuration = durations.reduce(math.max);
     final minDuration = durations.reduce(math.min);
@@ -445,10 +500,10 @@ class PerformanceAnalyzer {
     bool lastWasWin = trades.first.isWin;
 
     for (int i = 1; i < trades.length; i++) {
-      if (trades[i].isWin == trades[i-1].isWin) {
+      if (trades[i].isWin == trades[i - 1].isWin) {
         currentStreak++;
       } else {
-        if (trades[i-1].isWin) {
+        if (trades[i - 1].isWin) {
           maxWinStreak = math.max(maxWinStreak, currentStreak);
         } else {
           maxLossStreak = math.max(maxLossStreak, currentStreak);
@@ -509,11 +564,13 @@ class DetailedPerformanceReport {
   final List<PaperTrade> trades; // Alım satım sinyallerinin listesi
 
   // ✅ YENİ: Gelişmiş Performans Metrikleri
-  final double recoveryFactor;   // Total Net Profit / Max Drawdown (toparlanma hızı)
-  final double sortinoRatio;     // Risk-adjusted return (sadece downside volatility)
-  final double calmarRatio;      // Annual Return / Max Drawdown
-  final double expectancy;       // Beklenen kazanç per trade
-  final double rMultiple;        // Risk/Reward oranı (Avg Win / Avg Loss)
+  final double
+  recoveryFactor; // Total Net Profit / Max Drawdown (toparlanma hızı)
+  final double
+  sortinoRatio; // Risk-adjusted return (sadece downside volatility)
+  final double calmarRatio; // Annual Return / Max Drawdown
+  final double expectancy; // Beklenen kazanç per trade
+  final double rMultiple; // Risk/Reward oranı (Avg Win / Avg Loss)
 
   DetailedPerformanceReport({
     required this.initialCapital,
@@ -548,13 +605,25 @@ class DetailedPerformanceReport {
   factory DetailedPerformanceReport.empty(double initialCapital) {
     return DetailedPerformanceReport(
       initialCapital: initialCapital,
-      totalTrades: 0, winningTrades: 0, losingTrades: 0,
-      winRate: 0, totalReturn: 0, totalNetProfit: 0,
-      finalCapital: initialCapital, averageWin: 0, averageLoss: 0,
-      profitFactor: 0, maxDrawdown: 0, maxDrawdownPercent: 0,
-      sharpeRatio: 0, maxConsecutiveWins: 0, maxConsecutiveLosses: 0,
-      currentStreak: 0, averageTradeDurationMinutes: 0,
-      equityCurve: [initialCapital], monthlyReturns: [],
+      totalTrades: 0,
+      winningTrades: 0,
+      losingTrades: 0,
+      winRate: 0,
+      totalReturn: 0,
+      totalNetProfit: 0,
+      finalCapital: initialCapital,
+      averageWin: 0,
+      averageLoss: 0,
+      profitFactor: 0,
+      maxDrawdown: 0,
+      maxDrawdownPercent: 0,
+      sharpeRatio: 0,
+      maxConsecutiveWins: 0,
+      maxConsecutiveLosses: 0,
+      currentStreak: 0,
+      averageTradeDurationMinutes: 0,
+      equityCurve: [initialCapital],
+      monthlyReturns: [],
       trades: [],
       // ✅ YENİ: Gelişmiş metrikler
       recoveryFactor: 0,
@@ -571,7 +640,11 @@ class MonthlyReturn {
   final double returnPercent;
   final int tradeCount;
 
-  MonthlyReturn({required this.month, required this.returnPercent, required this.tradeCount,});
+  MonthlyReturn({
+    required this.month,
+    required this.returnPercent,
+    required this.tradeCount,
+  });
 }
 
 /// ✅ YENİ: Piyasa rejimi analizi
@@ -628,9 +701,7 @@ class DrawdownAnalysis {
 
   int get avgRecoveryTime {
     if (drawdownPeriods.isEmpty) return 0;
-    return drawdownPeriods
-        .map((p) => p.duration)
-        .reduce((a, b) => a + b) ~/
+    return drawdownPeriods.map((p) => p.duration).reduce((a, b) => a + b) ~/
         drawdownPeriods.length;
   }
 }
@@ -685,7 +756,8 @@ class TradeAnalysis {
     );
   }
 
-  double get winRate => totalTrades > 0 ? (winningTrades / totalTrades) * 100 : 0;
+  double get winRate =>
+      totalTrades > 0 ? (winningTrades / totalTrades) * 100 : 0;
   double get avgWinDuration => winningTrades > 0 ? avgDurationMinutes : 0;
   double get avgLossDuration => losingTrades > 0 ? avgDurationMinutes : 0;
 }

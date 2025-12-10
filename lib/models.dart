@@ -1,7 +1,5 @@
 // Mum verisi modeli
-import 'dart:ui';
 
-import 'package:crypto_app/performance_analyzer.dart';
 import 'package:flutter/material.dart';
 
 class CandleData {
@@ -42,23 +40,23 @@ class IndicatorData {
 
 // 🎨 İndikatör Tipi
 enum IndicatorType {
-  ema,          // Exponential Moving Average
-  sma,          // Simple Moving Average
-  rsi,          // Relative Strength Index
-  macd,         // MACD
+  ema, // Exponential Moving Average
+  sma, // Simple Moving Average
+  rsi, // Relative Strength Index
+  macd, // MACD
   bollingerBands, // Bollinger Bands
-  atr,          // Average True Range
-  stochastic,   // Stochastic Oscillator
-  adx,          // Average Directional Index
-  williamsR,    // Williams %R
+  atr, // Average True Range
+  stochastic, // Stochastic Oscillator
+  adx, // Average Directional Index
+  williamsR, // Williams %R
   stochasticRSI, // Stochastic RSI
   keltnerChannel, // Keltner Channel
-  vwap,         // Volume Weighted Average Price
+  vwap, // Volume Weighted Average Price
 }
 
 // 🎨 İndikatör Panel Tipi
 enum IndicatorPanel {
-  main,    // Ana grafik üzerinde (overlay)
+  main, // Ana grafik üzerinde (overlay)
   bottom1, // Alt panel 1
   bottom2, // Alt panel 2
   bottom3, // Alt panel 3
@@ -219,10 +217,7 @@ class IndicatorSettings {
         color: Colors.blue,
         lineWidth: 1.5,
         params: {'kPeriod': 14, 'dPeriod': 3},
-        subIndicatorColors: {
-          'k': Colors.blue,
-          'd': Colors.red,
-        },
+        subIndicatorColors: {'k': Colors.blue, 'd': Colors.red},
         isVisible: false,
       ),
       IndicatorSettings(
@@ -255,10 +250,7 @@ class IndicatorSettings {
         color: Colors.purple,
         lineWidth: 1.5,
         params: {'rsiPeriod': 14, 'stochPeriod': 14},
-        subIndicatorColors: {
-          'k': Colors.purple,
-          'd': Colors.orange,
-        },
+        subIndicatorColors: {'k': Colors.purple, 'd': Colors.orange},
         isVisible: false,
       ),
       IndicatorSettings(
@@ -374,13 +366,13 @@ class StrategyParam {
 
 // ✅ YENİ: Strateji kategorisi
 enum StrategyCategory {
-  trend,        // Trend takip stratejileri
-  momentum,     // Momentum stratejileri
+  trend, // Trend takip stratejileri
+  momentum, // Momentum stratejileri
   meanReversion, // Ortalamaya dönüş
-  volatility,   // Volatilite bazlı
-  volume,       // Hacim bazlı
-  custom,       // Özel stratejiler
-  test,         // Test stratejileri
+  volatility, // Volatilite bazlı
+  volume, // Hacim bazlı
+  custom, // Özel stratejiler
+  test, // Test stratejileri
 }
 
 // ✅ YENİ: Strateji metadata
@@ -451,11 +443,7 @@ class OrderBook {
   final List<OrderBookEntry> asks;
   final DateTime timestamp;
 
-  OrderBook({
-    required this.bids,
-    required this.asks,
-    required this.timestamp,
-  });
+  OrderBook({required this.bids, required this.asks, required this.timestamp});
 
   double get spread => asks.isNotEmpty && bids.isNotEmpty
       ? asks.first.price - bids.first.price
@@ -883,16 +871,22 @@ class BackgroundServiceState {
   factory BackgroundServiceState.fromJson(Map<String, dynamic> json) {
     return BackgroundServiceState(
       isRunning: json['isRunning'] ?? false,
-      startTime: json['startTime'] != null ? DateTime.parse(json['startTime']) : null,
+      startTime: json['startTime'] != null
+          ? DateTime.parse(json['startTime'])
+          : null,
       strategyId: json['strategyId'],
       strategyName: json['strategyName'],
       symbol: json['symbol'] ?? 'BTCUSDT',
       interval: json['interval'] ?? '1h',
       signalCount: json['signalCount'] ?? 0,
-      recentSignals: (json['recentSignals'] as List?)
-          ?.map((s) => BackgroundSignal.fromJson(s))
-          .toList() ?? [],
-      lastCheck: json['lastCheck'] != null ? DateTime.parse(json['lastCheck']) : null,
+      recentSignals:
+          (json['recentSignals'] as List?)
+              ?.map((s) => BackgroundSignal.fromJson(s))
+              .toList() ??
+          [],
+      lastCheck: json['lastCheck'] != null
+          ? DateTime.parse(json['lastCheck'])
+          : null,
     );
   }
 
@@ -942,11 +936,11 @@ class BackgroundSignal {
 
 // ✅ YENİ: Trading ayarları (her strateji için özelleştirilebilir)
 class TradingSettings {
-  final double tradeAmount;          // İşlem miktarı (USDT)
-  final double? leverage;             // Kaldıraç (opsiyonel, null = kullanılmıyor)
-  final String tradingMode;          // 'long_only', 'short_only', 'both'
-  final double? maxPositionSize;     // Maksimum pozisyon büyüklüğü (USDT)
-  final bool autoTrade;              // Otomatik işlem açma/kapama
+  final double tradeAmount; // İşlem miktarı (USDT)
+  final double? leverage; // Kaldıraç (opsiyonel, null = kullanılmıyor)
+  final String tradingMode; // 'long_only', 'short_only', 'both'
+  final double? maxPositionSize; // Maksimum pozisyon büyüklüğü (USDT)
+  final bool autoTrade; // Otomatik işlem açma/kapama
 
   TradingSettings({
     this.tradeAmount = 100.0,
@@ -1012,7 +1006,8 @@ class ActiveStrategyConfig {
   final Map<String, dynamic> params;
   final bool isEnabled;
   final String? userStrategyCode; // Kullanıcı stratejisi ise kodu
-  final TradingSettings? tradingSettings; // 🆕 Strateji-spesifik trading ayarları
+  final TradingSettings?
+  tradingSettings; // 🆕 Strateji-spesifik trading ayarları
 
   ActiveStrategyConfig({
     required this.id,
@@ -1139,12 +1134,12 @@ class BacktestSettings {
   }
 
   Map<String, dynamic> toJson() => {
-        'timeRange': timeRange.name,
-        'initialCapital': initialCapital,
-        'slippagePercent': slippagePercent,
-        'commissionPercent': commissionPercent,
-        'positionSizePercent': positionSizePercent,
-      };
+    'timeRange': timeRange.name,
+    'initialCapital': initialCapital,
+    'slippagePercent': slippagePercent,
+    'commissionPercent': commissionPercent,
+    'positionSizePercent': positionSizePercent,
+  };
 
   factory BacktestSettings.fromJson(Map<String, dynamic> json) {
     return BacktestSettings(

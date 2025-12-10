@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'services/strategy_builder.dart';
 
 /// Kod snippet modeli
@@ -35,10 +34,12 @@ class SimpleStrategyEditorScreen extends StatefulWidget {
   const SimpleStrategyEditorScreen({super.key});
 
   @override
-  State<SimpleStrategyEditorScreen> createState() => _SimpleStrategyEditorScreenState();
+  State<SimpleStrategyEditorScreen> createState() =>
+      _SimpleStrategyEditorScreenState();
 }
 
-class _SimpleStrategyEditorScreenState extends State<SimpleStrategyEditorScreen> {
+class _SimpleStrategyEditorScreenState
+    extends State<SimpleStrategyEditorScreen> {
   final TextEditingController _codeController = TextEditingController();
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _descController = TextEditingController();
@@ -100,13 +101,15 @@ for (int i = 1; i < ctx.candles.length; i++) {
           ),
           CodeSnippet(
             title: 'Double Parametre',
-            code: 'final myValue = ctx.getDouble(\'myValue\', defaultValue: 2.0);',
+            code:
+                'final myValue = ctx.getDouble(\'myValue\', defaultValue: 2.0);',
             description: 'Ondalıklı parametre',
             icon: Icons.looks_two,
           ),
           CodeSnippet(
             title: 'Boolean Parametre',
-            code: 'final useFilter = ctx.getBool(\'useFilter\', defaultValue: true);',
+            code:
+                'final useFilter = ctx.getBool(\'useFilter\', defaultValue: true);',
             description: 'Doğru/yanlış değer',
             icon: Icons.toggle_on,
           ),
@@ -319,7 +322,9 @@ final low = ctx.lowPrices[i];''',
           IconButton(
             icon: Icon(_showSnippets ? Icons.code_off : Icons.code),
             onPressed: () => setState(() => _showSnippets = !_showSnippets),
-            tooltip: _showSnippets ? 'Snippet\'leri Gizle' : 'Snippet\'leri Göster',
+            tooltip: _showSnippets
+                ? 'Snippet\'leri Gizle'
+                : 'Snippet\'leri Göster',
           ),
           IconButton(
             icon: const Icon(Icons.save),
@@ -419,7 +424,10 @@ final low = ctx.lowPrices[i];''',
                             controller: _lineNumberScrollController,
                             physics: const NeverScrollableScrollPhysics(),
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 12,
+                                horizontal: 8,
+                              ),
                               child: _buildLineNumbers(),
                             ),
                           ),
@@ -478,7 +486,9 @@ final low = ctx.lowPrices[i];''',
                   child: ListView(
                     padding: const EdgeInsets.all(8),
                     children: [
-                      ...SimpleStrategyExamples.getAllExamples().entries.map((entry) {
+                      ...SimpleStrategyExamples.getAllExamples().entries.map((
+                        entry,
+                      ) {
                         return Card(
                           color: const Color(0xFF131722),
                           margin: const EdgeInsets.only(bottom: 8),
@@ -492,10 +502,16 @@ final low = ctx.lowPrices[i];''',
                                 fontSize: 12,
                               ),
                             ),
-                            trailing: const Icon(Icons.arrow_forward, color: Colors.white54, size: 16),
+                            trailing: const Icon(
+                              Icons.arrow_forward,
+                              color: Colors.white54,
+                              size: 16,
+                            ),
                             onTap: () => _loadExample(entry.key, entry.value),
                             selected: _selectedExample == entry.key,
-                            selectedTileColor: Colors.blue.withValues(alpha: 0.1),
+                            selectedTileColor: Colors.blue.withValues(
+                              alpha: 0.1,
+                            ),
                           ),
                         );
                       }),
@@ -595,15 +611,16 @@ final low = ctx.lowPrices[i];''',
                   ),
                   Text(
                     snippet.description,
-                    style: const TextStyle(
-                      color: Colors.white30,
-                      fontSize: 9,
-                    ),
+                    style: const TextStyle(color: Colors.white30, fontSize: 9),
                   ),
                 ],
               ),
             ),
-            const Icon(Icons.add_circle_outline, size: 16, color: Colors.white30),
+            const Icon(
+              Icons.add_circle_outline,
+              size: 16,
+              color: Colors.white30,
+            ),
           ],
         ),
       ),
@@ -624,7 +641,8 @@ final low = ctx.lowPrices[i];''',
       newCursorPos = newText.length;
     } else {
       // Cursor ortada - o noktaya ekle
-      newText = '${currentText.substring(0, cursorPosition)}\n$code\n${currentText.substring(cursorPosition)}';
+      newText =
+          '${currentText.substring(0, cursorPosition)}\n$code\n${currentText.substring(cursorPosition)}';
       newCursorPos = cursorPosition + code.length + 2;
     }
 

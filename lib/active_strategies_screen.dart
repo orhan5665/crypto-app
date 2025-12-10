@@ -4,7 +4,7 @@ import 'models.dart';
 import 'trading_bot_service.dart';
 
 class ActiveStrategiesScreen extends StatefulWidget {
-  const ActiveStrategiesScreen({Key? key}) : super(key: key);
+  const ActiveStrategiesScreen({super.key});
 
   @override
   State<ActiveStrategiesScreen> createState() => _ActiveStrategiesScreenState();
@@ -22,7 +22,10 @@ class _ActiveStrategiesScreenState extends State<ActiveStrategiesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final tradingBotService = Provider.of<TradingBotService>(context, listen: false);
+    final tradingBotService = Provider.of<TradingBotService>(
+      context,
+      listen: false,
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -47,9 +50,7 @@ class _ActiveStrategiesScreenState extends State<ActiveStrategiesScreen> {
                     ),
                     TextButton(
                       onPressed: () => Navigator.pop(context, true),
-                      style: TextButton.styleFrom(
-                        foregroundColor: Colors.red,
-                      ),
+                      style: TextButton.styleFrom(foregroundColor: Colors.red),
                       child: const Text('Tümünü Durdur'),
                     ),
                   ],
@@ -71,7 +72,9 @@ class _ActiveStrategiesScreenState extends State<ActiveStrategiesScreen> {
                             height: 16,
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                Colors.white,
+                              ),
                             ),
                           ),
                           SizedBox(width: 16),
@@ -89,7 +92,9 @@ class _ActiveStrategiesScreenState extends State<ActiveStrategiesScreen> {
                   scaffoldMessenger.clearSnackBars();
                   scaffoldMessenger.showSnackBar(
                     const SnackBar(
-                      content: Text('Tüm stratejiler durduruldu ve arka plan servisi güncellendi.'),
+                      content: Text(
+                        'Tüm stratejiler durduruldu ve arka plan servisi güncellendi.',
+                      ),
                       backgroundColor: Colors.red,
                     ),
                   );
@@ -162,7 +167,11 @@ class _ActiveStrategiesScreenState extends State<ActiveStrategiesScreen> {
                     children: [
                       IconButton(
                         icon: const Icon(Icons.edit, color: Colors.blue),
-                        onPressed: () => _showEditDialog(context, strategy, tradingBotService),
+                        onPressed: () => _showEditDialog(
+                          context,
+                          strategy,
+                          tradingBotService,
+                        ),
                         tooltip: 'Düzenle',
                       ),
                       IconButton(
@@ -174,11 +183,12 @@ class _ActiveStrategiesScreenState extends State<ActiveStrategiesScreen> {
                             builder: (context) => AlertDialog(
                               title: const Text('Stratejiyi Durdur'),
                               content: Text(
-                                '${strategy.name} stratejisini durdurmak istediğinizden emin misiniz?'
+                                '${strategy.name} stratejisini durdurmak istediğinizden emin misiniz?',
                               ),
                               actions: [
                                 TextButton(
-                                  onPressed: () => Navigator.pop(context, false),
+                                  onPressed: () =>
+                                      Navigator.pop(context, false),
                                   child: const Text('İptal'),
                                 ),
                                 TextButton(
@@ -191,7 +201,9 @@ class _ActiveStrategiesScreenState extends State<ActiveStrategiesScreen> {
 
                           if (confirmed == true) {
                             // ScaffoldMessenger'ı await'ten önce al
-                            final scaffoldMessenger = ScaffoldMessenger.of(context);
+                            final scaffoldMessenger = ScaffoldMessenger.of(
+                              context,
+                            );
 
                             // Loading göster
                             if (mounted) {
@@ -204,7 +216,10 @@ class _ActiveStrategiesScreenState extends State<ActiveStrategiesScreen> {
                                         height: 16,
                                         child: CircularProgressIndicator(
                                           strokeWidth: 2,
-                                          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                                          valueColor:
+                                              AlwaysStoppedAnimation<Color>(
+                                                Colors.white,
+                                              ),
                                         ),
                                       ),
                                       SizedBox(width: 16),
@@ -216,13 +231,17 @@ class _ActiveStrategiesScreenState extends State<ActiveStrategiesScreen> {
                               );
                             }
 
-                            await tradingBotService.removeActiveStrategy(strategy.id);
+                            await tradingBotService.removeActiveStrategy(
+                              strategy.id,
+                            );
 
                             if (mounted) {
                               scaffoldMessenger.clearSnackBars();
                               scaffoldMessenger.showSnackBar(
                                 SnackBar(
-                                  content: Text('${strategy.name} durduruldu ve arka plan servisi güncellendi.'),
+                                  content: Text(
+                                    '${strategy.name} durduruldu ve arka plan servisi güncellendi.',
+                                  ),
                                   backgroundColor: Colors.green,
                                 ),
                               );
@@ -244,7 +263,10 @@ class _ActiveStrategiesScreenState extends State<ActiveStrategiesScreen> {
                           _buildInfoRow('Strateji Tipi', strategy.strategyType),
                           _buildInfoRow('Symbol', strategy.symbol),
                           _buildInfoRow('Interval', strategy.interval),
-                          _buildInfoRow('Durum', strategy.isEnabled ? '✅ Aktif' : '⏸️ Pasif'),
+                          _buildInfoRow(
+                            'Durum',
+                            strategy.isEnabled ? '✅ Aktif' : '⏸️ Pasif',
+                          ),
 
                           const Divider(height: 24),
 
@@ -258,12 +280,29 @@ class _ActiveStrategiesScreenState extends State<ActiveStrategiesScreen> {
                               ),
                             ),
                             const SizedBox(height: 12),
-                            _buildInfoRow('İşlem Miktarı', '${tradingSettings.tradeAmount} USDT'),
-                            _buildInfoRow('Kaldıraç', tradingSettings.leverage != null ? '${tradingSettings.leverage}x' : 'Yok'),
-                            _buildInfoRow('Mod', _getTradingModeLabel(tradingSettings.tradingMode)),
-                            _buildInfoRow('Auto Trade', tradingSettings.autoTrade ? '✅ Açık' : '❌ Kapalı'),
+                            _buildInfoRow(
+                              'İşlem Miktarı',
+                              '${tradingSettings.tradeAmount} USDT',
+                            ),
+                            _buildInfoRow(
+                              'Kaldıraç',
+                              tradingSettings.leverage != null
+                                  ? '${tradingSettings.leverage}x'
+                                  : 'Yok',
+                            ),
+                            _buildInfoRow(
+                              'Mod',
+                              _getTradingModeLabel(tradingSettings.tradingMode),
+                            ),
+                            _buildInfoRow(
+                              'Auto Trade',
+                              tradingSettings.autoTrade ? '✅ Açık' : '❌ Kapalı',
+                            ),
                             if (tradingSettings.maxPositionSize != null)
-                              _buildInfoRow('Max Pozisyon', '${tradingSettings.maxPositionSize} USDT'),
+                              _buildInfoRow(
+                                'Max Pozisyon',
+                                '${tradingSettings.maxPositionSize} USDT',
+                              ),
                           ] else ...[
                             const Text(
                               '⚠️ Trading ayarları yapılandırılmamış',
@@ -272,7 +311,10 @@ class _ActiveStrategiesScreenState extends State<ActiveStrategiesScreen> {
                             const SizedBox(height: 8),
                             const Text(
                               'Global ayarlar kullanılacak. Düzenle butonuna tıklayarak özelleştirin.',
-                              style: TextStyle(fontSize: 12, color: Colors.white60),
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.white60,
+                              ),
                             ),
                           ],
 
@@ -288,8 +330,8 @@ class _ActiveStrategiesScreenState extends State<ActiveStrategiesScreen> {
                               ),
                             ),
                             const SizedBox(height: 12),
-                            ...strategy.params.entries.map((e) =>
-                              _buildInfoRow(e.key, e.value.toString())
+                            ...strategy.params.entries.map(
+                              (e) => _buildInfoRow(e.key, e.value.toString()),
                             ),
                           ],
                         ],
@@ -315,19 +357,13 @@ class _ActiveStrategiesScreenState extends State<ActiveStrategiesScreen> {
             width: 120,
             child: Text(
               '$label:',
-              style: const TextStyle(
-                color: Colors.white60,
-                fontSize: 13,
-              ),
+              style: const TextStyle(color: Colors.white60, fontSize: 13),
             ),
           ),
           Expanded(
             child: Text(
               value,
-              style: const TextStyle(
-                fontWeight: FontWeight.w500,
-                fontSize: 13,
-              ),
+              style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13),
             ),
           ),
         ],
@@ -393,10 +429,7 @@ class _ActiveStrategiesScreenState extends State<ActiveStrategiesScreen> {
 class TradingSettingsDialog extends StatefulWidget {
   final TradingSettings currentSettings;
 
-  const TradingSettingsDialog({
-    Key? key,
-    required this.currentSettings,
-  }) : super(key: key);
+  const TradingSettingsDialog({super.key, required this.currentSettings});
 
   @override
   State<TradingSettingsDialog> createState() => _TradingSettingsDialogState();
@@ -531,7 +564,8 @@ class _TradingSettingsDialogState extends State<TradingSettingsDialog> {
         ),
         ElevatedButton(
           onPressed: () {
-            final tradeAmount = double.tryParse(_tradeAmountController.text) ?? 100.0;
+            final tradeAmount =
+                double.tryParse(_tradeAmountController.text) ?? 100.0;
             final leverage = _leverageController.text.isEmpty
                 ? null
                 : double.tryParse(_leverageController.text);

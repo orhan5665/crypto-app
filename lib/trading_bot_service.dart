@@ -20,6 +20,21 @@ import 'package:crypto_app/services/binance_futures_service.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'background_task_handler.dart';
 
+/// Strateji test sonucu - Backtest sonucu ile birlikte metadata içerir
+class StrategyTestResult {
+  final DetailedPerformanceReport performance;
+  final String symbol;
+  final String interval;
+  final DateTime timestamp;
+
+  StrategyTestResult({
+    required this.performance,
+    required this.symbol,
+    required this.interval,
+    required this.timestamp,
+  });
+}
+
 class TradingBotService with ChangeNotifier {
   // --- CHART DATA ---
   List<CandleData> _chartData = [];
@@ -29,11 +44,32 @@ class TradingBotService with ChangeNotifier {
   List<TradeDataPoint?> _losingTradeLines = [];
   DetailedPerformanceReport? _report;
 
+  // ✅ Test sonuçları: Strateji ID'sine göre backtest sonuçlarını sakla
+  final Map<String, StrategyTestResult> _strategyTestResults = {};
+
+  // ✅ Performans için: Grafikte gösterilecek maksimum mum sayısı
+  static const int maxChartCandles = 500;
+  // ✅ Her seferinde kaç mum daha yüklenecek
+  static const int loadMoreChunkSize = 200;
+  // ✅ Backtest için tüm veri (grafik için değil)
+  List<CandleData> _fullBacktestData = [];
+  // ✅ Backtest sonuçları (filtrelenmemiş)
+  List<SignalData> _fullSignals = [];
+  List<TradeDataPoint?> _fullWinningTradeLines = [];
+  List<TradeDataPoint?> _fullLosingTradeLines = [];
+  Map<String, List<IndicatorData>> _fullIndicatorLines = {};
+  // ✅ Lazy loading durumu
+  bool _isLoadingMore = false;
+
   // --- STATE ---
   bool _isTesting = false;
   bool _isLoadingData = true;
   String _currentSymbol = 'BTCUSDT';
   String _currentInterval = '5m';
+
+  // ✅ 24 saatlik fiyat değişim bilgisi
+  double? _currentPrice24h;
+  double? _priceChangePercent24h;
 
   // --- AI OPTIMIZATION STATE ---
   bool _isOptimizing = false;
@@ -57,7 +93,6 @@ class TradingBotService with ChangeNotifier {
   Timer? _reconnectTimer;
   String? _lastError;
 
-
   final RiskManager _riskManager = RiskManager();
 
   // ✅ Binance Futures Service (Canlı trading için)
@@ -68,16 +103,25 @@ class TradingBotService with ChangeNotifier {
   double _slippagePercent = 0.1;
   double _commissionPercent = 0.1;
   double _positionSizePercent = 100.0;
+  BacktestTimeRange _selectedBacktestTimeRange = BacktestTimeRange.week1;
 
   // ✅ YENİ: BacktestEngine ve StrategyManager
   late BacktestEngine _backtestEngine;
   StrategyManager? _strategyManager; // Provider'dan inject edilecek
 
+  // ✅ Backtest için cache: zaman aralığına göre veri sakla
+  final Map<BacktestTimeRange, List<CandleData>> _backtestDataCache = {};
+
+  // ✅ Son backtest bilgileri (UI'da gösterilmek için)
+  String? _lastBacktestInterval;
+  BacktestTimeRange? _lastBacktestTimeRange;
+  int? _lastBacktestCandleCount;
+
   // ✅ YENİ: AI Optimizasyon Servisi
   late final AiOptimizerService _aiOptimizerService;
 
   // 🎨 YENİ: İndikatör Yönetimi
-  List<IndicatorSettings> _indicators = [];
+  final List<IndicatorSettings> _indicators = [];
   static const String _indicatorPrefsKey = 'indicator_settings';
 
   // --- PUBLIC GETTERS ---
@@ -95,6 +139,8 @@ class TradingBotService with ChangeNotifier {
   String get optimizationStatus => _optimizationStatus;
   String get currentSymbol => _currentSymbol;
   String get currentInterval => _currentInterval;
+  double? get currentPrice24h => _currentPrice24h;
+  double? get priceChangePercent24h => _priceChangePercent24h;
   List<StrategyParam> get strategyParams => _strategyParams;
   Map<String, dynamic> get currentParamValues => _currentParamValues;
   Map<String, TextEditingController> get paramControllers => _paramControllers;
@@ -108,10 +154,20 @@ class TradingBotService with ChangeNotifier {
   double get slippagePercent => _slippagePercent;
   double get commissionPercent => _commissionPercent;
   double get positionSizePercent => _positionSizePercent;
+  BacktestTimeRange get selectedBacktestTimeRange => _selectedBacktestTimeRange;
   String get selectedDartStrategy => _selectedDartStrategy;
   String? get activeStrategyId => _activeStrategyId;
   StrategyManager? get strategyManager => _strategyManager;
 
+  // ✅ Son backtest bilgileri
+  String? get lastBacktestInterval => _lastBacktestInterval;
+  BacktestTimeRange? get lastBacktestTimeRange => _lastBacktestTimeRange;
+  int? get lastBacktestCandleCount => _lastBacktestCandleCount;
+
+  // ✅ Belirli bir strateji için test sonucunu al
+  StrategyTestResult? getTestResultForStrategy(String strategyId) {
+    return _strategyTestResults[strategyId];
+  }
 
   TradingBotService({StrategyManager? strategyManager}) {
     _strategyManager = strategyManager;
@@ -139,20 +195,29 @@ class TradingBotService with ChangeNotifier {
         strategies.add(config);
       }
 
-      final strategiesJson = jsonEncode(strategies.map((s) => s.toJson()).toList());
+      final strategiesJson = jsonEncode(
+        strategies.map((s) => s.toJson()).toList(),
+      );
       await prefs.setString('active_background_strategies', strategiesJson);
 
-      ErrorHandler.logInfo('Aktif strateji listesi güncellendi: ${config.name} eklendi/güncellendi.', source: 'Service');
+      ErrorHandler.logInfo(
+        'Aktif strateji listesi güncellendi: ${config.name} eklendi/güncellendi.',
+        source: 'Service',
+      );
 
       // ✅ YENİ: Arka plan servisini yeniden başlat (değişiklikleri uygula)
       await _restartBackgroundServiceIfRunning();
 
       notifyListeners();
     } catch (e) {
-      ErrorHandler.logError('Aktif strateji eklenemedi', source: 'Service', error: e);
+      ErrorHandler.logError(
+        'Aktif strateji eklenemedi',
+        source: 'Service',
+        error: e,
+      );
     }
   }
-  
+
   /// Arkaplanda çalışan bir stratejiyi ID'si ile kaldırır.
   Future<void> removeActiveStrategy(String activeStrategyId) async {
     try {
@@ -160,7 +225,9 @@ class TradingBotService with ChangeNotifier {
       final strategies = await getActiveStrategies();
       strategies.removeWhere((s) => s.id == activeStrategyId);
 
-      final strategiesJson = jsonEncode(strategies.map((s) => s.toJson()).toList());
+      final strategiesJson = jsonEncode(
+        strategies.map((s) => s.toJson()).toList(),
+      );
       await prefs.setString('active_background_strategies', strategiesJson);
 
       // ✅ YENİ: Strateji silindiğinde bildirim geçmişini de temizle
@@ -170,14 +237,21 @@ class TradingBotService with ChangeNotifier {
       await prefs.remove('last_processed_candle_$activeStrategyId');
       await prefs.remove('last_notification_timestamp_$activeStrategyId');
 
-      ErrorHandler.logInfo('Aktif strateji kaldırıldı: $activeStrategyId (geçmiş temizlendi)', source: 'Service');
+      ErrorHandler.logInfo(
+        'Aktif strateji kaldırıldı: $activeStrategyId (geçmiş temizlendi)',
+        source: 'Service',
+      );
 
       // ✅ YENİ: Arka plan servisini yeniden başlat (değişiklikleri uygula)
       await _restartBackgroundServiceIfRunning();
 
       notifyListeners();
     } catch (e) {
-      ErrorHandler.logError('Aktif strateji kaldırılamadı', source: 'Service', error: e);
+      ErrorHandler.logError(
+        'Aktif strateji kaldırılamadı',
+        source: 'Service',
+        error: e,
+      );
     }
   }
 
@@ -188,10 +262,16 @@ class TradingBotService with ChangeNotifier {
       final strategiesJson = prefs.getString('active_background_strategies');
       if (strategiesJson != null && strategiesJson.isNotEmpty) {
         final List<dynamic> decodedList = jsonDecode(strategiesJson);
-        return decodedList.map((json) => ActiveStrategyConfig.fromJson(json)).toList();
+        return decodedList
+            .map((json) => ActiveStrategyConfig.fromJson(json))
+            .toList();
       }
     } catch (e) {
-      ErrorHandler.logError('Aktif stratejiler getirilemedi', source: 'Service', error: e);
+      ErrorHandler.logError(
+        'Aktif stratejiler getirilemedi',
+        source: 'Service',
+        error: e,
+      );
     }
     return [];
   }
@@ -213,14 +293,21 @@ class TradingBotService with ChangeNotifier {
       await prefs.remove('active_background_strategies');
       await prefs.remove('background_status_info_list');
 
-      ErrorHandler.logInfo('Tüm aktif stratejiler durduruldu ve temizlendi', source: 'Service');
+      ErrorHandler.logInfo(
+        'Tüm aktif stratejiler durduruldu ve temizlendi',
+        source: 'Service',
+      );
 
       // ✅ YENİ: Arka plan servisini yeniden başlat (artık strateji yok, boş çalışacak)
       await _restartBackgroundServiceIfRunning();
 
       notifyListeners();
     } catch (e) {
-      ErrorHandler.logError('Aktif stratejiler durdurulamadı', source: 'Service', error: e);
+      ErrorHandler.logError(
+        'Aktif stratejiler durdurulamadı',
+        source: 'Service',
+        error: e,
+      );
     }
   }
 
@@ -228,7 +315,10 @@ class TradingBotService with ChangeNotifier {
   Future<void> _restartBackgroundServiceIfRunning() async {
     // Platform kontrolü - foreground task sadece Android ve iOS'ta çalışır
     if (!Platform.isAndroid && !Platform.isIOS) {
-      ErrorHandler.logInfo('Arka plan servisi sadece Android/iOS\'ta destekleniyor', source: 'Service');
+      ErrorHandler.logInfo(
+        'Arka plan servisi sadece Android/iOS\'ta destekleniyor',
+        source: 'Service',
+      );
       return;
     }
 
@@ -236,7 +326,10 @@ class TradingBotService with ChangeNotifier {
       final isRunning = await FlutterForegroundTask.isRunningService;
 
       if (isRunning) {
-        ErrorHandler.logInfo('Arka plan servisi yeniden başlatılıyor...', source: 'Service');
+        ErrorHandler.logInfo(
+          'Arka plan servisi yeniden başlatılıyor...',
+          source: 'Service',
+        );
 
         // Servisi durdur
         await FlutterForegroundTask.stopService();
@@ -251,12 +344,22 @@ class TradingBotService with ChangeNotifier {
           callback: startCallback,
         );
 
-        ErrorHandler.logInfo('✅ Arka plan servisi yeniden başlatıldı', source: 'Service');
+        ErrorHandler.logInfo(
+          '✅ Arka plan servisi yeniden başlatıldı',
+          source: 'Service',
+        );
       } else {
-        ErrorHandler.logInfo('Arka plan servisi çalışmıyor, yeniden başlatma gerekmiyor', source: 'Service');
+        ErrorHandler.logInfo(
+          'Arka plan servisi çalışmıyor, yeniden başlatma gerekmiyor',
+          source: 'Service',
+        );
       }
     } catch (e) {
-      ErrorHandler.logError('Arka plan servisi yeniden başlatılamadı', source: 'Service', error: e);
+      ErrorHandler.logError(
+        'Arka plan servisi yeniden başlatılamadı',
+        source: 'Service',
+        error: e,
+      );
     }
   }
 
@@ -288,25 +391,21 @@ class TradingBotService with ChangeNotifier {
       await loadDartStrategyParams(_selectedDartStrategy);
 
       // 🎨 İndikatör ayarlarını yükle
-     // await loadIndicatorSettings();
+      // await loadIndicatorSettings();
 
       await fetchChartData();
       ErrorHandler.logInfo('Service başarıyla başlatıldı', source: 'Service');
     } catch (e, stackTrace) {
-      ErrorHandler.logError('Service başlatma sırasında hata',
-          source: 'Service', error: e, stackTrace: stackTrace);
+      ErrorHandler.logError(
+        'Service başlatma sırasında hata',
+        source: 'Service',
+        error: e,
+        stackTrace: stackTrace,
+      );
       _lastError = 'Başlatma hatası: ${e.toString()}';
       notifyListeners();
     }
   }
-
-
-
-
-
-
-
-
 
   // ✅ Arka plan strateji bilgisi
   String getBackgroundStrategyInfo() {
@@ -314,7 +413,6 @@ class TradingBotService with ChangeNotifier {
     final strategies = StrategyEngine.getAvailableStrategies();
     return strategies[_selectedDartStrategy]?['name'] ?? _selectedDartStrategy;
   }
-
 
   // ✅ Strateji tipini değiştir
   Future<void> setStrategyType({String? dartStrategyType}) async {
@@ -329,13 +427,18 @@ class TradingBotService with ChangeNotifier {
 
   // ✅ Dart stratejisi parametrelerini yükle
   // [preserveCurrentValues] true ise, mevcut _currentParamValues değerleri korunur (varsayılan değerlerin üzerine yazılmaz)
-  Future<void> loadDartStrategyParams(String strategyType, {bool preserveCurrentValues = false}) async {
+  Future<void> loadDartStrategyParams(
+    String strategyType, {
+    bool preserveCurrentValues = false,
+  }) async {
     // builtin_ prefix'i varsa kaldır (uyumluluk için)
     final cleanStrategyType = strategyType.replaceFirst('builtin_', '');
     _selectedDartStrategy = cleanStrategyType;
 
     // Mevcut değerleri koru (eğer istendiyse)
-    final savedParamValues = preserveCurrentValues ? Map<String, dynamic>.from(_currentParamValues) : null;
+    final savedParamValues = preserveCurrentValues
+        ? Map<String, dynamic>.from(_currentParamValues)
+        : null;
 
     _strategyParams.clear();
     _paramControllers.forEach((key, controller) => controller.dispose());
@@ -349,9 +452,7 @@ class TradingBotService with ChangeNotifier {
       var strategy = _strategyManager!.getStrategyById(strategyType);
 
       // Bulunamazsa temizlenmiş ID ile ara
-      if (strategy == null) {
-        strategy = _strategyManager!.getStrategyById(cleanStrategyType);
-      }
+      strategy ??= _strategyManager!.getStrategyById(cleanStrategyType);
 
       if (strategy != null) {
         params = Map<String, dynamic>.from(strategy.defaultParams);
@@ -361,7 +462,8 @@ class TradingBotService with ChangeNotifier {
         );
 
         // ✅ User stratejiyse kod içinden params parse et
-        if (strategy.source == StrategySource.user && strategy is DartStrategy) {
+        if (strategy.source == StrategySource.user &&
+            strategy is DartStrategy) {
           final codeParams = _parseParamsFromCode(strategy.code);
           if (codeParams.isNotEmpty) {
             // Kod içindeki parametrelerle default'ları merge et
@@ -409,11 +511,16 @@ class TradingBotService with ChangeNotifier {
       final strategyInfo = strategies[cleanStrategyType];
 
       if (strategyInfo == null) {
-        ErrorHandler.logWarning('Strateji bulunamadı: $cleanStrategyType', source: 'Service');
+        ErrorHandler.logWarning(
+          'Strateji bulunamadı: $cleanStrategyType',
+          source: 'Service',
+        );
         return;
       }
 
-      params = Map<String, dynamic>.from(strategyInfo['defaultParams'] as Map<String, dynamic>);
+      params = Map<String, dynamic>.from(
+        strategyInfo['defaultParams'] as Map<String, dynamic>,
+      );
       ErrorHandler.logInfo(
         'Built-in strateji parametreleri yüklendi: ${params.keys.join(", ")}',
         source: 'Service',
@@ -498,7 +605,8 @@ class TradingBotService with ChangeNotifier {
     // Strateji seçildiğinde mevcut timeframe'e göre parametreleri otomatik optimize et
     if (cleanStrategyType == 'adaptive_trend' && !preserveCurrentValues) {
       try {
-        final optimizedParams = StrategyEngine.getAdaptiveTrendParamsForTimeframe(_currentInterval);
+        final optimizedParams =
+            StrategyEngine.getAdaptiveTrendParamsForTimeframe(_currentInterval);
 
         // Optimize edilmiş parametreleri uygula
         for (final entry in optimizedParams.entries) {
@@ -530,7 +638,7 @@ class TradingBotService with ChangeNotifier {
   String _formatParamLabel(String key) {
     final result = key.replaceAllMapped(
       RegExp(r'([A-Z])'),
-          (match) => ' ${match.group(1)}',
+      (match) => ' ${match.group(1)}',
     );
     return result[0].toUpperCase() + result.substring(1);
   }
@@ -575,7 +683,11 @@ class TradingBotService with ChangeNotifier {
         }
       }
     } catch (e) {
-      ErrorHandler.logError('Default değer parse hatası', source: 'ParamsParser', error: e);
+      ErrorHandler.logError(
+        'Default değer parse hatası',
+        source: 'ParamsParser',
+        error: e,
+      );
     }
 
     return params;
@@ -621,7 +733,10 @@ class TradingBotService with ChangeNotifier {
 
       // 2. ✅ YENİ: Yorumlardaki parametreleri de parse et
       // Örnek: /// - multiplier: 1.69
-      final commentParamsRegex = RegExp(r'///\s*-\s*(\w+):\s*([^\s\n]+)', multiLine: true);
+      final commentParamsRegex = RegExp(
+        r'///\s*-\s*(\w+):\s*([^\s\n]+)',
+        multiLine: true,
+      );
       final commentMatches = commentParamsRegex.allMatches(code);
 
       for (final commentMatch in commentMatches) {
@@ -651,7 +766,11 @@ class TradingBotService with ChangeNotifier {
         }
       }
     } catch (e) {
-      ErrorHandler.logError('Parametre parse hatası', source: 'Service', error: e);
+      ErrorHandler.logError(
+        'Parametre parse hatası',
+        source: 'Service',
+        error: e,
+      );
     }
 
     return params;
@@ -688,19 +807,33 @@ class TradingBotService with ChangeNotifier {
 
       ErrorHandler.logInfo('Tüm ayarlar kaydedildi', source: 'Settings');
     } catch (e) {
-      ErrorHandler.logError('Ayarlar kaydedilemedi', source: 'Settings', error: e);
+      ErrorHandler.logError(
+        'Ayarlar kaydedilemedi',
+        source: 'Settings',
+        error: e,
+      );
     }
   }
 
   // ✅ YENİ: Strateji bazında parametre kaydet
-  Future<void> _saveStrategyParams(String strategyId, Map<String, dynamic> params) async {
+  Future<void> _saveStrategyParams(
+    String strategyId,
+    Map<String, dynamic> params,
+  ) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final key = 'strategy_params_$strategyId';
       await prefs.setString(key, jsonEncode(params));
-      ErrorHandler.logInfo('Strateji parametreleri kaydedildi: $strategyId', source: 'Settings');
+      ErrorHandler.logInfo(
+        'Strateji parametreleri kaydedildi: $strategyId',
+        source: 'Settings',
+      );
     } catch (e) {
-      ErrorHandler.logError('Strateji parametreleri kaydedilemedi', source: 'Settings', error: e);
+      ErrorHandler.logError(
+        'Strateji parametreleri kaydedilemedi',
+        source: 'Settings',
+        error: e,
+      );
     }
   }
 
@@ -715,12 +848,16 @@ class TradingBotService with ChangeNotifier {
         final params = Map<String, dynamic>.from(jsonDecode(paramsJson));
         ErrorHandler.logInfo(
           'Strateji parametreleri yüklendi: $strategyId → ${params.keys.join(", ")}',
-          source: 'Settings'
+          source: 'Settings',
         );
         return params;
       }
     } catch (e) {
-      ErrorHandler.logError('Strateji parametreleri yüklenemedi', source: 'Settings', error: e);
+      ErrorHandler.logError(
+        'Strateji parametreleri yüklenemedi',
+        source: 'Settings',
+        error: e,
+      );
     }
     return null;
   }
@@ -760,7 +897,8 @@ class TradingBotService with ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
 
       // Sadece built-in Dart stratejileri destekleniyor
-      _selectedDartStrategy = prefs.getString('last_dart_strategy') ?? 'aggressive_rsi';
+      _selectedDartStrategy =
+          prefs.getString('last_dart_strategy') ?? 'aggressive_rsi';
       _currentSymbol = prefs.getString('last_symbol') ?? 'BTCUSDT';
       _currentInterval = prefs.getString('last_interval') ?? '5m';
 
@@ -781,7 +919,11 @@ class TradingBotService with ChangeNotifier {
 
       ErrorHandler.logInfo('Kayıtlı ayarlar yüklendi', source: 'Settings');
     } catch (e) {
-      ErrorHandler.logError('Ayarlar yüklenemedi', source: 'Settings', error: e);
+      ErrorHandler.logError(
+        'Ayarlar yüklenemedi',
+        source: 'Settings',
+        error: e,
+      );
     }
   }
 
@@ -793,30 +935,39 @@ class TradingBotService with ChangeNotifier {
     notifyListeners();
 
     ErrorHandler.logInfo(
-        '$_currentSymbol için veri çekiliyor ($_currentInterval)',
-        source: 'API');
+      '$_currentSymbol için veri çekiliyor ($_currentInterval)',
+      source: 'API',
+    );
 
     const limit = '1500';
     // ✅ Futures API kullan (daha fazla coin mevcut)
     final uri = Uri.parse(
-        'https://fapi.binance.com/fapi/v1/klines?symbol=$_currentSymbol&interval=$_currentInterval&limit=$limit');
+      'https://fapi.binance.com/fapi/v1/klines?symbol=$_currentSymbol&interval=$_currentInterval&limit=$limit',
+    );
 
     try {
       final response = await http.get(uri).timeout(const Duration(seconds: 15));
       if (response.statusCode == 200) {
         final List<dynamic> data = jsonDecode(response.body);
         _chartData = data
-            .map((item) =>
-            CandleData(
+            .map(
+              (item) => CandleData(
                 DateTime.fromMillisecondsSinceEpoch(item[0]),
                 double.parse(item[1]),
                 double.parse(item[2]),
                 double.parse(item[3]),
-                double.parse(item[4])))
+                double.parse(item[4]),
+              ),
+            )
             .toList();
         ErrorHandler.logInfo(
-            '${_chartData.length} mum verisi alındı', source: 'API');
+          '${_chartData.length} mum verisi alındı',
+          source: 'API',
+        );
         _connectWebSocket();
+
+        // ✅ 24 saatlik ticker verisini de çek
+        _fetch24hTickerData();
       } else {
         throw HttpException('API hatası: ${response.statusCode}');
       }
@@ -829,29 +980,61 @@ class TradingBotService with ChangeNotifier {
     }
   }
 
+  /// ✅ 24 saatlik ticker verisini çek (fiyat ve değişim yüzdesi için)
+  Future<void> _fetch24hTickerData() async {
+    try {
+      // Futures API için ticker endpoint'i
+      final uri = Uri.parse(
+        'https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=$_currentSymbol',
+      );
+
+      final response = await http.get(uri).timeout(const Duration(seconds: 10));
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        _currentPrice24h =
+            double.tryParse(data['lastPrice']?.toString() ?? '0') ?? 0.0;
+        _priceChangePercent24h =
+            double.tryParse(data['priceChangePercent']?.toString() ?? '0') ??
+            0.0;
+        notifyListeners();
+      }
+    } catch (e) {
+      // Hata durumunda sessizce devam et (kritik değil)
+      ErrorHandler.logWarning(
+        '24h ticker verisi çekilemedi: $e',
+        source: 'API',
+      );
+    }
+  }
+
   Future<void> fetchLatestCandles() async {
     const limit = '5';
     // ✅ Futures API kullan
     final uri = Uri.parse(
-        'https://fapi.binance.com/fapi/v1/klines?symbol=$_currentSymbol&interval=$_currentInterval&limit=$limit');
+      'https://fapi.binance.com/fapi/v1/klines?symbol=$_currentSymbol&interval=$_currentInterval&limit=$limit',
+    );
 
     try {
       final response = await http.get(uri).timeout(const Duration(seconds: 10));
       if (response.statusCode == 200) {
         final List<dynamic> data = jsonDecode(response.body);
         final latestCandles = data
-            .map((item) =>
-            CandleData(
+            .map(
+              (item) => CandleData(
                 DateTime.fromMillisecondsSinceEpoch(item[0]),
                 double.parse(item[1]),
                 double.parse(item[2]),
                 double.parse(item[3]),
-                double.parse(item[4])))
+                double.parse(item[4]),
+              ),
+            )
             .toList();
 
         for (var newCandle in latestCandles) {
-          final index = _chartData.indexWhere((c) =>
-          c.timestamp == newCandle.timestamp);
+          final index = _chartData.indexWhere(
+            (c) => c.timestamp == newCandle.timestamp,
+          );
           if (index != -1) {
             _chartData[index] = newCandle;
           } else {
@@ -865,8 +1048,9 @@ class TradingBotService with ChangeNotifier {
         }
 
         ErrorHandler.logInfo(
-            'Latest candles updated: ${_chartData.length} total',
-            source: 'API');
+          'Latest candles updated: ${_chartData.length} total',
+          source: 'API',
+        );
       }
     } catch (e) {
       ErrorHandler.handleNetworkError(e, source: 'fetchLatestCandles');
@@ -896,8 +1080,8 @@ class TradingBotService with ChangeNotifier {
         // Her parça için end time hesapla (geriye doğru git)
         final candlesInThisChunk = i == requiredChunks - 1
             ? (totalCandles % maxCandlesPerRequest == 0
-                ? maxCandlesPerRequest
-                : totalCandles % maxCandlesPerRequest)
+                  ? maxCandlesPerRequest
+                  : totalCandles % maxCandlesPerRequest)
             : maxCandlesPerRequest;
 
         // End time hesapla (önceki parçanın başlangıcı)
@@ -910,18 +1094,22 @@ class TradingBotService with ChangeNotifier {
           'https://fapi.binance.com/fapi/v1/klines?symbol=$_currentSymbol&interval=$_currentInterval&endTime=$endTime&limit=$candlesInThisChunk',
         );
 
-        final response = await http.get(uri).timeout(const Duration(seconds: 15));
+        final response = await http
+            .get(uri)
+            .timeout(const Duration(seconds: 15));
 
         if (response.statusCode == 200) {
           final List<dynamic> data = jsonDecode(response.body);
           final candles = data
-              .map((item) => CandleData(
-                    DateTime.fromMillisecondsSinceEpoch(item[0]),
-                    double.parse(item[1]),
-                    double.parse(item[2]),
-                    double.parse(item[3]),
-                    double.parse(item[4]),
-                  ))
+              .map(
+                (item) => CandleData(
+                  DateTime.fromMillisecondsSinceEpoch(item[0]),
+                  double.parse(item[1]),
+                  double.parse(item[2]),
+                  double.parse(item[3]),
+                  double.parse(item[4]),
+                ),
+              )
               .toList();
 
           // Başa ekle (geriye doğru gittiğimiz için)
@@ -962,14 +1150,21 @@ class TradingBotService with ChangeNotifier {
     }
   }
 
+  /// Backtest zaman aralığını güncelle
+  void setBacktestTimeRange(BacktestTimeRange timeRange) {
+    if (_selectedBacktestTimeRange != timeRange) {
+      _selectedBacktestTimeRange = timeRange;
+      notifyListeners();
+      ErrorHandler.logInfo(
+        'Backtest zaman aralığı güncellendi: ${timeRange.label}',
+        source: 'Backtest',
+      );
+    }
+  }
+
   // ✅ Backtest - YENİ: Basitleştirilmiş ve birleştirilmiş
   // NOT: SEÇİLİ stratejiyi test eder, aktif stratejiyi DEĞİL
   Future<void> runBacktest(BacktestMode mode) async {
-    if (_chartData.isEmpty) {
-      ErrorHandler.logWarning('Backtest için veri yok', source: 'Backtest');
-      return;
-    }
-
     if (_strategyManager == null) {
       ErrorHandler.logError('StrategyManager yok!', source: 'Backtest');
       _lastError = 'Strateji yöneticisi başlatılmadı';
@@ -978,28 +1173,107 @@ class TradingBotService with ChangeNotifier {
     }
 
     // ✅ SEÇİLİ stratejiyi al (grafik tabındaki dropdown'dan seçilen)
-    final selectedStrategy = _strategyManager!.getStrategyById(_selectedDartStrategy);
+    final selectedStrategy = _strategyManager!.getStrategyById(
+      _selectedDartStrategy,
+    );
     if (selectedStrategy == null) {
-      ErrorHandler.logWarning('Seçili strateji bulunamadı: $_selectedDartStrategy', source: 'Backtest');
+      ErrorHandler.logWarning(
+        'Seçili strateji bulunamadı: $_selectedDartStrategy',
+        source: 'Backtest',
+      );
       return;
     }
 
     ErrorHandler.logInfo(
-        '📊 Backtest başlatılıyor: ${selectedStrategy.name} ($mode)',
-        source: 'Backtest');
+      '📊 Backtest başlatılıyor: ${selectedStrategy.name} ($mode) - Zaman aralığı: ${_selectedBacktestTimeRange.label}',
+      source: 'Backtest',
+    );
 
     _isTesting = true;
     _lastError = null;
+
+    // ✅ Mevcut grafik verisini koru, sadece sinyalleri ve sonuçları temizle
     _clearChartState(keepData: true);
     notifyListeners();
 
     await Future.delayed(const Duration(milliseconds: 50));
 
     try {
-      // BacktestEngine ile test et
+      // ✅ YENİ: Cache'den veri al veya çek
+      List<CandleData> backtestCandles;
+
+      // Cache'de bu zaman aralığı için veri var mı kontrol et
+      if (_backtestDataCache.containsKey(_selectedBacktestTimeRange) &&
+          _backtestDataCache[_selectedBacktestTimeRange]!.isNotEmpty) {
+        // Cache'den al
+        backtestCandles = _backtestDataCache[_selectedBacktestTimeRange]!;
+        ErrorHandler.logInfo(
+          'Backtest verisi cache\'den alındı: ${backtestCandles.length} mum (${_selectedBacktestTimeRange.label})',
+          source: 'Backtest',
+        );
+      } else {
+        // Yeni veri çek
+        _isLoadingData = true;
+        notifyListeners();
+
+        try {
+          backtestCandles = await fetchChartDataForBacktest(
+            _selectedBacktestTimeRange,
+            onProgress: (progress) {
+              // Progress güncellemesi (isteğe bağlı)
+            },
+          );
+
+          if (backtestCandles.isEmpty) {
+            throw Exception('Backtest için veri çekilemedi');
+          }
+
+          // Cache'e kaydet
+          _backtestDataCache[_selectedBacktestTimeRange] = backtestCandles;
+
+          ErrorHandler.logInfo(
+            'Backtest verisi çekildi ve cache\'e kaydedildi: ${backtestCandles.length} mum (${_selectedBacktestTimeRange.label})',
+            source: 'Backtest',
+          );
+        } catch (e) {
+          ErrorHandler.logError(
+            'Backtest veri çekme hatası',
+            source: 'Backtest',
+            error: e,
+          );
+          _lastError = 'Veri çekme hatası: ${e.toString()}';
+          _isTesting = false;
+          _isLoadingData = false;
+          notifyListeners();
+          return;
+        }
+
+        _isLoadingData = false;
+      }
+
+      // ✅ PERFORMANS İYİLEŞTİRMESİ: Backtest için tüm veriyi kullan
+      // ama grafik için sadece son maxChartCandles kadar mumu göster
+      _fullBacktestData = backtestCandles;
+
+      // Grafik için sadece son 500 mumu göster
+      if (backtestCandles.length > maxChartCandles) {
+        _chartData = backtestCandles.sublist(
+          backtestCandles.length - maxChartCandles,
+        );
+        ErrorHandler.logInfo(
+          'Grafik için ${_chartData.length} mum gösteriliyor (toplam: ${backtestCandles.length})',
+          source: 'Backtest',
+        );
+      } else {
+        _chartData = backtestCandles;
+      }
+
+      notifyListeners();
+
+      // BacktestEngine ile test et - TÜM veriyi kullan
       final result = await _backtestEngine.runBacktest(
         strategy: selectedStrategy,
-        candles: _chartData,
+        candles: _fullBacktestData,
         mode: mode,
         symbol: _currentSymbol,
         customParams: _currentParamValues.isNotEmpty
@@ -1008,18 +1282,101 @@ class TradingBotService with ChangeNotifier {
       );
 
       // Sonuçları state'e aktar
-      _signals = result.signals;
-      _winningTradeLines = result.getTradeLines(true);
-      _losingTradeLines = result.getTradeLines(false);
+      // ✅ Önce tam sonuçları sakla (lazy loading için)
+      _fullSignals = result.signals;
+      _fullWinningTradeLines = result.getTradeLines(true);
+      _fullLosingTradeLines = result.getTradeLines(false);
+      _fullIndicatorLines = result.indicators;
+
+      // ✅ PERFORMANS: Grafikteki mumlar için sadece ilgili signals ve trade lines'ı filtrele
+      if (_chartData.isNotEmpty) {
+        final firstChartTime = _chartData.first.timestamp;
+        final lastChartTime = _chartData.last.timestamp;
+
+        // Sadece grafikteki zaman aralığındaki signalleri al
+        _signals = _fullSignals
+            .where(
+              (signal) =>
+                  signal.timestamp.isAfter(
+                    firstChartTime.subtract(const Duration(minutes: 1)),
+                  ) &&
+                  signal.timestamp.isBefore(
+                    lastChartTime.add(const Duration(minutes: 1)),
+                  ),
+            )
+            .toList();
+
+        // Trade lines'ı filtrele
+        _winningTradeLines = _filterTradeLines(
+          _fullWinningTradeLines,
+          firstChartTime,
+          lastChartTime,
+        );
+        _losingTradeLines = _filterTradeLines(
+          _fullLosingTradeLines,
+          firstChartTime,
+          lastChartTime,
+        );
+
+        ErrorHandler.logInfo(
+          'Grafikte ${_signals.length} sinyal gösteriliyor (toplam: ${_fullSignals.length})',
+          source: 'Backtest',
+        );
+      } else {
+        _signals = _fullSignals;
+        _winningTradeLines = _fullWinningTradeLines;
+        _losingTradeLines = _fullLosingTradeLines;
+      }
+
       _report = result.performance;
-      _indicatorLines = result.indicators;
+
+      // ✅ Test sonucunu strateji ID'si ile sakla (metadata ile birlikte)
+      _strategyTestResults[_selectedDartStrategy] = StrategyTestResult(
+        performance: result.performance,
+        symbol: _currentSymbol,
+        interval: _currentInterval,
+        timestamp: DateTime.now(),
+      );
+
+      // ✅ PERFORMANS: Indicator lines'ları da filtrele
+      if (_chartData.isNotEmpty && _fullIndicatorLines.isNotEmpty) {
+        final firstChartTime = _chartData.first.timestamp;
+        final lastChartTime = _chartData.last.timestamp;
+
+        _indicatorLines = {};
+        _fullIndicatorLines.forEach((name, dataPoints) {
+          _indicatorLines[name] = dataPoints
+              .where(
+                (point) =>
+                    point.timestamp.isAfter(
+                      firstChartTime.subtract(const Duration(minutes: 1)),
+                    ) &&
+                    point.timestamp.isBefore(
+                      lastChartTime.add(const Duration(minutes: 1)),
+                    ),
+              )
+              .toList();
+        });
+      } else {
+        _indicatorLines = _fullIndicatorLines;
+      }
+
+      // ✅ Son backtest bilgilerini kaydet (UI'da gösterilmek için)
+      _lastBacktestInterval = _currentInterval;
+      _lastBacktestTimeRange = _selectedBacktestTimeRange;
+      _lastBacktestCandleCount = _fullBacktestData.length;
 
       ErrorHandler.logInfo(
-          'Backtest tamamlandı - ${_report!.totalTrades} işlem, %${_report!.totalReturn.toStringAsFixed(2)} getiri',
-          source: 'Backtest');
+        'Backtest tamamlandı - ${_report!.totalTrades} işlem, %${_report!.totalReturn.toStringAsFixed(2)} getiri',
+        source: 'Backtest',
+      );
     } catch (e, stackTrace) {
-      ErrorHandler.logError('Backtest hatası',
-          source: 'Backtest', error: e, stackTrace: stackTrace);
+      ErrorHandler.logError(
+        'Backtest hatası',
+        source: 'Backtest',
+        error: e,
+        stackTrace: stackTrace,
+      );
       _lastError = 'Backtest hatası: ${e.toString()}';
     } finally {
       _isTesting = false;
@@ -1027,13 +1384,126 @@ class TradingBotService with ChangeNotifier {
     }
   }
 
+  /// ✅ PERFORMANS: Trade lines'ları zaman aralığına göre filtrele
+  List<TradeDataPoint?> _filterTradeLines(
+    List<TradeDataPoint?> tradeLines,
+    DateTime startTime,
+    DateTime endTime,
+  ) {
+    return tradeLines.where((point) {
+      if (point == null) return true; // null separators'ı koru
+      return point.time.isAfter(
+            startTime.subtract(const Duration(minutes: 1)),
+          ) &&
+          point.time.isBefore(endTime.add(const Duration(minutes: 1)));
+    }).toList();
+  }
 
+  /// ✅ LAZY LOADING: Kullanıcı geriye kaydırdığında daha fazla veri yükle
+  void loadMoreChartData() {
+    // Eğer zaten yükleme yapılıyorsa veya tam veri yoksa çık
+    if (_isLoadingMore || _fullBacktestData.isEmpty || _chartData.isEmpty) {
+      return;
+    }
 
+    // Grafikte zaten tüm veri gösteriliyorsa çık
+    if (_chartData.length >= _fullBacktestData.length) {
+      ErrorHandler.logInfo(
+        'Tüm veri zaten gösteriliyor',
+        source: 'LazyLoading',
+      );
+      return;
+    }
 
+    _isLoadingMore = true;
+    notifyListeners();
 
+    try {
+      // Şu anda gösterilen ilk mumun indeksini bul
+      final currentFirstCandle = _chartData.first;
+      final currentFirstIndex = _fullBacktestData.indexWhere(
+        (c) => c.timestamp == currentFirstCandle.timestamp,
+      );
 
+      if (currentFirstIndex <= 0) {
+        // Zaten baştan gösteriyoruz
+        _isLoadingMore = false;
+        notifyListeners();
+        return;
+      }
 
+      // Daha önceki mumları ekle (loadMoreChunkSize kadar)
+      final startIndex = (currentFirstIndex - loadMoreChunkSize).clamp(
+        0,
+        currentFirstIndex,
+      );
+      final additionalCandles = _fullBacktestData.sublist(
+        startIndex,
+        currentFirstIndex,
+      );
 
+      // Yeni mumları mevcut _chartData'nın başına ekle
+      _chartData = [...additionalCandles, ..._chartData];
+
+      // Signals, trade lines ve indicators'ı da güncelle
+      if (_chartData.isNotEmpty) {
+        final firstChartTime = _chartData.first.timestamp;
+        final lastChartTime = _chartData.last.timestamp;
+
+        _signals = _fullSignals
+            .where(
+              (signal) =>
+                  signal.timestamp.isAfter(
+                    firstChartTime.subtract(const Duration(minutes: 1)),
+                  ) &&
+                  signal.timestamp.isBefore(
+                    lastChartTime.add(const Duration(minutes: 1)),
+                  ),
+            )
+            .toList();
+
+        _winningTradeLines = _filterTradeLines(
+          _fullWinningTradeLines,
+          firstChartTime,
+          lastChartTime,
+        );
+        _losingTradeLines = _filterTradeLines(
+          _fullLosingTradeLines,
+          firstChartTime,
+          lastChartTime,
+        );
+
+        _indicatorLines = {};
+        _fullIndicatorLines.forEach((name, dataPoints) {
+          _indicatorLines[name] = dataPoints
+              .where(
+                (point) =>
+                    point.timestamp.isAfter(
+                      firstChartTime.subtract(const Duration(minutes: 1)),
+                    ) &&
+                    point.timestamp.isBefore(
+                      lastChartTime.add(const Duration(minutes: 1)),
+                    ),
+              )
+              .toList();
+        });
+      }
+
+      ErrorHandler.logInfo(
+        '${additionalCandles.length} mum daha yüklendi. Toplam: ${_chartData.length}/${_fullBacktestData.length}',
+        source: 'LazyLoading',
+      );
+    } catch (e) {
+      ErrorHandler.logError(
+        'Lazy loading hatası',
+        source: 'LazyLoading',
+        error: e,
+      );
+    } finally {
+      _isLoadingMore = false;
+      notifyListeners();
+    }
+  }
 
   void _clearChartState({bool keepData = false}) {
     _signals.clear();
@@ -1056,12 +1526,60 @@ class TradingBotService with ChangeNotifier {
     required List<TradeDataPoint?> losingTrades,
     required Map<String, List<IndicatorData>> indicators,
   }) {
-    _chartData = candles;
-    _signals = signals;
+    // ✅ PERFORMANS: Grafik için sadece son maxChartCandles kadar mumu göster
+    if (candles.length > maxChartCandles) {
+      _chartData = candles.sublist(candles.length - maxChartCandles);
+
+      // Signals ve trade lines'ı da filtrele
+      final firstChartTime = _chartData.first.timestamp;
+      final lastChartTime = _chartData.last.timestamp;
+
+      _signals = signals
+          .where(
+            (signal) =>
+                signal.timestamp.isAfter(
+                  firstChartTime.subtract(const Duration(minutes: 1)),
+                ) &&
+                signal.timestamp.isBefore(
+                  lastChartTime.add(const Duration(minutes: 1)),
+                ),
+          )
+          .toList();
+
+      _winningTradeLines = _filterTradeLines(
+        winningTrades,
+        firstChartTime,
+        lastChartTime,
+      );
+      _losingTradeLines = _filterTradeLines(
+        losingTrades,
+        firstChartTime,
+        lastChartTime,
+      );
+
+      _indicatorLines = {};
+      indicators.forEach((name, dataPoints) {
+        _indicatorLines[name] = dataPoints
+            .where(
+              (point) =>
+                  point.timestamp.isAfter(
+                    firstChartTime.subtract(const Duration(minutes: 1)),
+                  ) &&
+                  point.timestamp.isBefore(
+                    lastChartTime.add(const Duration(minutes: 1)),
+                  ),
+            )
+            .toList();
+      });
+    } else {
+      _chartData = candles;
+      _signals = signals;
+      _winningTradeLines = winningTrades;
+      _losingTradeLines = losingTrades;
+      _indicatorLines = indicators;
+    }
+
     _report = performance;
-    _winningTradeLines = winningTrades;
-    _losingTradeLines = losingTrades;
-    _indicatorLines = indicators;
 
     // WebSocket'i kapat (test verileri gösterildiğinde canlı veri gelmemeli)
     _disconnectWebSocket();
@@ -1086,16 +1604,19 @@ class TradingBotService with ChangeNotifier {
       final symbol = _currentSymbol.toLowerCase();
       // ✅ Futures WebSocket kullan
       final uri = Uri.parse(
-          'wss://fstream.binance.com/ws/$symbol@kline_$_currentInterval');
+        'wss://fstream.binance.com/ws/$symbol@kline_$_currentInterval',
+      );
       _channel = WebSocketChannel.connect(uri);
 
       _streamSubscription = _channel!.stream.listen(
-            (message) {
+        (message) {
           if (!_isLive) {
             _isLive = true;
             _reconnectAttempts = 0;
             ErrorHandler.logInfo(
-                'WebSocket bağlantısı kuruldu', source: 'WebSocket');
+              'WebSocket bağlantısı kuruldu',
+              source: 'WebSocket',
+            );
           }
 
           final data = jsonDecode(message);
@@ -1125,7 +1646,9 @@ class TradingBotService with ChangeNotifier {
     );
 
     // ✅ Yeni mum geldi mi kontrol et (mum kapandı)
-    final bool isNewCandle = newCandle.timestamp.isAfter(_chartData.last.timestamp);
+    final bool isNewCandle = newCandle.timestamp.isAfter(
+      _chartData.last.timestamp,
+    );
 
     if (_chartData.last.timestamp == newCandle.timestamp) {
       _chartData[_chartData.length - 1] = newCandle;
@@ -1178,14 +1701,15 @@ class TradingBotService with ChangeNotifier {
 
       // ✅ YENİ SİNYAL ALGILANDI - İşlem aç
       ErrorHandler.logInfo(
-        '📊 YENİ SİNYAL: ${latestSignal.type.toUpperCase()} @ ${_currentSymbol}',
+        '📊 YENİ SİNYAL: ${latestSignal.type.toUpperCase()} @ $_currentSymbol',
         source: 'TradingBot',
       );
 
       // BinanceFuturesService'in executeSignal metodunu kullan
       final result = await _binanceFuturesService!.executeSignal(
         symbol: _currentSymbol,
-        signalType: latestSignal.type.toUpperCase(), // 'buy' -> 'BUY', 'sell' -> 'SELL'
+        signalType: latestSignal.type
+            .toUpperCase(), // 'buy' -> 'BUY', 'sell' -> 'SELL'
       );
 
       if (result != null) {
@@ -1310,8 +1834,9 @@ class TradingBotService with ChangeNotifier {
       final delay = Duration(seconds: math.pow(2, _reconnectAttempts).toInt());
       _reconnectTimer = Timer(delay, _connectWebSocket);
       ErrorHandler.logWarning(
-          'WebSocket bağlantısı koptu, yeniden deneniyor... ($_reconnectAttempts/$maxReconnectAttempts)',
-          source: 'WebSocket');
+        'WebSocket bağlantısı koptu, yeniden deneniyor... ($_reconnectAttempts/$maxReconnectAttempts)',
+        source: 'WebSocket',
+      );
     } else {
       _lastError = 'WebSocket bağlantısı kalıcı olarak koptu.';
       ErrorHandler.logError(_lastError!, source: 'WebSocket');
@@ -1333,11 +1858,15 @@ class TradingBotService with ChangeNotifier {
 
   /// Sadece UI için sembol değiştir (arkaplan servisi etkilenmez)
   void updateSymbolUI(String symbol) {
-    _currentSymbol = symbol;
-    saveAllSettings();
-    // NOT: saveStrategyToBackground() ÇAĞRILMAZ
-    fetchChartData();
-    notifyListeners();
+    if (_currentSymbol != symbol) {
+      _currentSymbol = symbol;
+      // ✅ Coin değiştiğinde backtest cache'ini temizle
+      _backtestDataCache.clear();
+      saveAllSettings();
+      // NOT: saveStrategyToBackground() ÇAĞRILMAZ
+      fetchChartData();
+      notifyListeners();
+    }
   }
 
   /// Sadece UI için interval değiştir (arkaplan servisi etkilenmez)
@@ -1345,11 +1874,17 @@ class TradingBotService with ChangeNotifier {
   void updateIntervalUI(String interval, {bool autoOptimize = true}) {
     _currentInterval = interval;
 
+    // ✅ YENİ: Interval değiştiğinde backtest cache'ini temizle
+    // Çünkü cache interval'a göre değil, sadece zaman aralığına göre tutuluyor
+    _backtestDataCache.clear();
+    _fullBacktestData.clear();
+
     // 🎯 Otomatik Parametre Optimizasyonu (Adaptive Trend için)
     if (autoOptimize && _selectedDartStrategy == 'adaptive_trend') {
       try {
         // Timeframe'e göre optimize edilmiş parametreleri al
-        final optimizedParams = StrategyEngine.getAdaptiveTrendParamsForTimeframe(interval);
+        final optimizedParams =
+            StrategyEngine.getAdaptiveTrendParamsForTimeframe(interval);
 
         // Mevcut parametreleri güncelle
         for (final entry in optimizedParams.entries) {
@@ -1424,7 +1959,9 @@ class TradingBotService with ChangeNotifier {
       return;
     }
 
-    final selectedStrategy = _strategyManager!.getStrategyById(_selectedDartStrategy);
+    final selectedStrategy = _strategyManager!.getStrategyById(
+      _selectedDartStrategy,
+    );
     if (selectedStrategy == null) {
       _lastError = 'Arkaplanda çalıştırılacak strateji bulunamadı.';
       notifyListeners();
@@ -1434,7 +1971,7 @@ class TradingBotService with ChangeNotifier {
     try {
       // Benzersiz bir ID oluştur
       final newId = 'active_${DateTime.now().millisecondsSinceEpoch}';
-      
+
       final config = ActiveStrategyConfig(
         id: newId,
         strategyType: selectedStrategy.id,
@@ -1443,20 +1980,25 @@ class TradingBotService with ChangeNotifier {
         interval: _currentInterval,
         params: Map<String, dynamic>.from(_currentParamValues),
         isEnabled: true,
-        userStrategyCode: selectedStrategy is DartStrategy ? selectedStrategy.code : null,
+        userStrategyCode: selectedStrategy is DartStrategy
+            ? selectedStrategy.code
+            : null,
       );
-      
+
       await addActiveStrategy(config);
 
       ErrorHandler.logInfo(
         '✅ Strateji güncel parametrelerle arkaplanda çalıştırılmak üzere eklendi: ${selectedStrategy.name}',
         source: 'BackgroundRun',
       );
-      
     } catch (e, stackTrace) {
       _lastError = 'Arkaplan stratejisi başlatılamadı: ${e.toString()}';
-      ErrorHandler.logError('Arkaplan stratejisi başlatma hatası',
-          source: 'BackgroundRun', error: e, stackTrace: stackTrace);
+      ErrorHandler.logError(
+        'Arkaplan stratejisi başlatma hatası',
+        source: 'BackgroundRun',
+        error: e,
+        stackTrace: stackTrace,
+      );
     } finally {
       notifyListeners();
     }
@@ -1484,7 +2026,10 @@ class TradingBotService with ChangeNotifier {
 
   /// Stratejiyi aktif et (kalıcı, arkaplan servisi için)
   /// [customParams] Eğer sağlanırsa, bu parametreler stratejinin varsayılan parametrelerini geçersiz kılar.
-  Future<void> setActiveStrategy(String strategyId, {Map<String, dynamic>? customParams}) async {
+  Future<void> setActiveStrategy(
+    String strategyId, {
+    Map<String, dynamic>? customParams,
+  }) async {
     if (_strategyManager != null) {
       await _strategyManager!.setActiveStrategy(strategyId);
       _selectedDartStrategy = strategyId;
@@ -1496,7 +2041,10 @@ class TradingBotService with ChangeNotifier {
         _currentParamValues.addAll(customParams);
       }
 
-      await loadDartStrategyParams(strategyId, preserveCurrentValues: shouldPreserve);
+      await loadDartStrategyParams(
+        strategyId,
+        preserveCurrentValues: shouldPreserve,
+      );
 
       ErrorHandler.logInfo(
         '✅ Strateji aktif edildi: $strategyId',
@@ -1517,10 +2065,16 @@ class TradingBotService with ChangeNotifier {
       _currentParamValues.addAll(customParams);
     }
 
-    await loadDartStrategyParams(cleanStrategyId, preserveCurrentValues: shouldPreserve);
+    await loadDartStrategyParams(
+      cleanStrategyId,
+      preserveCurrentValues: shouldPreserve,
+    );
 
     notifyListeners();
-    ErrorHandler.logInfo('Strateji aktif edildi: $cleanStrategyId', source: 'Service');
+    ErrorHandler.logInfo(
+      'Strateji aktif edildi: $cleanStrategyId',
+      source: 'Service',
+    );
   }
 
   Future<void> runStrategy(IStrategy strategy) async {
@@ -1542,9 +2096,7 @@ class TradingBotService with ChangeNotifier {
           testCount: testCount,
         );
       case 'grid':
-        return await runGridSearchOptimization(
-          targetMetric: targetMetric,
-        );
+        return await runGridSearchOptimization(targetMetric: targetMetric);
       case 'genetic':
         return await runGeneticOptimization(
           targetMetric: targetMetric,
@@ -1572,7 +2124,9 @@ class TradingBotService with ChangeNotifier {
     // API key kontrolü
     final hasKey = await _aiOptimizerService.hasApiKey();
     if (!hasKey) {
-      throw Exception("Gemini API key bulunamadı. Lütfen ayarlardan API key ekleyin.");
+      throw Exception(
+        "Gemini API key bulunamadı. Lütfen ayarlardan API key ekleyin.",
+      );
     }
 
     _isOptimizing = true;
@@ -1616,7 +2170,9 @@ class TradingBotService with ChangeNotifier {
       );
 
       // Optimize edilmiş parametreleri uygula
-      print('🎯 Optimize edilmiş parametreler uygulanıyor: ${result.bestParameters}');
+      print(
+        '🎯 Optimize edilmiş parametreler uygulanıyor: ${result.bestParameters}',
+      );
       for (var entry in result.bestParameters.entries) {
         if (_currentParamValues.containsKey(entry.key)) {
           print('  ${entry.key}: ${entry.value} (${entry.value.runtimeType})');
@@ -1662,13 +2218,16 @@ class TradingBotService with ChangeNotifier {
         chartData: chartData,
         strategyType: selectedDartStrategy,
         symbol: _currentSymbol,
-        ranges: optimizer.DefaultParameterRanges.getForStrategy(selectedDartStrategy),
+        ranges: optimizer.DefaultParameterRanges.getForStrategy(
+          selectedDartStrategy,
+        ),
       );
 
       // Progress stream'i dinle
       paramOptimizer.progressStream.listen((progress) {
         _optimizationProgress = progress;
-        _optimizationStatus = 'Grid Search: ${(progress * 100).toStringAsFixed(0)}% tamamlandı';
+        _optimizationStatus =
+            'Grid Search: ${(progress * 100).toStringAsFixed(0)}% tamamlandı';
         notifyListeners();
       });
 
@@ -1700,17 +2259,21 @@ class TradingBotService with ChangeNotifier {
         bestPerformance: best.score,
         bestParameters: best.params,
         optimizationDetails: _formatGridSearchDetails(results),
-        allTestResults: results.map((r) => {
-              'parameters': r.params,
-              'metrics': {
-                'totalProfit': r.report.totalNetProfit,
-                'winRate': r.report.winRate,
-                'sharpeRatio': r.report.sharpeRatio,
-                'maxDrawdown': r.report.maxDrawdown,
-                'totalTrades': r.report.totalTrades.toDouble(),
-                'profitFactor': r.report.profitFactor,
+        allTestResults: results
+            .map(
+              (r) => {
+                'parameters': r.params,
+                'metrics': {
+                  'totalProfit': r.report.totalNetProfit,
+                  'winRate': r.report.winRate,
+                  'sharpeRatio': r.report.sharpeRatio,
+                  'maxDrawdown': r.report.maxDrawdown,
+                  'totalTrades': r.report.totalTrades.toDouble(),
+                  'profitFactor': r.report.profitFactor,
+                },
               },
-            }).toList(),
+            )
+            .toList(),
       );
     } finally {
       _isOptimizing = false;
@@ -1744,13 +2307,16 @@ class TradingBotService with ChangeNotifier {
         chartData: chartData,
         strategyType: selectedDartStrategy,
         symbol: _currentSymbol,
-        ranges: optimizer.DefaultParameterRanges.getForStrategy(selectedDartStrategy),
+        ranges: optimizer.DefaultParameterRanges.getForStrategy(
+          selectedDartStrategy,
+        ),
       );
 
       // Progress stream'i dinle
       paramOptimizer.progressStream.listen((progress) {
         _optimizationProgress = progress;
-        _optimizationStatus = 'Genetic: ${(progress * 100).toStringAsFixed(0)}% tamamlandı';
+        _optimizationStatus =
+            'Genetic: ${(progress * 100).toStringAsFixed(0)}% tamamlandı';
         notifyListeners();
       });
 
@@ -1782,17 +2348,21 @@ class TradingBotService with ChangeNotifier {
         bestPerformance: best.score,
         bestParameters: best.params,
         optimizationDetails: _formatGeneticDetails(results),
-        allTestResults: results.map((r) => {
-              'parameters': r.params,
-              'metrics': {
-                'totalProfit': r.report.totalNetProfit,
-                'winRate': r.report.winRate,
-                'sharpeRatio': r.report.sharpeRatio,
-                'maxDrawdown': r.report.maxDrawdown,
-                'totalTrades': r.report.totalTrades.toDouble(),
-                'profitFactor': r.report.profitFactor,
+        allTestResults: results
+            .map(
+              (r) => {
+                'parameters': r.params,
+                'metrics': {
+                  'totalProfit': r.report.totalNetProfit,
+                  'winRate': r.report.winRate,
+                  'sharpeRatio': r.report.sharpeRatio,
+                  'maxDrawdown': r.report.maxDrawdown,
+                  'totalTrades': r.report.totalTrades.toDouble(),
+                  'profitFactor': r.report.profitFactor,
+                },
               },
-            }).toList(),
+            )
+            .toList(),
       );
     } finally {
       _isOptimizing = false;
@@ -1813,7 +2383,9 @@ class TradingBotService with ChangeNotifier {
       final r = results[i];
       buffer.writeln('${i + 1}. Skor: ${r.score.toStringAsFixed(2)}');
       buffer.writeln('   Win Rate: ${r.report.winRate.toStringAsFixed(1)}%');
-      buffer.writeln('   Profit: \$${r.report.totalNetProfit.toStringAsFixed(2)}');
+      buffer.writeln(
+        '   Profit: \$${r.report.totalNetProfit.toStringAsFixed(2)}',
+      );
       buffer.writeln('');
     }
 
@@ -1831,7 +2403,9 @@ class TradingBotService with ChangeNotifier {
       final r = results[i];
       buffer.writeln('${i + 1}. Fitness: ${r.score.toStringAsFixed(2)}');
       buffer.writeln('   Win Rate: ${r.report.winRate.toStringAsFixed(1)}%');
-      buffer.writeln('   Profit: \$${r.report.totalNetProfit.toStringAsFixed(2)}');
+      buffer.writeln(
+        '   Profit: \$${r.report.totalNetProfit.toStringAsFixed(2)}',
+      );
       buffer.writeln('');
     }
 
@@ -1852,7 +2426,6 @@ class TradingBotService with ChangeNotifier {
     _activeStrategyId = null;
     notifyListeners();
   }
-
 
   @override
   void dispose() {

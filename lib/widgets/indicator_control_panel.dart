@@ -11,11 +11,11 @@ class IndicatorControlPanel extends StatefulWidget {
   final Function(IndicatorSettings, Color) onColorChange;
 
   const IndicatorControlPanel({
-    Key? key,
+    super.key,
     required this.indicators,
     required this.onToggle,
     required this.onColorChange,
-  }) : super(key: key);
+  });
 
   @override
   State<IndicatorControlPanel> createState() => _IndicatorControlPanelState();
@@ -101,9 +101,7 @@ class _IndicatorControlPanelState extends State<IndicatorControlPanel> {
             // İndikatör listesi
             Container(
               constraints: const BoxConstraints(maxHeight: 300),
-              child: SingleChildScrollView(
-                child: _buildIndicatorList(),
-              ),
+              child: SingleChildScrollView(child: _buildIndicatorList()),
             ),
           ],
         ],
@@ -126,7 +124,10 @@ class _IndicatorControlPanelState extends State<IndicatorControlPanel> {
           decoration: BoxDecoration(
             color: indicator.color.withOpacity(0.2),
             borderRadius: BorderRadius.circular(4),
-            border: Border.all(color: indicator.color.withOpacity(0.5), width: 1),
+            border: Border.all(
+              color: indicator.color.withOpacity(0.5),
+              width: 1,
+            ),
           ),
           child: Text(
             indicator.name,
@@ -163,9 +164,7 @@ class _IndicatorControlPanelState extends State<IndicatorControlPanel> {
       },
       selectedColor: Colors.blue.withOpacity(0.3),
       backgroundColor: const Color(0xFF2a2e39),
-      side: BorderSide(
-        color: isSelected ? Colors.blue : Colors.white24,
-      ),
+      side: BorderSide(color: isSelected ? Colors.blue : Colors.white24),
       showCheckmark: false,
     );
   }
@@ -236,27 +235,18 @@ class _IndicatorControlPanelState extends State<IndicatorControlPanel> {
           style: TextStyle(
             color: indicator.isVisible ? Colors.white : Colors.white54,
             fontSize: 13,
-            fontWeight: indicator.isVisible ? FontWeight.w600 : FontWeight.normal,
+            fontWeight: indicator.isVisible
+                ? FontWeight.w600
+                : FontWeight.normal,
           ),
         ),
         subtitle: Text(
           _getIndicatorDescription(indicator),
-          style: const TextStyle(
-            color: Colors.white38,
-            fontSize: 11,
-          ),
+          style: const TextStyle(color: Colors.white38, fontSize: 11),
         ),
         trailing: indicator.isVisible
-            ? Icon(
-                Icons.visibility,
-                color: indicator.color,
-                size: 18,
-              )
-            : const Icon(
-                Icons.visibility_off,
-                color: Colors.white24,
-                size: 18,
-              ),
+            ? Icon(Icons.visibility, color: indicator.color, size: 18)
+            : const Icon(Icons.visibility_off, color: Colors.white24, size: 18),
       ),
     );
   }
@@ -270,37 +260,40 @@ class _IndicatorControlPanelState extends State<IndicatorControlPanel> {
           content: Wrap(
             spacing: 12,
             runSpacing: 12,
-            children: [
-              Colors.blue,
-              Colors.red,
-              Colors.green,
-              Colors.orange,
-              Colors.purple,
-              Colors.cyan,
-              Colors.pink,
-              Colors.yellow,
-              Colors.teal,
-              Colors.indigo,
-            ].map((color) {
-              return GestureDetector(
-                onTap: () {
-                  widget.onColorChange(indicator, color);
-                  Navigator.pop(context);
-                },
-                child: Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: color,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: indicator.color == color ? Colors.white : Colors.white24,
-                      width: indicator.color == color ? 3 : 1,
+            children:
+                [
+                  Colors.blue,
+                  Colors.red,
+                  Colors.green,
+                  Colors.orange,
+                  Colors.purple,
+                  Colors.cyan,
+                  Colors.pink,
+                  Colors.yellow,
+                  Colors.teal,
+                  Colors.indigo,
+                ].map((color) {
+                  return GestureDetector(
+                    onTap: () {
+                      widget.onColorChange(indicator, color);
+                      Navigator.pop(context);
+                    },
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: color,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: indicator.color == color
+                              ? Colors.white
+                              : Colors.white24,
+                          width: indicator.color == color ? 3 : 1,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              );
-            }).toList(),
+                  );
+                }).toList(),
           ),
           actions: [
             TextButton(

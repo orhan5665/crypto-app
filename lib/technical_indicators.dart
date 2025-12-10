@@ -38,7 +38,10 @@ class TechnicalIndicators {
     ),
   ];
 
-  static List<IndicatorData> convertToIndicatorData(List<CandleData> candles, List<double?> values) {
+  static List<IndicatorData> convertToIndicatorData(
+    List<CandleData> candles,
+    List<double?> values,
+  ) {
     List<IndicatorData> indicatorData = [];
     for (int i = 0; i < values.length; i++) {
       if (values[i] != null) {
@@ -56,12 +59,14 @@ class TechnicalIndicators {
     double multiplier = 2 / (period + 1);
 
     // Calculate initial SMA for the first 'period' values
-    double? initialSMA = prices.sublist(0, period).reduce((a, b) => a + b) / period;
+    double? initialSMA =
+        prices.sublist(0, period).reduce((a, b) => a + b) / period;
     emaValues[period - 1] = initialSMA;
 
     // Calculate EMA for the rest of the values
     for (int i = period; i < prices.length; i++) {
-      emaValues[i] = (prices[i] - emaValues[i - 1]!) * multiplier + emaValues[i - 1]!;
+      emaValues[i] =
+          (prices[i] - emaValues[i - 1]!) * multiplier + emaValues[i - 1]!;
     }
     return emaValues;
   }
@@ -168,11 +173,7 @@ class TechnicalIndicators {
       }
     }
 
-    return {
-      'macd': macdLine,
-      'signal': signalLine,
-      'histogram': histogram,
-    };
+    return {'macd': macdLine, 'signal': signalLine, 'histogram': histogram};
   }
 
   // Bollinger Bands
@@ -195,15 +196,14 @@ class TechnicalIndicators {
       lowerBand[i] = sma[i]! - (standardDeviation * stdDev);
     }
 
-    return {
-      'upper': upperBand,
-      'middle': sma,
-      'lower': lowerBand,
-    };
+    return {'upper': upperBand, 'middle': sma, 'lower': lowerBand};
   }
 
   // Average True Range (ATR)
-  static List<double?> calculateATR(List<CandleData> candles, {int period = 14}) {
+  static List<double?> calculateATR(
+    List<CandleData> candles, {
+    int period = 14,
+  }) {
     if (candles.length < period) return List.filled(candles.length, null);
 
     List<double?> atrValues = List.filled(candles.length, null);
@@ -217,18 +217,25 @@ class TechnicalIndicators {
     }
 
     // Initial ATR is the SMA of the first 'period' True Ranges
-    double? initialATR = trueRanges.sublist(0, period).reduce((a, b) => a + b) / period;
+    double? initialATR =
+        trueRanges.sublist(0, period).reduce((a, b) => a + b) / period;
     atrValues[period - 1] = initialATR;
 
     for (int i = period; i < trueRanges.length; i++) {
-      atrValues[i] = (atrValues[i - 1]! * (period - 1) + trueRanges[i]) / period;
+      atrValues[i] =
+          (atrValues[i - 1]! * (period - 1) + trueRanges[i]) / period;
     }
     return atrValues;
   }
 
   // Average Directional Index (ADX)
-  static Map<String, List<double?>> calculateADX(List<CandleData> candles, {int period = 14}) {
-    if (candles.length < period * 2) return {'adx': List.filled(candles.length, null)};
+  static Map<String, List<double?>> calculateADX(
+    List<CandleData> candles, {
+    int period = 14,
+  }) {
+    if (candles.length < period * 2) {
+      return {'adx': List.filled(candles.length, null)};
+    }
 
     List<double?> plusDM = List.filled(candles.length, null);
     List<double?> minusDM = List.filled(candles.length, null);
@@ -252,13 +259,22 @@ class TechnicalIndicators {
     List<double?> adx = List.filled(candles.length, null);
 
     // Calculate initial smoothed +DM, -DM, TR
-    double? sumPlusDM = plusDM.sublist(1, period + 1).whereType<double>().reduce((a, b) => a + b);
-    double? sumMinusDM = minusDM.sublist(1, period + 1).whereType<double>().reduce((a, b) => a + b);
-    double? sumTR = trueRange.sublist(1, period + 1).whereType<double>().reduce((a, b) => a + b);
+    double? sumPlusDM = plusDM
+        .sublist(1, period + 1)
+        .whereType<double>()
+        .reduce((a, b) => a + b);
+    double? sumMinusDM = minusDM
+        .sublist(1, period + 1)
+        .whereType<double>()
+        .reduce((a, b) => a + b);
+    double? sumTR = trueRange
+        .sublist(1, period + 1)
+        .whereType<double>()
+        .reduce((a, b) => a + b);
 
-    if (sumTR != null && sumTR > 0) {
-      plusDI[period] = (sumPlusDM! / sumTR) * 100;
-      minusDI[period] = (sumMinusDM! / sumTR) * 100;
+    if (sumTR > 0) {
+      plusDI[period] = (sumPlusDM / sumTR) * 100;
+      minusDI[period] = (sumMinusDM / sumTR) * 100;
     }
 
     // Calculate subsequent smoothed +DM, -DM, TR, +DI, -DI
@@ -276,7 +292,10 @@ class TechnicalIndicators {
     // Calculate DX and ADX
     for (int i = period; i < candles.length; i++) {
       if (plusDI[i] != null && minusDI[i] != null) {
-        double dx = ((plusDI[i]! - minusDI[i]!).abs() / (plusDI[i]! + minusDI[i]!).abs()) * 100;
+        double dx =
+            ((plusDI[i]! - minusDI[i]!).abs() /
+                (plusDI[i]! + minusDI[i]!).abs()) *
+            100;
         if (i == period) {
           adx[i] = dx; // First ADX is just DX
         } else {
@@ -285,11 +304,7 @@ class TechnicalIndicators {
       }
     }
 
-    return {
-      'adx': adx,
-      'plusDI': plusDI,
-      'minusDI': minusDI,
-    };
+    return {'adx': adx, 'plusDI': plusDI, 'minusDI': minusDI};
   }
 
   // Stochastic Oscillator
@@ -302,13 +317,20 @@ class TechnicalIndicators {
     List<double?> dLine = List.filled(candles.length, null);
 
     for (int i = kPeriod - 1; i < candles.length; i++) {
-      double highestHigh = candles.sublist(i - kPeriod + 1, i + 1).map((c) => c.high).reduce(math.max);
-      double lowestLow = candles.sublist(i - kPeriod + 1, i + 1).map((c) => c.low).reduce(math.min);
+      double highestHigh = candles
+          .sublist(i - kPeriod + 1, i + 1)
+          .map((c) => c.high)
+          .reduce(math.max);
+      double lowestLow = candles
+          .sublist(i - kPeriod + 1, i + 1)
+          .map((c) => c.low)
+          .reduce(math.min);
 
       if (highestHigh - lowestLow == 0) {
         kLine[i] = 0; // Avoid division by zero
       } else {
-        kLine[i] = ((candles[i].close - lowestLow) / (highestHigh - lowestLow)) * 100;
+        kLine[i] =
+            ((candles[i].close - lowestLow) / (highestHigh - lowestLow)) * 100;
       }
     }
 
@@ -322,24 +344,32 @@ class TechnicalIndicators {
       }
     }
 
-    return {
-      'k': kLine,
-      'd': dLine,
-    };
+    return {'k': kLine, 'd': dLine};
   }
 
   // Williams %R
-  static List<double?> calculateWilliamsR(List<CandleData> candles, {int period = 14}) {
+  static List<double?> calculateWilliamsR(
+    List<CandleData> candles, {
+    int period = 14,
+  }) {
     List<double?> williamsRValues = List.filled(candles.length, null);
 
     for (int i = period - 1; i < candles.length; i++) {
-      double highestHigh = candles.sublist(i - period + 1, i + 1).map((c) => c.high).reduce(math.max);
-      double lowestLow = candles.sublist(i - period + 1, i + 1).map((c) => c.low).reduce(math.min);
+      double highestHigh = candles
+          .sublist(i - period + 1, i + 1)
+          .map((c) => c.high)
+          .reduce(math.max);
+      double lowestLow = candles
+          .sublist(i - period + 1, i + 1)
+          .map((c) => c.low)
+          .reduce(math.min);
 
       if (highestHigh - lowestLow == 0) {
         williamsRValues[i] = 0; // Avoid division by zero
       } else {
-        williamsRValues[i] = ((highestHigh - candles[i].close) / (highestHigh - lowestLow)) * -100;
+        williamsRValues[i] =
+            ((highestHigh - candles[i].close) / (highestHigh - lowestLow)) *
+            -100;
       }
     }
     return williamsRValues;
@@ -364,8 +394,12 @@ class TechnicalIndicators {
     }
 
     for (int i = stochPeriod - 1; i < rsiDoubles.length; i++) {
-      double highestRSI = rsiDoubles.sublist(i - stochPeriod + 1, i + 1).reduce(math.max);
-      double lowestRSI = rsiDoubles.sublist(i - stochPeriod + 1, i + 1).reduce(math.min);
+      double highestRSI = rsiDoubles
+          .sublist(i - stochPeriod + 1, i + 1)
+          .reduce(math.max);
+      double lowestRSI = rsiDoubles
+          .sublist(i - stochPeriod + 1, i + 1)
+          .reduce(math.min);
 
       if (highestRSI - lowestRSI == 0) {
         stochRSIK[i + (prices.length - rsiDoubles.length)] = 0;
@@ -385,10 +419,7 @@ class TechnicalIndicators {
       }
     }
 
-    return {
-      'k': stochRSIK,
-      'd': stochRSID,
-    };
+    return {'k': stochRSIK, 'd': stochRSID};
   }
 
   // Keltner Channel
@@ -412,11 +443,7 @@ class TechnicalIndicators {
       }
     }
 
-    return {
-      'upper': upperBand,
-      'middle': ema,
-      'lower': lowerBand,
-    };
+    return {'upper': upperBand, 'middle': ema, 'lower': lowerBand};
   }
 
   // Volume Weighted Average Price (VWAP)
@@ -426,8 +453,11 @@ class TechnicalIndicators {
     double cumulativeVolume = 0;
 
     for (int i = 0; i < candles.length; i++) {
-      double typicalPrice = (candles[i].high + candles[i].low + candles[i].close) / 3;
-      double volume = candles[i].indicators['volume'] as double? ?? 0; // Assuming volume is stored in indicators
+      double typicalPrice =
+          (candles[i].high + candles[i].low + candles[i].close) / 3;
+      double volume =
+          candles[i].indicators['volume'] as double? ??
+          0; // Assuming volume is stored in indicators
 
       cumulativeTypicalPriceVolume += typicalPrice * volume;
       cumulativeVolume += volume;

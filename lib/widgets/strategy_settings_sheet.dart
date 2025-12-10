@@ -16,7 +16,7 @@ import '../services/backtest_engine.dart';
 /// - Otomatik backtest (parametre değişikliklerinde)
 /// - Progress indicator (veri çekerken)
 class StrategySettingsSheet extends StatefulWidget {
-  const StrategySettingsSheet({Key? key}) : super(key: key);
+  const StrategySettingsSheet({super.key});
 
   @override
   State<StrategySettingsSheet> createState() => _StrategySettingsSheetState();
@@ -41,9 +41,9 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
 
   // ✅ PHASE 5: Kategori açık/kapalı durumları
   final Map<ParamCategory, bool> _expandedCategories = {
-    ParamCategory.entry: true,     // Giriş koşulları varsayılan açık
-    ParamCategory.exit: true,      // Çıkış koşulları varsayılan açık
-    ParamCategory.risk: true,      // Risk yönetimi varsayılan açık
+    ParamCategory.entry: true, // Giriş koşulları varsayılan açık
+    ParamCategory.exit: true, // Çıkış koşulları varsayılan açık
+    ParamCategory.risk: true, // Risk yönetimi varsayılan açık
     ParamCategory.advanced: false, // Gelişmiş ayarlar varsayılan kapalı
   };
 
@@ -53,6 +53,9 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
 
     // İlk yüklemede otomatik backtest çalıştır
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      // ✅ TradingBotService'den kaydedilmiş zaman aralığını yükle
+      final botService = Provider.of<TradingBotService>(context, listen: false);
+      _selectedTimeRange = botService.selectedBacktestTimeRange;
       _runBacktest();
     });
   }
@@ -76,7 +79,11 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
   }
 
   /// Parametre değerini kaydet ve backtest tetikle
-  void _saveValue(StrategyParam param, String value, TradingBotService botService) {
+  void _saveValue(
+    StrategyParam param,
+    String value,
+    TradingBotService botService,
+  ) {
     dynamic parsedValue;
 
     if (param.type == 'int') {
@@ -108,13 +115,15 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
     if (controller == null) return;
 
     if (param.type == 'int') {
-      final currentValue = int.tryParse(controller.text) ?? param.defaultValue as int;
+      final currentValue =
+          int.tryParse(controller.text) ?? param.defaultValue as int;
       final newValue = currentValue + 1;
       controller.text = newValue.toString();
       botService.updateParamValue(param.name, newValue);
       _onParameterChanged();
     } else if (param.type == 'double') {
-      final currentValue = double.tryParse(controller.text) ?? param.defaultValue as double;
+      final currentValue =
+          double.tryParse(controller.text) ?? param.defaultValue as double;
       final newValue = currentValue + 0.1;
       controller.text = newValue.toStringAsFixed(1);
       botService.updateParamValue(param.name, newValue);
@@ -128,13 +137,17 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
     if (controller == null) return;
 
     if (param.type == 'int') {
-      final currentValue = int.tryParse(controller.text) ?? param.defaultValue as int;
-      final newValue = (currentValue - 1).clamp(1, double.infinity).toInt(); // Minimum 1
+      final currentValue =
+          int.tryParse(controller.text) ?? param.defaultValue as int;
+      final newValue = (currentValue - 1)
+          .clamp(1, double.infinity)
+          .toInt(); // Minimum 1
       controller.text = newValue.toString();
       botService.updateParamValue(param.name, newValue);
       _onParameterChanged();
     } else if (param.type == 'double') {
-      final currentValue = double.tryParse(controller.text) ?? param.defaultValue as double;
+      final currentValue =
+          double.tryParse(controller.text) ?? param.defaultValue as double;
       final newValue = (currentValue - 0.1).clamp(0.1, double.infinity);
       controller.text = newValue.toStringAsFixed(1);
       botService.updateParamValue(param.name, newValue);
@@ -169,7 +182,9 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
       if (_candleCacheByTimeRange.containsKey(_selectedTimeRange)) {
         // Cache'den al
         candles = _candleCacheByTimeRange[_selectedTimeRange]!;
-        print('✅ Cache\'den veri kullanıldı: $_selectedTimeRange (${candles.length} mum)');
+        print(
+          '✅ Cache\'den veri kullanıldı: $_selectedTimeRange (${candles.length} mum)',
+        );
 
         setState(() {
           _backtestProgress = 0.5; // Cache'den hızlıca alındı
@@ -188,7 +203,9 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
 
         // Cache'e kaydet
         _candleCacheByTimeRange[_selectedTimeRange] = candles;
-        print('💾 Cache\'e kaydedildi: $_selectedTimeRange (${candles.length} mum)');
+        print(
+          '💾 Cache\'e kaydedildi: $_selectedTimeRange (${candles.length} mum)',
+        );
 
         setState(() {
           _backtestProgress = 0.5; // Veri çekme tamamlandı
@@ -577,6 +594,12 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
                       setState(() {
                         _selectedTimeRange = range;
                       });
+                      // ✅ Zaman aralığını TradingBotService'e kaydet
+                      final botService = Provider.of<TradingBotService>(
+                        context,
+                        listen: false,
+                      );
+                      botService.setBacktestTimeRange(range);
                       _onParameterChanged();
                     },
                     borderRadius: BorderRadius.circular(8),
@@ -721,7 +744,7 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
           }
 
           return _buildCategorySection(category, params, botService);
-        }).toList(),
+        }),
       ],
     );
   }
@@ -770,9 +793,7 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
           ),
         ),
         child: Theme(
-          data: Theme.of(context).copyWith(
-            dividerColor: Colors.transparent,
-          ),
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
           child: ExpansionTile(
             initiallyExpanded: isExpanded,
             onExpansionChanged: (expanded) {
@@ -793,7 +814,10 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
                 ),
                 const SizedBox(width: 8),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: categoryColor.withValues(alpha: 0.2),
                     borderRadius: BorderRadius.circular(8),
@@ -809,7 +833,10 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
                 ),
               ],
             ),
-            tilePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            tilePadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 4,
+            ),
             childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
             children: [
               ...params.map((param) {
@@ -856,7 +883,7 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
                 botService.updateParamValue(param.name, newValue);
                 _onParameterChanged();
               },
-              activeColor: Colors.blue,
+              activeThumbColor: Colors.blue,
             ),
           ],
         ),
@@ -899,10 +926,16 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
                     ),
                     inputFormatters: param.type == 'int'
                         ? [FilteringTextInputFormatter.digitsOnly]
-                        : [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))],
+                        : [
+                            FilteringTextInputFormatter.allow(
+                              RegExp(r'^\d*\.?\d*'),
+                            ),
+                          ],
                     textInputAction: TextInputAction.done,
-                    onSubmitted: (value) => _saveValue(param, value, botService),
-                    onEditingComplete: () => _saveValue(param, controller.text, botService),
+                    onSubmitted: (value) =>
+                        _saveValue(param, value, botService),
+                    onEditingComplete: () =>
+                        _saveValue(param, controller.text, botService),
                     decoration: InputDecoration(
                       filled: true,
                       fillColor: Colors.white.withOpacity(0.05),
@@ -916,14 +949,20 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
-                        borderSide: const BorderSide(color: Colors.blue, width: 2),
+                        borderSide: const BorderSide(
+                          color: Colors.blue,
+                          width: 2,
+                        ),
                       ),
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 12,
                         vertical: 12,
                       ),
                       hintText: param.defaultValue.toString(),
-                      hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
+                      hintStyle: const TextStyle(
+                        color: Colors.white38,
+                        fontSize: 13,
+                      ),
                     ),
                     style: const TextStyle(color: Colors.white, fontSize: 14),
                   ),
@@ -949,7 +988,8 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
               keyboardType: TextInputType.text,
               textInputAction: TextInputAction.done,
               onSubmitted: (value) => _saveValue(param, value, botService),
-              onEditingComplete: () => _saveValue(param, controller.text, botService),
+              onEditingComplete: () =>
+                  _saveValue(param, controller.text, botService),
               decoration: InputDecoration(
                 filled: true,
                 fillColor: Colors.white.withOpacity(0.05),

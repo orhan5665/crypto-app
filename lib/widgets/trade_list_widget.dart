@@ -12,11 +12,11 @@ class TradeListWidget extends StatefulWidget {
   final DetailedPerformanceReport? performanceReport;
 
   const TradeListWidget({
-    Key? key,
+    super.key,
     required this.trades,
     required this.strategyName,
     this.performanceReport,
-  }) : super(key: key);
+  });
 
   @override
   State<TradeListWidget> createState() => _TradeListWidgetState();
@@ -61,9 +61,9 @@ class _TradeListWidgetState extends State<TradeListWidget> {
             children: [
               Text(
                 'İşlemler ($filteredCount/${widget.trades.length})',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
               ),
               const Spacer(),
               // Export butonları
@@ -93,9 +93,18 @@ class _TradeListWidgetState extends State<TradeListWidget> {
                   isDense: true,
                   underline: const SizedBox(),
                   items: const [
-                    DropdownMenuItem(value: 'time', child: Text('Zaman', style: TextStyle(fontSize: 12))),
-                    DropdownMenuItem(value: 'pnl', child: Text('PnL', style: TextStyle(fontSize: 12))),
-                    DropdownMenuItem(value: 'duration', child: Text('Süre', style: TextStyle(fontSize: 12))),
+                    DropdownMenuItem(
+                      value: 'time',
+                      child: Text('Zaman', style: TextStyle(fontSize: 12)),
+                    ),
+                    DropdownMenuItem(
+                      value: 'pnl',
+                      child: Text('PnL', style: TextStyle(fontSize: 12)),
+                    ),
+                    DropdownMenuItem(
+                      value: 'duration',
+                      child: Text('Süre', style: TextStyle(fontSize: 12)),
+                    ),
                   ],
                   onChanged: (value) {
                     setState(() {
@@ -109,7 +118,10 @@ class _TradeListWidgetState extends State<TradeListWidget> {
                 width: 32,
                 height: 32,
                 child: IconButton(
-                  icon: Icon(_sortAscending ? Icons.arrow_upward : Icons.arrow_downward, size: 18),
+                  icon: Icon(
+                    _sortAscending ? Icons.arrow_upward : Icons.arrow_downward,
+                    size: 18,
+                  ),
                   onPressed: () {
                     setState(() {
                       _sortAscending = !_sortAscending;
@@ -220,9 +232,9 @@ class _TradeListWidgetState extends State<TradeListWidget> {
           }
         } catch (e) {
           if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Hata: $e')),
-            );
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(SnackBar(content: Text('Hata: $e')));
           }
         }
       },
@@ -250,11 +262,7 @@ class _TradeListWidgetState extends State<TradeListWidget> {
         const PopupMenuItem(
           value: 'json',
           child: Row(
-            children: [
-              Icon(Icons.code),
-              SizedBox(width: 8),
-              Text('JSON'),
-            ],
+            children: [Icon(Icons.code), SizedBox(width: 8), Text('JSON')],
           ),
         ),
         if (widget.performanceReport != null)
@@ -277,26 +285,16 @@ class _TradeListWidgetState extends State<TradeListWidget> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(
-            Icons.inbox_outlined,
-            size: 64,
-            color: Colors.grey[400],
-          ),
+          Icon(Icons.inbox_outlined, size: 64, color: Colors.grey[400]),
           const SizedBox(height: 16),
           Text(
             'İşlem bulunamadı',
-            style: TextStyle(
-              fontSize: 18,
-              color: Colors.grey[600],
-            ),
+            style: TextStyle(fontSize: 18, color: Colors.grey[600]),
           ),
           const SizedBox(height: 8),
           Text(
             'Filtre ayarlarınızı değiştirmeyi deneyin',
-            style: TextStyle(
-              fontSize: 14,
-              color: Colors.grey[500],
-            ),
+            style: TextStyle(fontSize: 14, color: Colors.grey[500]),
           ),
         ],
       ),
@@ -328,7 +326,9 @@ class _TradeListWidgetState extends State<TradeListWidget> {
           height: 36,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: isWin ? Colors.green.withOpacity(0.2) : Colors.red.withOpacity(0.2),
+            color: isWin
+                ? Colors.green.withOpacity(0.2)
+                : Colors.red.withOpacity(0.2),
           ),
           child: Icon(
             isWin ? Icons.trending_up : Icons.trending_down,
@@ -346,7 +346,9 @@ class _TradeListWidgetState extends State<TradeListWidget> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               decoration: BoxDecoration(
-                color: isLong ? Colors.blue.withOpacity(0.2) : Colors.orange.withOpacity(0.2),
+                color: isLong
+                    ? Colors.blue.withOpacity(0.2)
+                    : Colors.orange.withOpacity(0.2),
                 borderRadius: BorderRadius.circular(3),
               ),
               child: Text(
@@ -385,11 +387,23 @@ class _TradeListWidgetState extends State<TradeListWidget> {
             padding: const EdgeInsets.all(16),
             child: Column(
               children: [
-                _buildDetailRow('Giriş Fiyatı', '\$${trade.entryPrice.toStringAsFixed(2)}'),
-                _buildDetailRow('Çıkış Fiyatı', '\$${trade.exitPrice.toStringAsFixed(2)}'),
-                _buildDetailRow('Pozisyon Boyutu', trade.size.toStringAsFixed(4)),
+                _buildDetailRow(
+                  'Giriş Fiyatı',
+                  '\$${trade.entryPrice.toStringAsFixed(2)}',
+                ),
+                _buildDetailRow(
+                  'Çıkış Fiyatı',
+                  '\$${trade.exitPrice.toStringAsFixed(2)}',
+                ),
+                _buildDetailRow(
+                  'Pozisyon Boyutu',
+                  trade.size.toStringAsFixed(4),
+                ),
                 _buildDetailRow('Süre', _formatDuration(duration)),
-                _buildDetailRow('Çıkış Nedeni', _getExitReasonText(trade.exitReason)),
+                _buildDetailRow(
+                  'Çıkış Nedeni',
+                  _getExitReasonText(trade.exitReason),
+                ),
                 _buildDetailRow('ID', trade.id),
               ],
             ),
@@ -405,19 +419,10 @@ class _TradeListWidgetState extends State<TradeListWidget> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 14,
-              color: Colors.grey,
-            ),
-          ),
+          Text(label, style: const TextStyle(fontSize: 14, color: Colors.grey)),
           Text(
             value,
-            style: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-            ),
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
           ),
         ],
       ),
@@ -469,13 +474,17 @@ class _TradeListWidgetState extends State<TradeListWidget> {
     // Sırala
     switch (_sortBy) {
       case 'time':
-        trades.sort((a, b) => _sortAscending
-            ? a.entryTime.compareTo(b.entryTime)
-            : b.entryTime.compareTo(a.entryTime));
+        trades.sort(
+          (a, b) => _sortAscending
+              ? a.entryTime.compareTo(b.entryTime)
+              : b.entryTime.compareTo(a.entryTime),
+        );
         break;
       case 'pnl':
-        trades.sort((a, b) =>
-            _sortAscending ? a.pnl.compareTo(b.pnl) : b.pnl.compareTo(a.pnl));
+        trades.sort(
+          (a, b) =>
+              _sortAscending ? a.pnl.compareTo(b.pnl) : b.pnl.compareTo(a.pnl),
+        );
         break;
       case 'duration':
         trades.sort((a, b) {

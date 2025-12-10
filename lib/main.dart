@@ -5,9 +5,11 @@ import 'package:crypto_app/paper_trading_service.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:crypto_app/l10n/app_localizations.dart';
 import 'trading_bot_service.dart';
+import 'models.dart';
 import 'advanced_notification_service.dart';
-import 'background_task_handler.dart';
 import 'notification_service.dart';
 import 'order_book_service.dart';
 import 'strategy_storage_service.dart';
@@ -15,12 +17,16 @@ import 'strategy_list_screen.dart';
 import 'package:crypto_app/services/strategy_manager.dart';
 import 'package:crypto_app/services/binance_futures_service.dart';
 import 'package:crypto_app/services/ai_optimizer_service.dart';
+import 'package:crypto_app/services/language_service.dart';
+import 'package:crypto_app/services/ad_service.dart';
+import 'package:crypto_app/services/purchase_service.dart';
 import 'package:crypto_app/widgets/strategy_settings_sheet.dart';
 import 'package:crypto_app/screens/strategy_guide_screen.dart';
 import 'package:crypto_app/services/guide_service.dart';
 import 'package:crypto_app/theme/app_theme.dart';
 import 'package:crypto_app/screens/trading_screen.dart';
 import 'package:crypto_app/screens/settings_screen.dart';
+import 'active_strategies_screen.dart';
 import 'package:crypto_app/services/tutorial_service.dart';
 import 'package:crypto_app/services/tutorial_content.dart';
 import 'package:crypto_app/widgets/tutorial_dialog.dart';
@@ -38,6 +44,15 @@ final AiOptimizerService aiOptimizerService = AiOptimizerService();
 // ✅ YENİ: StrategyManager singleton
 final StrategyManager strategyManager = StrategyManager();
 
+// ✅ YENİ: LanguageService singleton
+final LanguageService languageService = LanguageService();
+
+// ✅ YENİ: AdService singleton
+final AdService adService = AdService();
+
+// ✅ YENİ: PurchaseService singleton
+final PurchaseService purchaseService = PurchaseService();
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await notificationService.init();
@@ -50,6 +65,23 @@ void main() async {
   // ✅ YENİ: StrategyManager'ı başlat
   await strategyManager.initialize();
 
+  // ✅ YENİ: LanguageService'i başlat
+  await languageService.initialize();
+
+  // ✅ YENİ: PurchaseService'i başlat
+  try {
+    await purchaseService.initialize();
+  } catch (e) {
+    debugPrint('⚠️ PurchaseService initialization error: $e');
+  }
+
+  // ✅ YENİ: AdService'i başlat (purchase durumunu kontrol eder)
+  try {
+    await adService.initialize();
+  } catch (e) {
+    debugPrint('⚠️ AdService initialization error: $e');
+  }
+
   runApp(
     MultiProvider(
       providers: [
@@ -59,6 +91,9 @@ void main() async {
         ),
         ChangeNotifierProvider.value(value: strategyStorageService),
         ChangeNotifierProvider.value(value: binanceFuturesService),
+        ChangeNotifierProvider.value(value: languageService),
+        ChangeNotifierProvider.value(value: adService),
+        ChangeNotifierProvider.value(value: purchaseService),
         Provider.value(value: orderBookService),
         Provider.value(value: aiOptimizerService),
       ],
@@ -72,11 +107,23 @@ class CryptoStrategyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Gelişmiş Kripto Strateji Uygulaması',
-      theme: buildAppTheme(),
-      debugShowCheckedModeBanner: false,
-      home: const StrategyHomePage(),
+    return Consumer<LanguageService>(
+      builder: (context, languageService, child) {
+        return MaterialApp(
+          title: 'Gelişmiş Kripto Strateji Uygulaması',
+          theme: buildAppTheme(),
+          debugShowCheckedModeBanner: false,
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          supportedLocales: const [Locale('en'), Locale('tr')],
+          locale: languageService.currentLocale,
+          home: const StrategyHomePage(),
+        );
+      },
     );
   }
 }
@@ -250,7 +297,9 @@ class _StrategyHomePageState extends State<StrategyHomePage>
 
       // İlk açılışta ve tutorial tamamlanmamışsa göster
       if (isFirstLaunch && !hasCompleted) {
-        await Future.delayed(const Duration(seconds: 2)); // Strateji rehberinden sonra
+        await Future.delayed(
+          const Duration(seconds: 2),
+        ); // Strateji rehberinden sonra
 
         if (mounted) {
           _showWelcomeTutorialDialog();
@@ -312,7 +361,9 @@ class _StrategyHomePageState extends State<StrategyHomePage>
 
   /// Belirli bir ekranın tutorial'ını göster
   Future<void> _showScreenTutorial(String screenName) async {
-    final hasCompleted = await TutorialService.hasCompletedScreenTutorial(screenName);
+    final hasCompleted = await TutorialService.hasCompletedScreenTutorial(
+      screenName,
+    );
 
     if (hasCompleted || !mounted) return;
 
@@ -469,80 +520,242 @@ class _StrategyHomePageState extends State<StrategyHomePage>
       child: Scaffold(
         resizeToAvoidBottomInset: false,
         appBar: AppBar(
-        title: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            FutureBuilder<bool>(
-              future: (Platform.isAndroid || Platform.isIOS)
-                  ? FlutterForegroundTask.isRunningService
-                  : Future.value(false),
-              builder: (context, snapshot) {
-                final isRunning = snapshot.data ?? false;
-                return Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: isRunning ? Colors.greenAccent : Colors.grey,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      isRunning ? 'Servis Aktif' : 'Servis Kapalı',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: isRunning ? Colors.greenAccent : Colors.grey,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-          ],
-        ),
-        centerTitle: true,
-        automaticallyImplyLeading: false,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.menu_book, color: Colors.blue),
-            tooltip: 'Strateji Rehberi',
-            onPressed: _openGuide,
-          ),
-          const SizedBox.shrink(),
-        ],
-        bottom: TabBar(
-          controller: _tabController,
-          isScrollable: true,
-          tabs: const [
-            Tab(icon: Icon(Icons.show_chart), text: 'Trading'),
-            Tab(icon: Icon(Icons.code), text: 'Strategies'),
-            Tab(icon: Icon(Icons.settings), text: 'Settings'),
-          ],
-        ),
-      ),
-      body: Consumer2<TradingBotService, StrategyStorageService>(
-        builder: (context, botService, strategyService, child) {
-          return TabBarView(
-            controller: _tabController,
-            physics:
-                const NeverScrollableScrollPhysics(),
+          title: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              TradingScreen(
-                onShowStrategySettings: () => _showStrategySettingsSheet(context),
-                onRunStrategyInBackground: (TradingBotService botService) {},
+              FutureBuilder<bool>(
+                future: (Platform.isAndroid || Platform.isIOS)
+                    ? FlutterForegroundTask.isRunningService
+                    : Future.value(false),
+                builder: (context, snapshot) {
+                  final isRunning = snapshot.data ?? false;
+                  return Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: isRunning ? Colors.greenAccent : Colors.grey,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        isRunning
+                            ? AppLocalizations.of(context)!.serviceStatusActive
+                            : AppLocalizations.of(
+                                context,
+                              )!.serviceStatusInactive,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: isRunning ? Colors.greenAccent : Colors.grey,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
-              const StrategyListScreen(),
-              const SettingsScreen(),
             ],
-          );
-        },
+          ),
+          centerTitle: true,
+          automaticallyImplyLeading: false,
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.menu_book, color: Colors.blue),
+              tooltip: 'Strateji Rehberi',
+              onPressed: _openGuide,
+            ),
+            const SizedBox.shrink(),
+          ],
+          bottom: TabBar(
+            controller: _tabController,
+            isScrollable: true,
+            tabs: [
+              Tab(
+                icon: const Icon(Icons.show_chart),
+                text: AppLocalizations.of(context)!.trading,
+              ),
+              Tab(
+                icon: const Icon(Icons.code),
+                text: AppLocalizations.of(context)!.tabStrategy,
+              ),
+              Tab(
+                icon: const Icon(Icons.settings),
+                text: AppLocalizations.of(context)!.tabSettings,
+              ),
+            ],
+          ),
+        ),
+        body: Consumer2<TradingBotService, StrategyStorageService>(
+          builder: (context, botService, strategyService, child) {
+            return TabBarView(
+              controller: _tabController,
+              physics: const NeverScrollableScrollPhysics(),
+              children: [
+                TradingScreen(
+                  onShowStrategySettings: () =>
+                      _showStrategySettingsSheet(context),
+                  onRunStrategyInBackground: (TradingBotService botService) async {
+                    // Get current strategy
+                    final strategyManager = Provider.of<StrategyManager>(
+                      context,
+                      listen: false,
+                    );
+                    final strategy = strategyManager.getStrategyById(
+                      botService.selectedDartStrategy,
+                    );
+
+                    if (strategy == null) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('❌ Strateji bulunamadı'),
+                          backgroundColor: Colors.red,
+                        ),
+                      );
+                      return;
+                    }
+
+                    // Show confirmation dialog
+                    final confirmed = await showDialog<bool>(
+                      context: context,
+                      builder: (context) => AlertDialog(
+                        title: Row(
+                          children: [
+                            const Icon(Icons.play_circle, color: Colors.orange),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                'Arkaplanda Çalıştır',
+                                style: const TextStyle(fontSize: 18),
+                              ),
+                            ),
+                          ],
+                        ),
+                        content: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${strategy.name} stratejisi güncel parametrelerle arkaplanda çalıştırılacak.',
+                              style: const TextStyle(fontSize: 16),
+                            ),
+                            const SizedBox(height: 16),
+                            const Text(
+                              'Bu işlem şunları yapacak:',
+                              style: TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                            const SizedBox(height: 8),
+                            const Text('• Arkaplan servisini durduracak'),
+                            const Text('• Güncel parametreleri kaydedecek'),
+                            const Text('• Stratejiyi aktif edecek'),
+                            const Text('• Servisi yeniden başlatacak'),
+                            const SizedBox(height: 16),
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: Colors.blue.withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: Colors.blue.withValues(alpha: 0.3),
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'Aktif Edilecek Parametreler:',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '• Sembol: ${botService.currentSymbol}',
+                                    style: const TextStyle(fontSize: 11),
+                                  ),
+                                  Text(
+                                    '• Interval: ${botService.currentInterval}',
+                                    style: const TextStyle(fontSize: 11),
+                                  ),
+                                  Text(
+                                    '• Strateji: ${strategy.name}',
+                                    style: const TextStyle(fontSize: 11),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.of(context).pop(false),
+                            child: const Text('İptal'),
+                          ),
+                          ElevatedButton(
+                            onPressed: () => Navigator.of(context).pop(true),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.orange,
+                              foregroundColor: Colors.white,
+                            ),
+                            child: const Text('Çalıştır'),
+                          ),
+                        ],
+                      ),
+                    );
+
+                    if (confirmed == true && context.mounted) {
+                      // Create active strategy config
+                      final activeStrategy = ActiveStrategyConfig(
+                        id: DateTime.now().millisecondsSinceEpoch.toString(),
+                        strategyType: botService.selectedDartStrategy,
+                        name: strategy.name,
+                        symbol: botService.currentSymbol,
+                        interval: botService.currentInterval,
+                        params: {}, // Params are already saved in botService
+                        isEnabled: true,
+                        userStrategyCode: null,
+                        tradingSettings: TradingSettings.defaults(),
+                      );
+
+                      // Add to active strategies
+                      await botService.addActiveStrategy(activeStrategy);
+
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              '✅ ${strategy.name} arkaplanda çalışıyor',
+                            ),
+                            backgroundColor: Colors.green,
+                            action: SnackBarAction(
+                              label: 'Görüntüle',
+                              textColor: Colors.white,
+                              onPressed: () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (context) =>
+                                        const ActiveStrategiesScreen(),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        );
+                      }
+                    }
+                  },
+                ),
+                StrategyListScreen(tabController: _tabController),
+                const SettingsScreen(),
+              ],
+            );
+          },
+        ),
       ),
-    ),
     );
   }
 }

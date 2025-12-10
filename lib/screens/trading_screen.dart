@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:crypto_app/trading_bot_service.dart';
 import 'package:crypto_app/strategy_storage_service.dart';
 import 'package:crypto_app/models.dart';
@@ -7,6 +8,7 @@ import 'package:crypto_app/widgets/advanced_chart_widget.dart';
 import 'package:crypto_app/services/backtest_engine.dart';
 import 'package:crypto_app/services/strategy_manager.dart';
 import 'package:crypto_app/utils/responsive.dart';
+import 'package:crypto_app/services/ad_service.dart';
 import 'package:crypto_app/utils/accessibility.dart';
 import 'package:crypto_app/widgets/backtest_history_bottom_sheet.dart';
 import 'package:crypto_app/widgets/coin_selector_sheet.dart';
@@ -32,9 +34,9 @@ class TradingScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Consumer2<TradingBotService, StrategyStorageService>(
-      builder: (context, botService, strategyService, child) {
-        return _buildContent(context, botService, strategyService);
+    return Consumer3<TradingBotService, StrategyStorageService, AdService>(
+      builder: (context, botService, strategyService, adService, child) {
+        return _buildContent(context, botService, strategyService, adService);
       },
     );
   }
@@ -43,15 +45,18 @@ class TradingScreen extends StatelessWidget {
     BuildContext context,
     TradingBotService botService,
     StrategyStorageService strategyService,
+    AdService adService,
   ) {
     final screenSize = MediaQuery.of(context).size;
     final double chartHeight = screenSize.height * 0.4;
+    final double adHeight =
+        (!adService.adsRemoved && adService.tradingBanner != null) ? 60.0 : 0.0;
 
     return Stack(
       children: [
         // Scrollable content
         SingleChildScrollView(
-          padding: const EdgeInsets.only(bottom: 60),
+          padding: EdgeInsets.only(bottom: 60 + adHeight),
           child: Column(
             children: [
               // 1. ANLIK FİYAT + CANLI VERİ GÖSTERGESİ
@@ -81,9 +86,23 @@ class TradingScreen extends StatelessWidget {
         Positioned(
           left: 0,
           right: 0,
-          bottom: 0,
+          bottom: adHeight,
           child: _buildStickyBacktestBar(botService),
         ),
+
+        // BANNER REKLAM (En altta)
+        if (adHeight > 0)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: adHeight,
+            child: Container(
+              color: const Color(0xFF1e222d),
+              alignment: Alignment.center,
+              child: AdWidget(ad: adService.tradingBanner!),
+            ),
+          ),
       ],
     );
   }
@@ -235,7 +254,9 @@ class TradingScreen extends StatelessWidget {
                               interval,
                               style: TextStyle(
                                 fontSize: 13,
-                                color: isSelected ? Colors.blue : Colors.white70,
+                                color: isSelected
+                                    ? Colors.blue
+                                    : Colors.white70,
                                 fontWeight: isSelected
                                     ? FontWeight.bold
                                     : FontWeight.normal,
@@ -295,7 +316,7 @@ class TradingScreen extends StatelessWidget {
   Widget _buildPriceChange(TradingBotService botService) {
     // ✅ 24 saatlik değişim yüzdesini kullan
     final changePercent24h = botService.priceChangePercent24h;
-    
+
     if (changePercent24h == null) {
       return const SizedBox.shrink();
     }
@@ -390,8 +411,9 @@ class TradingScreen extends StatelessWidget {
                       backgroundColor: isCurrentlyActive
                           ? Colors.green.withValues(alpha: 0.15)
                           : Colors.orange.withValues(alpha: 0.15),
-                      foregroundColor:
-                          isCurrentlyActive ? Colors.green : Colors.orange,
+                      foregroundColor: isCurrentlyActive
+                          ? Colors.green
+                          : Colors.orange,
                       elevation: 0,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 8,
@@ -510,11 +532,7 @@ class TradingScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 4),
-            const Icon(
-              Icons.arrow_drop_down,
-              color: Colors.white70,
-              size: 18,
-            ),
+            const Icon(Icons.arrow_drop_down, color: Colors.white70, size: 18),
           ],
         ),
       ),
@@ -549,7 +567,9 @@ class TradingScreen extends StatelessWidget {
           losingTrades: botService.losingTradeLines,
           indicators: botService.indicatorLines,
           showVolume: false,
-          backgroundColor: const Color(0xFF131722), // AppColors.background - scaffold ile aynı
+          backgroundColor: const Color(
+            0xFF131722,
+          ), // AppColors.background - scaffold ile aynı
           onScrollNearStart: () {
             // ✅ Kullanıcı grafiğin başına kaydırdığında daha fazla veri yükle
             botService.loadMoreChartData();
@@ -592,10 +612,7 @@ class TradingScreen extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.blue.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(
-          color: Colors.blue.withValues(alpha: 0.3),
-          width: 1,
-        ),
+        border: Border.all(color: Colors.blue.withValues(alpha: 0.3), width: 1),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -674,10 +691,7 @@ class TradingScreen extends StatelessWidget {
             const SizedBox(width: 6),
             Text(
               value.toStringAsFixed(2),
-              style: const TextStyle(
-                fontSize: 9,
-                color: Colors.white70,
-              ),
+              style: const TextStyle(fontSize: 9, color: Colors.white70),
             ),
           ],
         ],
@@ -757,8 +771,9 @@ class TradingScreen extends StatelessWidget {
                           height: 16,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            valueColor:
-                                AlwaysStoppedAnimation<Color>(Colors.green),
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              Colors.green,
+                            ),
                           ),
                         )
                       : const Icon(Icons.play_arrow, size: 18),
@@ -894,7 +909,10 @@ class TradingScreen extends StatelessWidget {
                   style: OutlinedButton.styleFrom(
                     foregroundColor: Colors.blue,
                     side: BorderSide(color: Colors.blue.withValues(alpha: 0.5)),
-                    padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 12,
+                      horizontal: 16,
+                    ),
                   ),
                 ),
               ),
@@ -918,7 +936,10 @@ class TradingScreen extends StatelessWidget {
         children: [
           Text(
             label,
-            style: TextStyle(fontSize: 11, color: Colors.white.withValues(alpha: 0.7)),
+            style: TextStyle(
+              fontSize: 11,
+              color: Colors.white.withValues(alpha: 0.7),
+            ),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 4),
@@ -935,5 +956,4 @@ class TradingScreen extends StatelessWidget {
       ),
     );
   }
-
 }

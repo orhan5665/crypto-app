@@ -4,8 +4,8 @@ import 'package:crypto_app/utils/backend_strategy_parser.dart';
 
 /// Strateji kaynağı (tüm stratejiler Dart tabanlı)
 enum StrategySource {
-  builtin,      // Sistem ile gelen örnek stratejiler
-  user,         // Kullanıcı tarafından oluşturulan stratejiler
+  builtin, // Sistem ile gelen örnek stratejiler
+  user, // Kullanıcı tarafından oluşturulan stratejiler
 }
 
 /// Strateji interface - tüm stratejiler Dart kodu olarak implement edilir
@@ -13,13 +13,13 @@ abstract class IStrategy {
   String get id;
   String get name;
   String get description;
-  StrategySource get source;  // builtin veya user
+  StrategySource get source; // builtin veya user
   String? get category;
   List<String> get tags;
   Map<String, dynamic> get defaultParams;
   DateTime get createdAt;
   DateTime get updatedAt;
-  String get code;  // Dart kodu (tüm stratejilerde)
+  String get code; // Dart kodu (tüm stratejilerde)
   List<StrategyParam> get parameters;
 
   /// Stratejiyi çalıştır ve sinyalleri döndür
@@ -77,7 +77,7 @@ class DartStrategy implements IStrategy {
   final DateTime updatedAt;
 
   @override
-  final String code;  // Dart kodu (referans amaçlı, execution StrategyEngine'de)
+  final String code; // Dart kodu (referans amaçlı, execution StrategyEngine'de)
   @override
   final List<StrategyParam> parameters;
 
@@ -93,8 +93,8 @@ class DartStrategy implements IStrategy {
     required this.parameters,
     DateTime? createdAt,
     DateTime? updatedAt,
-  })  : createdAt = createdAt ?? DateTime.now(),
-        updatedAt = updatedAt ?? DateTime.now();
+  }) : createdAt = createdAt ?? DateTime.now(),
+       updatedAt = updatedAt ?? DateTime.now();
 
   @override
   List<StrategySignal> execute({
@@ -103,10 +103,7 @@ class DartStrategy implements IStrategy {
   }) {
     // Built-in stratejiler - doğrudan StrategyEngine'den çalıştır
     if (source == StrategySource.builtin) {
-      final config = StrategyConfig(
-        strategyType: id,
-        params: params,
-      );
+      final config = StrategyConfig(strategyType: id, params: params);
       return StrategyEngine.runStrategy(candles, config);
     }
 
@@ -146,6 +143,7 @@ class DartStrategy implements IStrategy {
     return StrategyEngine.runStrategy(candles, config);
   }
 
+  @override
   IStrategy copyWith({
     String? id,
     String? name,
@@ -211,7 +209,9 @@ class DartStrategy implements IStrategy {
 
       print('✅ ${parameters.length} parametre bulundu');
       for (var param in parameters) {
-        print('  - ${param.displayName}: ${param.defaultValue} (${param.type})');
+        print(
+          '  - ${param.displayName}: ${param.defaultValue} (${param.type})',
+        );
       }
     }
 
@@ -219,7 +219,9 @@ class DartStrategy implements IStrategy {
       id: json['id'],
       name: json['name'],
       description: json['description'],
-      source: json['source'] == 'user' ? StrategySource.user : StrategySource.builtin,
+      source: json['source'] == 'user'
+          ? StrategySource.user
+          : StrategySource.builtin,
       category: json['category'],
       tags: List<String>.from(json['tags'] ?? []),
       defaultParams: defaultParams,

@@ -51,6 +51,8 @@ dependencies:
   google_generative_ai: ^0.4.7  # Gemini AI için
   flutter_markdown: ^0.7.4+1  # Markdown görüntüleme için
   url_launcher: ^6.3.1  # Link açma için
+  google_mobile_ads: ^5.2.0  # AdMob reklamları için
+  in_app_purchase: ^3.2.0  # Uygulama içi satın alma için
 
 
 dev_dependencies:
@@ -110,4 +112,4 @@ flutter_launcher_icons:
   image_path: "assets/images/app_icon.png"
     # Adaptive Icon Desteği (Android için önerilir)
   adaptive_icon_foreground: "assets/images/app_icon.png"
-  daptive_icon_background: "#FFFFFF" # Veya bir renk kodu ya da arka plan görseli yolu
+  adaptive_icon_background: "#FFFFFF" # Veya bir renk kodu ya da arka plan görseli yolu

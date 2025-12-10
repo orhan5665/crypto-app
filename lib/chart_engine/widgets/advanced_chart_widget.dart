@@ -17,7 +17,7 @@ class AdvancedChartWidget extends StatefulWidget {
   final VoidCallback? onScrollNearStart;
 
   const AdvancedChartWidget({
-    Key? key,
+    super.key,
     required this.candles,
     this.indicators = const [],
     this.signals = const [],
@@ -26,7 +26,7 @@ class AdvancedChartWidget extends StatefulWidget {
     this.backgroundColor = const Color(0xFF1A1A1A),
     this.onDoubleTap,
     this.onScrollNearStart,
-  }) : super(key: key);
+  });
 
   @override
   State<AdvancedChartWidget> createState() => _AdvancedChartWidgetState();

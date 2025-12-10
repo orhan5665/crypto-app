@@ -9,10 +9,7 @@ import '../utils/backend_strategy_parser.dart';
 class StrategyMetadataCard extends StatelessWidget {
   final IStrategy strategy;
 
-  const StrategyMetadataCard({
-    Key? key,
-    required this.strategy,
-  }) : super(key: key);
+  const StrategyMetadataCard({super.key, required this.strategy});
 
   @override
   Widget build(BuildContext context) {
@@ -73,10 +70,7 @@ class StrategyMetadataCard extends StatelessWidget {
                   const SizedBox(width: 8),
                   Text(
                     'Güven Seviyesi:',
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: 14,
-                    ),
+                    style: TextStyle(color: Colors.white70, fontSize: 14),
                   ),
                   const SizedBox(width: 8),
                   Container(
@@ -193,13 +187,7 @@ class StrategyMetadataCard extends StatelessWidget {
         children: [
           Icon(icon, color: color, size: 16),
           const SizedBox(height: 4),
-          Text(
-            label,
-            style: TextStyle(
-              color: Colors.white54,
-              fontSize: 11,
-            ),
-          ),
+          Text(label, style: TextStyle(color: Colors.white54, fontSize: 11)),
           const SizedBox(height: 2),
           Text(
             value,

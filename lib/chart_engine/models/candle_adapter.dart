@@ -1,4 +1,6 @@
 /// Adapter to convert between app's CandleData and chart engine's Candle
+library;
+
 import '../../models.dart' as app;
 import 'candle.dart' as chart;
 
@@ -19,6 +21,8 @@ extension CandleDataToChartCandle on app.CandleData {
 extension CandleDataListToChartCandleList on List<app.CandleData> {
   /// Convert list of CandleData to list of chart Candles
   List<chart.Candle> toChartCandles({double defaultVolume = 0.0}) {
-    return map((candle) => candle.toChartCandle(volume: defaultVolume)).toList();
+    return map(
+      (candle) => candle.toChartCandle(volume: defaultVolume),
+    ).toList();
   }
 }

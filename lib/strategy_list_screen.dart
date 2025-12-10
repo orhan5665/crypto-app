@@ -1,18 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'advanced_strategy_editor_screen.dart';
 import 'mobile_strategy_editor_screen.dart';
 import 'trading_bot_service.dart';
-import 'background_task_handler.dart';
 import 'package:crypto_app/services/strategy_manager.dart';
 import 'package:crypto_app/models/strategy_interface.dart';
 import 'package:crypto_app/models.dart';
-import 'active_strategies_screen.dart';
-import 'parameter_optimizer.dart';
+import 'package:crypto_app/services/ad_service.dart';
 
 class StrategyListScreen extends StatefulWidget {
-  const StrategyListScreen({super.key});
+  final TabController? tabController;
+
+  const StrategyListScreen({super.key, this.tabController});
 
   @override
   State<StrategyListScreen> createState() => _StrategyListScreenState();
@@ -29,8 +29,8 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Consumer2<StrategyManager, TradingBotService>(
-      builder: (context, strategyManager, tradingService, child) {
+    return Consumer3<StrategyManager, TradingBotService, AdService>(
+      builder: (context, strategyManager, tradingService, adService, child) {
         final strategies = _getFilteredStrategies(strategyManager);
 
         // ✅ PERFORMANS: shrinkWrap kaldırıldı, Column+Expanded kullanıldı
@@ -41,8 +41,19 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
             Expanded(
               child: strategies.isEmpty
                   ? _buildEmptyState()
-                  : _buildStrategyList(strategies, strategyManager, tradingService),
+                  : _buildStrategyList(
+                      strategies,
+                      strategyManager,
+                      tradingService,
+                    ),
             ),
+            if (!adService.adsRemoved && adService.strategyListBanner != null)
+              Container(
+                height: 60,
+                alignment: Alignment.center,
+                color: const Color(0xFF1e222d),
+                child: AdWidget(ad: adService.strategyListBanner!),
+              ),
           ],
         );
       },
@@ -60,9 +71,7 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
     return Container(
       decoration: const BoxDecoration(
         color: Color(0xFF1e222d),
-        border: Border(
-          bottom: BorderSide(color: Colors.white12, width: 1),
-        ),
+        border: Border(bottom: BorderSide(color: Colors.white12, width: 1)),
       ),
       child: Column(
         children: [
@@ -122,7 +131,8 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.end, // Butonları sağa hizala
+                mainAxisAlignment:
+                    MainAxisAlignment.end, // Butonları sağa hizala
                 children: [
                   // Yeni Strateji butonu
                   _buildCompactActionButton(
@@ -131,20 +141,6 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
                     label: 'Yeni Strateji',
                     subtitle: 'Oluştur',
                     color: Colors.blue,
-                  ),
-                  const SizedBox(width: 8),
-                  // Aktif Stratejiler butonu
-                  _buildCompactActionButton(
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (context) => const ActiveStrategiesScreen()),
-                      );
-                    },
-                    icon: Icons.play_circle_outline,
-                    label: 'Aktif Stratejiler',
-                    subtitle: 'Görüntüle',
-                    color: Colors.green,
                   ),
                 ],
               ),
@@ -168,13 +164,17 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
       style: TextButton.styleFrom(
         backgroundColor: color.withOpacity(0.1),
         foregroundColor: color,
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10), // Daha kompakt
+        padding: const EdgeInsets.symmetric(
+          vertical: 8,
+          horizontal: 10,
+        ), // Daha kompakt
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(8),
           side: BorderSide(color: color.withOpacity(0.3)),
         ),
         minimumSize: Size.zero, // Minimum boyutu sıfırla
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap, // Tıklama alanını küçült
+        tapTargetSize:
+            MaterialTapTargetSize.shrinkWrap, // Tıklama alanını küçült
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -183,12 +183,18 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
           const SizedBox(height: 2),
           Text(
             label,
-            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600), // Yazıyı küçült
+            style: const TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+            ), // Yazıyı küçült
             textAlign: TextAlign.center,
           ),
           Text(
             subtitle,
-            style: TextStyle(fontSize: 8, color: color.withOpacity(0.7)), // Yazıyı daha da küçült
+            style: TextStyle(
+              fontSize: 8,
+              color: color.withOpacity(0.7),
+            ), // Yazıyı daha da küçült
           ),
         ],
       ),
@@ -202,9 +208,7 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: const BoxDecoration(
         color: Color(0xFF1e222d),
-        border: Border(
-          bottom: BorderSide(color: Colors.white12),
-        ),
+        border: Border(bottom: BorderSide(color: Colors.white12)),
       ),
       child: Row(
         children: [
@@ -220,7 +224,10 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
                 prefixIcon: const Icon(Icons.search, size: 20),
                 filled: true,
                 fillColor: const Color(0xFF131722),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
                   borderSide: BorderSide.none,
@@ -256,7 +263,11 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
     );
   }
 
-  Widget _buildStrategyList(List<IStrategy> strategies, StrategyManager strategyManager, TradingBotService tradingService) {
+  Widget _buildStrategyList(
+    List<IStrategy> strategies,
+    StrategyManager strategyManager,
+    TradingBotService tradingService,
+  ) {
     // ✅ PERFORMANS İYİLEŞTİRME: FutureBuilder'ı liste seviyesinde çağır (her card için değil!)
     return FutureBuilder<List<ActiveStrategyConfig>>(
       future: tradingService.getActiveStrategies(),
@@ -270,7 +281,7 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
           itemBuilder: (context, index) {
             final strategy = strategies[index];
             final isRunningThisStrategy = activeStrategies.any(
-              (s) => s.strategyType == strategy.id && s.isEnabled
+              (s) => s.strategyType == strategy.id && s.isEnabled,
             );
 
             return _buildStrategyCard(
@@ -320,7 +331,9 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
         side: BorderSide(
           color: isActive
               ? Colors.green
-              : (strategy.source == StrategySource.builtin ? Colors.blue.withOpacity(0.3) : Colors.white12),
+              : (strategy.source == StrategySource.builtin
+                    ? Colors.blue.withOpacity(0.3)
+                    : Colors.white12),
           width: isActive ? 2 : 1,
         ),
       ),
@@ -355,7 +368,10 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
                           if (isActive) ...[
                             const SizedBox(width: 8),
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
                               decoration: BoxDecoration(
                                 color: Colors.green.withOpacity(0.2),
                                 borderRadius: BorderRadius.circular(4),
@@ -364,7 +380,11 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
                               child: const Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(Icons.check_circle, size: 12, color: Colors.green),
+                                  Icon(
+                                    Icons.check_circle,
+                                    size: 12,
+                                    color: Colors.green,
+                                  ),
                                   SizedBox(width: 4),
                                   Text(
                                     'AKTİF',
@@ -381,7 +401,10 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
                           if (strategy.source == StrategySource.builtin) ...[
                             const SizedBox(width: 8),
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
                               decoration: BoxDecoration(
                                 color: Colors.blue.withOpacity(0.2),
                                 borderRadius: BorderRadius.circular(4),
@@ -414,6 +437,9 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
                 ),
               ],
             ),
+            // Test sonucu özeti
+            if (_buildTestSummary(strategy, tradingService) != null)
+              _buildTestSummary(strategy, tradingService)!,
             if (strategy.tags.isNotEmpty) ...[
               const SizedBox(height: 12),
               Wrap(
@@ -421,7 +447,10 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
                 runSpacing: 6,
                 children: strategy.tags.map((tag) {
                   return Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.white.withOpacity(0.1),
                       borderRadius: BorderRadius.circular(4),
@@ -439,64 +468,47 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
             ],
             Text(
               'updated: ${_formatDate(strategy.updatedAt)}',
-              style: const TextStyle(
-                fontSize: 10,
-                color: Colors.white38,
-              ),
+              style: const TextStyle(fontSize: 10, color: Colors.white38),
               overflow: TextOverflow.ellipsis,
               maxLines: 2,
             ),
             const SizedBox(height: 12),
             const Divider(height: 1, color: Colors.white12),
             const SizedBox(height: 12),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  _buildActionButton(
-                    icon: isRunningThisStrategy ? Icons.settings : Icons.play_arrow,
-                    label: isRunningThisStrategy ? 'Yönet' : 'Çalıştır',
-                    color: isRunningThisStrategy ? Colors.orange : Colors.green,
-                    onPressed: () => isRunningThisStrategy
-                        ? _manageActiveStrategies()
-                        : _runStrategy(strategy, tradingService),
-                  ),
-                  const SizedBox(width: 8),
-                  _buildActionButton(
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: _buildActionButton(
                     icon: Icons.science,
                     label: 'Test Et',
-                    color: Colors.orange,
-                    onPressed: () => _testStrategy(strategy),
+                    color: Colors.green,
+                    onPressed: () => _testStrategy(strategy, tradingService),
                   ),
-                  const SizedBox(width: 8),
-                  _buildActionButton(
-                    icon: Icons.auto_awesome,
-                    label: 'Optimize Et',
-                    color: Colors.purple,
-                    onPressed: () => _optimizeStrategy(strategy),
-                  ),
-                  const SizedBox(width: 8),
-                  _buildActionButton(
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _buildActionButton(
                     icon: Icons.edit,
                     label: 'Düzenle',
                     color: Colors.blue,
                     onPressed: () => _editStrategy(strategy, strategyManager),
                   ),
-                  if (strategy.source == StrategySource.user) ...[
-                    const SizedBox(width: 8),
-                    IconButton(
-                      icon: const Icon(Icons.delete, size: 18),
-                      onPressed: () => _deleteStrategy(strategy, strategyManager),
-                      tooltip: 'Sil',
-                      color: Colors.red,
-                      style: IconButton.styleFrom(
-                        backgroundColor: Colors.red.withOpacity(0.1),
-                      ),
+                ),
+                if (strategy.source == StrategySource.user) ...[
+                  const SizedBox(width: 12),
+                  IconButton(
+                    icon: const Icon(Icons.delete, size: 20),
+                    onPressed: () => _deleteStrategy(strategy, strategyManager),
+                    tooltip: 'Sil',
+                    color: Colors.red,
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.red.withOpacity(0.1),
+                      padding: const EdgeInsets.all(12),
                     ),
-                  ],
+                  ),
                 ],
-              ),
+              ],
             ),
           ],
         ),
@@ -513,27 +525,129 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
     return TextButton.icon(
       onPressed: onPressed,
       icon: Icon(icon, size: 16, color: color),
-      label: Text(
-        label,
-        style: TextStyle(fontSize: 12, color: color),
-      ),
+      label: Text(label, style: TextStyle(fontSize: 12, color: color)),
       style: TextButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6), // Daha kompakt padding
+        padding: const EdgeInsets.symmetric(
+          horizontal: 8,
+          vertical: 6,
+        ), // Daha kompakt padding
         backgroundColor: color.withOpacity(0.1),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(6),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
         minimumSize: Size.zero, // Minimum boyutu sıfırla
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap, // Tıklama alanını küçült
+        tapTargetSize:
+            MaterialTapTargetSize.shrinkWrap, // Tıklama alanını küçült
       ),
     );
   }
 
-  void _optimizeStrategy(IStrategy strategy) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => ParameterOptimizerScreen(strategy: strategy),
+  /// Test sonucu özeti widget'ı
+  Widget? _buildTestSummary(
+    IStrategy strategy,
+    TradingBotService tradingService,
+  ) {
+    final testResult = tradingService.getTestResultForStrategy(strategy.id);
+    if (testResult == null) return null;
+
+    final performance = testResult.performance;
+    final isProfit = performance.totalNetProfit >= 0;
+    final summaryColor = isProfit ? Colors.green : Colors.red;
+
+    return Container(
+      margin: const EdgeInsets.only(top: 8, bottom: 4),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: summaryColor.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: summaryColor.withOpacity(0.3), width: 1),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            isProfit ? Icons.trending_up : Icons.trending_down,
+            color: summaryColor,
+            size: 16,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Son Test Sonucu',
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: Colors.white.withOpacity(0.7),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      '${testResult.symbol} • ${testResult.interval}',
+                      style: TextStyle(
+                        fontSize: 9,
+                        color: Colors.white.withOpacity(0.5),
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    _buildMetricChip(
+                      'Win Rate',
+                      '${performance.winRate.toStringAsFixed(1)}%',
+                      summaryColor,
+                    ),
+                    _buildMetricChip(
+                      'Getiri',
+                      '${performance.totalReturn >= 0 ? '+' : ''}${performance.totalReturn.toStringAsFixed(1)}%',
+                      summaryColor,
+                    ),
+                    _buildMetricChip(
+                      'İşlem',
+                      '${performance.totalTrades}',
+                      Colors.blue,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Metrik chip widget'ı
+  Widget _buildMetricChip(String label, String value, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.15),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: TextStyle(fontSize: 9, color: Colors.white.withOpacity(0.6)),
+          ),
+          const SizedBox(width: 4),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 9,
+              color: color,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -598,11 +712,7 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(
-            Icons.psychology_outlined,
-            size: 80,
-            color: Colors.white24,
-          ),
+          Icon(Icons.psychology_outlined, size: 80, color: Colors.white24),
           const SizedBox(height: 16),
           const Text(
             'Henüz strateji yok',
@@ -613,9 +723,7 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
-            'Yeni bir strateji oluşturarak başlayın',
-          ),
+          const Text('Yeni bir strateji oluşturarak başlayın'),
         ],
       ),
     );
@@ -624,16 +732,24 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
   List<IStrategy> _getFilteredStrategies(StrategyManager strategyManager) {
     List<IStrategy> strategies = strategyManager.allStrategies;
 
-    if (_cachedStrategies != null && _lastCategory == _selectedCategory && _lastQuery == _searchQuery) {
+    if (_cachedStrategies != null &&
+        _lastCategory == _selectedCategory &&
+        _lastQuery == _searchQuery) {
       return _cachedStrategies!;
     }
 
     if (_selectedCategory != 'Tümü') {
-      strategies = strategies.where((s) => s.category == _selectedCategory).toList();
+      strategies = strategies
+          .where((s) => s.category == _selectedCategory)
+          .toList();
     }
 
     if (_searchQuery.isNotEmpty) {
-      strategies = strategies.where((s) => s.name.toLowerCase().contains(_searchQuery.toLowerCase())).toList();
+      strategies = strategies
+          .where(
+            (s) => s.name.toLowerCase().contains(_searchQuery.toLowerCase()),
+          )
+          .toList();
     }
 
     _cachedStrategies = strategies;
@@ -672,7 +788,11 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
             initialCode: (strategy as DartStrategy).code,
             strategyName: strategy.name,
             onSave: (String name, String code) {
-              strategyManager.updateStrategy(strategy.id, name: name, code: code);
+              strategyManager.updateStrategy(
+                strategy.id,
+                name: name,
+                code: code,
+              );
             },
           ),
         ),
@@ -680,12 +800,17 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
     }
   }
 
-  Future<void> _deleteStrategy(IStrategy strategy, StrategyManager strategyManager) async {
+  Future<void> _deleteStrategy(
+    IStrategy strategy,
+    StrategyManager strategyManager,
+  ) async {
     final bool? confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Stratejiyi Sil'),
-        content: Text('${strategy.name} stratejisini silmek istediğinizden emin misiniz?'),
+        content: Text(
+          '${strategy.name} stratejisini silmek istediğinizden emin misiniz?',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -706,34 +831,37 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
         _cachedStrategies = null; // Cache'i temizle
       });
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${strategy.name} silindi.')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('${strategy.name} silindi.')));
       }
     }
   }
 
-  void _testStrategy(IStrategy strategy) {
-    // TODO: Implement strategy testing logic
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('${strategy.name} test ediliyor (simüle edildi).')),
-    );
-  }
+  void _testStrategy(
+    IStrategy strategy,
+    TradingBotService tradingService,
+  ) async {
+    // Stratejiyi seç
+    tradingService.selectStrategy(strategy.id);
 
-  void _runStrategy(IStrategy strategy, TradingBotService tradingService) async {
-    // TODO: Implement logic to run the strategy
-    await tradingService.runStrategy(strategy);
-    if (mounted) {
+    // Kısa bir gecikme ile trading tab'ına geç
+    await Future.delayed(const Duration(milliseconds: 300));
+
+    // Trading tab'ına geç (index 0)
+    if (mounted && widget.tabController != null) {
+      widget.tabController!.animateTo(0);
+
+      // Bildirim göster
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${strategy.name} çalıştırıldı.')),
+        SnackBar(
+          content: Text(
+            '${strategy.name} test için hazırlandı. BACKTEST butonuna basın.',
+          ),
+          duration: const Duration(seconds: 3),
+          backgroundColor: Colors.green,
+        ),
       );
     }
-  }
-
-  void _manageActiveStrategies() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (context) => const ActiveStrategiesScreen()),
-    );
   }
 }

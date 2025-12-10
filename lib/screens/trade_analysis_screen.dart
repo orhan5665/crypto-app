@@ -6,7 +6,7 @@ import 'package:crypto_app/widgets/trade_list_widget.dart';
 
 /// İşlem analiz ekranı - Detaylı trade listesi ve export
 class TradeAnalysisScreen extends StatelessWidget {
-  const TradeAnalysisScreen({Key? key}) : super(key: key);
+  const TradeAnalysisScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -48,26 +48,16 @@ class TradeAnalysisScreen extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(
-            Icons.analytics_outlined,
-            size: 80,
-            color: Colors.grey[400],
-          ),
+          Icon(Icons.analytics_outlined, size: 80, color: Colors.grey[400]),
           const SizedBox(height: 16),
           Text(
             'Henüz backtest yapılmadı',
-            style: TextStyle(
-              fontSize: 18,
-              color: Colors.grey[600],
-            ),
+            style: TextStyle(fontSize: 18, color: Colors.grey[600]),
           ),
           const SizedBox(height: 8),
           Text(
             'Grafik sekmesinden backtest çalıştırın',
-            style: TextStyle(
-              fontSize: 14,
-              color: Colors.grey[500],
-            ),
+            style: TextStyle(fontSize: 14, color: Colors.grey[500]),
           ),
         ],
       ),
@@ -90,16 +80,13 @@ class TradeAnalysisScreen extends StatelessWidget {
                 Text(
                   'Performans Özeti',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 const Spacer(),
                 Text(
                   '${report.totalTrades} işlem',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Colors.grey[400],
-                  ),
+                  style: TextStyle(fontSize: 12, color: Colors.grey[400]),
                 ),
               ],
             ),
@@ -147,13 +134,7 @@ class TradeAnalysisScreen extends StatelessWidget {
   ) {
     return Column(
       children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 11,
-            color: Colors.grey[400],
-          ),
-        ),
+        Text(label, style: TextStyle(fontSize: 11, color: Colors.grey[400])),
         const SizedBox(height: 4),
         Text(
           value,
@@ -190,10 +171,7 @@ class TradeAnalysisScreen extends StatelessWidget {
               Expanded(
                 child: Text(
                   label,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Colors.grey[700],
-                  ),
+                  style: TextStyle(fontSize: 12, color: Colors.grey[700]),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),

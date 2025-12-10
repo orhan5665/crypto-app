@@ -26,9 +26,10 @@ class BacktestEngine {
   BacktestEngine({
     this.initialCapital = 10000.0,
     RiskManager? riskManager,
-    this.slippagePercent = 0.05,         // ✅ %0.05 slippage (daha gerçekçi)
-    this.commissionPercent = 0.04,       // ✅ %0.04 komisyon (Binance Futures taker fee)
-    this.positionSizePercent = 100.0,    // Sermayenin %100'ü (kaldıraçsız)
+    this.slippagePercent = 0.05, // ✅ %0.05 slippage (daha gerçekçi)
+    this.commissionPercent =
+        0.04, // ✅ %0.04 komisyon (Binance Futures taker fee)
+    this.positionSizePercent = 100.0, // Sermayenin %100'ü (kaldıraçsız)
   }) : riskManager = riskManager ?? RiskManager();
 
   // ============================================
@@ -59,10 +60,7 @@ class BacktestEngine {
         print('⚪ BacktestEngine: Default params kullanılıyor');
       }
 
-      final signals = strategy.execute(
-        candles: candles,
-        params: params,
-      );
+      final signals = strategy.execute(candles: candles, params: params);
 
       ErrorHandler.logInfo(
         '${signals.length} sinyal üretildi',
@@ -95,13 +93,17 @@ class BacktestEngine {
       final signalData = _convertToSignalData(signals, candles);
 
       // 6. Sonuçları döndür
-      final completedTrades = trades.map((t) => CompletedTrade(
-        entryTime: t.entryTime,
-        entryPrice: t.entryPrice,
-        exitTime: t.exitTime,
-        exitPrice: t.exitPrice,
-        size: t.size,
-      )).toList();
+      final completedTrades = trades
+          .map(
+            (t) => CompletedTrade(
+              entryTime: t.entryTime,
+              entryPrice: t.entryPrice,
+              exitTime: t.exitTime,
+              exitPrice: t.exitPrice,
+              size: t.size,
+            ),
+          )
+          .toList();
 
       final result = BacktestResult(
         strategy: strategy,
@@ -157,27 +159,44 @@ class BacktestEngine {
             // ✅ FIX: SL/TP'de de slippage uygula (stop-market order simülasyonu)
             exitPrice = _calculateExitPrice(position.stopLoss!, position.type);
             exitReason = 'stop_loss';
-          } else if (position.takeProfit != null && candle.high >= position.takeProfit!) {
+          } else if (position.takeProfit != null &&
+              candle.high >= position.takeProfit!) {
             shouldClose = true;
             // ✅ FIX: SL/TP'de de slippage uygula (limit order kayması)
-            exitPrice = _calculateExitPrice(position.takeProfit!, position.type);
+            exitPrice = _calculateExitPrice(
+              position.takeProfit!,
+              position.type,
+            );
             exitReason = 'take_profit';
-          } else if (signals.any((s) => s.timestamp == candle.timestamp.millisecondsSinceEpoch && s.type == 'sell')) {
+          } else if (signals.any(
+            (s) =>
+                s.timestamp == candle.timestamp.millisecondsSinceEpoch &&
+                s.type == 'sell',
+          )) {
             shouldClose = true;
             exitPrice = _calculateExitPrice(candle.close, position.type);
           }
-        } else { // Short position
+        } else {
+          // Short position
           if (position.stopLoss != null && candle.high >= position.stopLoss!) {
             shouldClose = true;
             // ✅ FIX: SL/TP'de de slippage uygula (stop-market order simülasyonu)
             exitPrice = _calculateExitPrice(position.stopLoss!, position.type);
             exitReason = 'stop_loss';
-          } else if (position.takeProfit != null && candle.low <= position.takeProfit!) {
+          } else if (position.takeProfit != null &&
+              candle.low <= position.takeProfit!) {
             shouldClose = true;
             // ✅ FIX: SL/TP'de de slippage uygula (limit order kayması)
-            exitPrice = _calculateExitPrice(position.takeProfit!, position.type);
+            exitPrice = _calculateExitPrice(
+              position.takeProfit!,
+              position.type,
+            );
             exitReason = 'take_profit';
-          } else if (signals.any((s) => s.timestamp == candle.timestamp.millisecondsSinceEpoch && s.type == 'buy')) {
+          } else if (signals.any(
+            (s) =>
+                s.timestamp == candle.timestamp.millisecondsSinceEpoch &&
+                s.type == 'buy',
+          )) {
             shouldClose = true;
             exitPrice = _calculateExitPrice(candle.close, position.type);
           }
@@ -185,25 +204,34 @@ class BacktestEngine {
 
         if (shouldClose) {
           final exitCommission = _calculateCommission(exitPrice, position.size);
-          final grossPnl = (exitPrice - position.entryPrice) * (position.type == 'long' ? 1 : -1) * position.size;
-          final entryCommission = _calculateCommission(position.entryPrice, position.size);
+          final grossPnl =
+              (exitPrice - position.entryPrice) *
+              (position.type == 'long' ? 1 : -1) *
+              position.size;
+          final entryCommission = _calculateCommission(
+            position.entryPrice,
+            position.size,
+          );
           final netPnl = grossPnl - entryCommission - exitCommission;
 
           currentCapital += netPnl;
 
-          trades.add(PaperTrade(
-            id: 'trade_${trades.length}',
-            symbol: symbol,
-            type: position.type,
-            entryPrice: position.entryPrice,
-            exitPrice: exitPrice,
-            size: position.size,
-            entryTime: position.entryTime,
-            exitTime: candle.timestamp,
-            pnl: netPnl,
-            pnlPercent: (netPnl / (position.entryPrice * position.size)) * 100,
-            exitReason: exitReason,
-          ));
+          trades.add(
+            PaperTrade(
+              id: 'trade_${trades.length}',
+              symbol: symbol,
+              type: position.type,
+              entryPrice: position.entryPrice,
+              exitPrice: exitPrice,
+              size: position.size,
+              entryTime: position.entryTime,
+              exitTime: candle.timestamp,
+              pnl: netPnl,
+              pnlPercent:
+                  (netPnl / (position.entryPrice * position.size)) * 100,
+              exitReason: exitReason,
+            ),
+          );
           position = null;
         }
       }
@@ -220,10 +248,16 @@ class BacktestEngine {
 
         if (signal.type.isNotEmpty) {
           // Bu mumun OPEN fiyatından giriş yap (gerçekçi senaryo)
-          final positionSize = _calculatePositionSize(currentCapital, candle.open);
+          final positionSize = _calculatePositionSize(
+            currentCapital,
+            candle.open,
+          );
           if (positionSize > 0) {
             final entryPrice = _calculateEntryPrice(candle.open, signal.type);
-            final entryCommission = _calculateCommission(entryPrice, positionSize);
+            final entryCommission = _calculateCommission(
+              entryPrice,
+              positionSize,
+            );
 
             position = PaperPosition(
               id: 'pos_$i',
@@ -253,7 +287,8 @@ class BacktestEngine {
   double _calculateEntryPrice(double price, String signalType) {
     final slippage = price * (slippagePercent / 100);
     return signalType == 'buy'
-        ? price + slippage // Long: slippage yukarı
+        ? price +
+              slippage // Long: slippage yukarı
         : price - slippage; // Short: slippage aşağı
   }
 
@@ -261,7 +296,8 @@ class BacktestEngine {
   double _calculateExitPrice(double price, String positionType) {
     final slippage = price * (slippagePercent / 100);
     return positionType == 'long'
-        ? price - slippage // Long kapanış: slippage aşağı
+        ? price -
+              slippage // Long kapanış: slippage aşağı
         : price + slippage; // Short kapanış: slippage yukarı
   }
 
@@ -299,7 +335,10 @@ class BacktestEngine {
       for (final period in emaPeriods) {
         final key = 'EMA_$period';
         final values = TechnicalIndicators.calculateEMA(closePrices, period);
-        indicators[key] = TechnicalIndicators.convertToIndicatorData(candles, values);
+        indicators[key] = TechnicalIndicators.convertToIndicatorData(
+          candles,
+          values,
+        );
         _attachIndicatorToCandles(candles, key, values);
       }
 
@@ -307,28 +346,50 @@ class BacktestEngine {
       if (params.containsKey('rsiPeriod')) {
         final period = params['rsiPeriod'] as int;
         final key = 'RSI_$period';
-        final values = TechnicalIndicators.calculateRSI(closePrices, period: period);
-        indicators[key] = TechnicalIndicators.convertToIndicatorData(candles, values);
+        final values = TechnicalIndicators.calculateRSI(
+          closePrices,
+          period: period,
+        );
+        indicators[key] = TechnicalIndicators.convertToIndicatorData(
+          candles,
+          values,
+        );
         _attachIndicatorToCandles(candles, key, values);
       }
 
       // MACD'yi işle
-      if (params.containsKey('macdFast') && params.containsKey('macdSlow') && params.containsKey('signalPeriod')) {
+      if (params.containsKey('macdFast') &&
+          params.containsKey('macdSlow') &&
+          params.containsKey('signalPeriod')) {
         final fast = params['macdFast'] as int;
         final slow = params['macdSlow'] as int;
         final signal = params['signalPeriod'] as int;
-        final macdData = TechnicalIndicators.calculateMACD(closePrices, fastPeriod: fast, slowPeriod: slow, signalPeriod: signal);
+        final macdData = TechnicalIndicators.calculateMACD(
+          closePrices,
+          fastPeriod: fast,
+          slowPeriod: slow,
+          signalPeriod: signal,
+        );
 
-        final macdKey = 'MACD_${fast}_${slow}';
-        indicators[macdKey] = TechnicalIndicators.convertToIndicatorData(candles, macdData['macd']!);
+        final macdKey = 'MACD_${fast}_$slow';
+        indicators[macdKey] = TechnicalIndicators.convertToIndicatorData(
+          candles,
+          macdData['macd']!,
+        );
         _attachIndicatorToCandles(candles, macdKey, macdData['macd']!);
 
-        final signalKey = 'Signal_${signal}';
-        indicators[signalKey] = TechnicalIndicators.convertToIndicatorData(candles, macdData['signal']!);
+        final signalKey = 'Signal_$signal';
+        indicators[signalKey] = TechnicalIndicators.convertToIndicatorData(
+          candles,
+          macdData['signal']!,
+        );
         _attachIndicatorToCandles(candles, signalKey, macdData['signal']!);
 
-        final histKey = 'Hist_${fast}_${slow}';
-        indicators[histKey] = TechnicalIndicators.convertToIndicatorData(candles, macdData['histogram']!);
+        final histKey = 'Hist_${fast}_$slow';
+        indicators[histKey] = TechnicalIndicators.convertToIndicatorData(
+          candles,
+          macdData['histogram']!,
+        );
         _attachIndicatorToCandles(candles, histKey, macdData['histogram']!);
       }
 
@@ -336,18 +397,31 @@ class BacktestEngine {
       if (params.containsKey('bbPeriod') && params.containsKey('bbStdDev')) {
         final period = params['bbPeriod'] as int;
         final stdDev = params['bbStdDev'] as double;
-        final bbData = TechnicalIndicators.calculateBollingerBands(closePrices, period: period, stdDev: stdDev);
+        final bbData = TechnicalIndicators.calculateBollingerBands(
+          closePrices,
+          period: period,
+          stdDev: stdDev,
+        );
 
-        final upperKey = 'BB_Upper_${period}_${stdDev}';
-        indicators[upperKey] = TechnicalIndicators.convertToIndicatorData(candles, bbData['upper']!);
+        final upperKey = 'BB_Upper_${period}_$stdDev';
+        indicators[upperKey] = TechnicalIndicators.convertToIndicatorData(
+          candles,
+          bbData['upper']!,
+        );
         _attachIndicatorToCandles(candles, upperKey, bbData['upper']!);
 
-        final middleKey = 'BB_Middle_${period}';
-        indicators[middleKey] = TechnicalIndicators.convertToIndicatorData(candles, bbData['middle']!);
+        final middleKey = 'BB_Middle_$period';
+        indicators[middleKey] = TechnicalIndicators.convertToIndicatorData(
+          candles,
+          bbData['middle']!,
+        );
         _attachIndicatorToCandles(candles, middleKey, bbData['middle']!);
 
-        final lowerKey = 'BB_Lower_${period}_${stdDev}';
-        indicators[lowerKey] = TechnicalIndicators.convertToIndicatorData(candles, bbData['lower']!);
+        final lowerKey = 'BB_Lower_${period}_$stdDev';
+        indicators[lowerKey] = TechnicalIndicators.convertToIndicatorData(
+          candles,
+          bbData['lower']!,
+        );
         _attachIndicatorToCandles(candles, lowerKey, bbData['lower']!);
       }
 
@@ -356,7 +430,10 @@ class BacktestEngine {
       for (final period in smaPeriods) {
         final key = 'SMA_$period';
         final values = TechnicalIndicators.calculateSMA(closePrices, period);
-        indicators[key] = TechnicalIndicators.convertToIndicatorData(candles, values);
+        indicators[key] = TechnicalIndicators.convertToIndicatorData(
+          candles,
+          values,
+        );
         _attachIndicatorToCandles(candles, key, values);
       }
 
@@ -364,26 +441,44 @@ class BacktestEngine {
       if (params.containsKey('atrPeriod')) {
         final period = params['atrPeriod'] as int;
         final key = 'ATR_$period';
-        final values = TechnicalIndicators.calculateATR(candles, period: period);
-        indicators[key] = TechnicalIndicators.convertToIndicatorData(candles, values);
+        final values = TechnicalIndicators.calculateATR(
+          candles,
+          period: period,
+        );
+        indicators[key] = TechnicalIndicators.convertToIndicatorData(
+          candles,
+          values,
+        );
         _attachIndicatorToCandles(candles, key, values);
       }
 
       // ADX'i işle (ADX, +DI, -DI bileşenleri)
       if (params.containsKey('adxPeriod')) {
         final period = params['adxPeriod'] as int;
-        final adxData = TechnicalIndicators.calculateADX(candles, period: period);
+        final adxData = TechnicalIndicators.calculateADX(
+          candles,
+          period: period,
+        );
 
         final adxKey = 'ADX_$period';
-        indicators[adxKey] = TechnicalIndicators.convertToIndicatorData(candles, adxData['adx']!);
+        indicators[adxKey] = TechnicalIndicators.convertToIndicatorData(
+          candles,
+          adxData['adx']!,
+        );
         _attachIndicatorToCandles(candles, adxKey, adxData['adx']!);
 
         final plusDIKey = 'PlusDI_$period';
-        indicators[plusDIKey] = TechnicalIndicators.convertToIndicatorData(candles, adxData['plusDI']!);
+        indicators[plusDIKey] = TechnicalIndicators.convertToIndicatorData(
+          candles,
+          adxData['plusDI']!,
+        );
         _attachIndicatorToCandles(candles, plusDIKey, adxData['plusDI']!);
 
         final minusDIKey = 'MinusDI_$period';
-        indicators[minusDIKey] = TechnicalIndicators.convertToIndicatorData(candles, adxData['minusDI']!);
+        indicators[minusDIKey] = TechnicalIndicators.convertToIndicatorData(
+          candles,
+          adxData['minusDI']!,
+        );
         _attachIndicatorToCandles(candles, minusDIKey, adxData['minusDI']!);
       }
 
@@ -391,17 +486,26 @@ class BacktestEngine {
       if (params.containsKey('stochPeriod')) {
         final kPeriod = params['stochPeriod'] as int? ?? 14;
         final dPeriod = params['stochDPeriod'] as int? ?? 3;
-        final stochData = TechnicalIndicators.calculateStochastic(candles, kPeriod: kPeriod, dPeriod: dPeriod);
+        final stochData = TechnicalIndicators.calculateStochastic(
+          candles,
+          kPeriod: kPeriod,
+          dPeriod: dPeriod,
+        );
 
         final kKey = 'Stoch_K_$kPeriod';
-        indicators[kKey] = TechnicalIndicators.convertToIndicatorData(candles, stochData['k']!);
+        indicators[kKey] = TechnicalIndicators.convertToIndicatorData(
+          candles,
+          stochData['k']!,
+        );
         _attachIndicatorToCandles(candles, kKey, stochData['k']!);
 
         final dKey = 'Stoch_D_$dPeriod';
-        indicators[dKey] = TechnicalIndicators.convertToIndicatorData(candles, stochData['d']!);
+        indicators[dKey] = TechnicalIndicators.convertToIndicatorData(
+          candles,
+          stochData['d']!,
+        );
         _attachIndicatorToCandles(candles, dKey, stochData['d']!);
       }
-
     } catch (e, stackTrace) {
       ErrorHandler.logError(
         'Dinamik gösterge hesaplama hatası',
@@ -415,7 +519,10 @@ class BacktestEngine {
   }
 
   /// Parametrelerden gösterge periyotlarını bulur
-  Set<int> _findIndicatorPeriods(Map<String, dynamic> params, List<String> keywords) {
+  Set<int> _findIndicatorPeriods(
+    Map<String, dynamic> params,
+    List<String> keywords,
+  ) {
     final periods = <int>{};
     params.forEach((key, value) {
       if (value is int) {
@@ -444,7 +551,11 @@ class BacktestEngine {
   }
 
   /// Hesaplanan gösterge değerlerini mum verilerine ekler
-  void _attachIndicatorToCandles(List<CandleData> candles, String key, List<double?> values) {
+  void _attachIndicatorToCandles(
+    List<CandleData> candles,
+    String key,
+    List<double?> values,
+  ) {
     for (int i = 0; i < candles.length; i++) {
       if (values[i] != null) {
         candles[i].indicators[key] = values[i]!;
@@ -461,23 +572,21 @@ class BacktestEngine {
 
     for (var signal in signals) {
       // Sinyale karşılık gelen mumu bul
-      final candle = candles.where((c) =>
-        c.timestamp.millisecondsSinceEpoch == signal.timestamp
-      ).firstOrNull;
+      final candle = candles
+          .where((c) => c.timestamp.millisecondsSinceEpoch == signal.timestamp)
+          .firstOrNull;
 
       if (candle != null) {
-        final signalType = signal.type == 'buy' ? SignalType.buy : SignalType.sell;
+        final signalType = signal.type == 'buy'
+            ? SignalType.buy
+            : SignalType.sell;
 
         // Alım sinyalleri mumun altında, satım sinyalleri mumun üstünde göster
         final price = signal.type == 'buy'
             ? candle.low * 0.99
             : candle.high * 1.01;
 
-        signalData.add(SignalData(
-          candle.timestamp,
-          price,
-          signalType,
-        ));
+        signalData.add(SignalData(candle.timestamp, price, signalType));
       }
     }
 

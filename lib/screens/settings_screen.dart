@@ -2,9 +2,13 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:crypto_app/trading_bot_service.dart';
 import 'package:crypto_app/strategy_storage_service.dart';
 import 'package:crypto_app/services/binance_futures_service.dart';
+import 'package:crypto_app/services/language_service.dart';
+import 'package:crypto_app/services/ad_service.dart';
+import 'package:crypto_app/services/purchase_service.dart';
 import 'package:crypto_app/screens/api_key_manager_screen.dart';
 import 'package:crypto_app/active_strategies_screen.dart';
 import 'package:crypto_app/screens/binance_futures_settings_screen.dart';
@@ -31,47 +35,86 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
-    return Consumer2<TradingBotService, StrategyStorageService>(
-      builder: (context, botService, strategyService, child) {
-        return SingleChildScrollView(
-          padding: EdgeInsets.symmetric(
-            horizontal: ResponsiveSpacing.horizontalPadding(context),
-            vertical: ResponsiveSpacing.verticalPadding(context),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // 1. API Key Section
-              _buildApiKeySection(context),
+    return Consumer4<
+      TradingBotService,
+      StrategyStorageService,
+      AdService,
+      PurchaseService
+    >(
+      builder:
+          (
+            context,
+            botService,
+            strategyService,
+            adService,
+            purchaseService,
+            child,
+          ) {
+            return SingleChildScrollView(
+              padding: EdgeInsets.symmetric(
+                horizontal: ResponsiveSpacing.horizontalPadding(context),
+                vertical: ResponsiveSpacing.verticalPadding(context),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // 1. API Key Section
+                  _buildApiKeySection(context),
 
-              SizedBox(height: ResponsiveSpacing.sectionSpacing(context)),
+                  SizedBox(height: ResponsiveSpacing.sectionSpacing(context)),
 
-              // 2. Backtest History Section
-              _buildBacktestHistorySection(context),
+                  // 2. Backtest History Section
+                  _buildBacktestHistorySection(context),
 
-              SizedBox(height: ResponsiveSpacing.sectionSpacing(context)),
+                  SizedBox(height: ResponsiveSpacing.sectionSpacing(context)),
 
-              // 2.5. Tutorial Reset Section
-              _buildTutorialResetSection(context),
+                  // 2.5. Tutorial Reset Section
+                  _buildTutorialResetSection(context),
 
-              SizedBox(height: ResponsiveSpacing.sectionSpacing(context)),
+                  SizedBox(height: ResponsiveSpacing.sectionSpacing(context)),
 
-              // 3. Backtest Settings Section
-              _buildBacktestSettingsSection(botService),
+                  // 2.6. Language Settings Section
+                  _buildLanguageSection(context),
 
-              SizedBox(height: ResponsiveSpacing.sectionSpacing(context)),
+                  SizedBox(height: ResponsiveSpacing.sectionSpacing(context)),
 
-              // 4. Binance Futures API Section
-              _buildBinanceApiSection(context),
+                  // 3. Backtest Settings Section
+                  _buildBacktestSettingsSection(botService),
 
-              SizedBox(height: ResponsiveSpacing.sectionSpacing(context)),
+                  SizedBox(height: ResponsiveSpacing.sectionSpacing(context)),
 
-              // 5. Background Tasks Section
-              _buildBackgroundTasksSection(context, botService, strategyService),
-            ],
-          ),
-        );
-      },
+                  // 4. Binance Futures API Section
+                  _buildBinanceApiSection(context),
+
+                  SizedBox(height: ResponsiveSpacing.sectionSpacing(context)),
+
+                  // 5. Background Tasks Section
+                  _buildBackgroundTasksSection(
+                    context,
+                    botService,
+                    strategyService,
+                  ),
+
+                  SizedBox(height: ResponsiveSpacing.sectionSpacing(context)),
+
+                  // 6. Remove Ads Section (if not purchased)
+                  if (!purchaseService.isPurchased)
+                    _buildRemoveAdsSection(context, purchaseService, adService),
+
+                  // Banner ad at bottom (if ads not removed)
+                  if (!adService.adsRemoved &&
+                      adService.settingsBanner != null) ...[
+                    SizedBox(height: ResponsiveSpacing.sectionSpacing(context)),
+                    Container(
+                      height: 60,
+                      alignment: Alignment.center,
+                      child: AdWidget(ad: adService.settingsBanner!),
+                    ),
+                  ],
+                ],
+              ),
+            );
+          },
     );
   }
 
@@ -182,6 +225,230 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   // ============================================
+  // LANGUAGE SETTINGS SECTION
+  // ============================================
+
+  Widget _buildLanguageSection(BuildContext context) {
+    return Consumer<LanguageService>(
+      builder: (context, languageService, child) {
+        return Card(
+          child: ListTile(
+            leading: const Icon(Icons.language, color: Colors.blue),
+            title: const Text('Dil / Language'),
+            subtitle: Text(languageService.currentLanguageName),
+            trailing: const Icon(Icons.arrow_forward_ios),
+            onTap: () => _showLanguageDialog(context, languageService),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _showLanguageDialog(
+    BuildContext context,
+    LanguageService languageService,
+  ) async {
+    final selected = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.language, color: Colors.blue),
+            SizedBox(width: 12),
+            Expanded(child: Text('Dil Seçimi / Language Selection')),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: Radio<String>(
+                value: 'tr',
+                groupValue: languageService.currentLocale.languageCode,
+                onChanged: (value) => Navigator.of(context).pop(value),
+              ),
+              title: const Text('Türkçe'),
+              subtitle: const Text('Turkish'),
+              onTap: () => Navigator.of(context).pop('tr'),
+            ),
+            ListTile(
+              leading: Radio<String>(
+                value: 'en',
+                groupValue: languageService.currentLocale.languageCode,
+                onChanged: (value) => Navigator.of(context).pop(value),
+              ),
+              title: const Text('English'),
+              subtitle: const Text('İngilizce'),
+              onTap: () => Navigator.of(context).pop('en'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('İptal / Cancel'),
+          ),
+        ],
+      ),
+    );
+
+    if (selected != null && context.mounted) {
+      await languageService.setLanguage(selected);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              selected == 'tr'
+                  ? '✅ Dil Türkçe olarak ayarlandı'
+                  : '✅ Language set to English',
+            ),
+            duration: const Duration(seconds: 2),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    }
+  }
+
+  // ============================================
+  // REMOVE ADS SECTION
+  // ============================================
+
+  Widget _buildRemoveAdsSection(
+    BuildContext context,
+    PurchaseService purchaseService,
+    AdService adService,
+  ) {
+    return Card(
+      color: Colors.green.withValues(alpha: 0.1),
+      child: ListTile(
+        leading: const Icon(
+          Icons.block_outlined,
+          color: Colors.green,
+          size: 32,
+        ),
+        title: const Text(
+          'Reklamları Kaldır',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        subtitle: Text(
+          purchaseService.removeAdsProduct != null
+              ? 'Tek seferlik ödeme - ${purchaseService.removeAdsProduct!.price}'
+              : 'Tüm reklamları kalıcı olarak kaldır',
+        ),
+        trailing: purchaseService.isLoading
+            ? const SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.arrow_forward_ios, color: Colors.green),
+        onTap: purchaseService.isLoading
+            ? null
+            : () => _showPurchaseDialog(context, purchaseService, adService),
+      ),
+    );
+  }
+
+  Future<void> _showPurchaseDialog(
+    BuildContext context,
+    PurchaseService purchaseService,
+    AdService adService,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.block_outlined, color: Colors.green),
+            SizedBox(width: 12),
+            Expanded(child: Text('Reklamları Kaldır')),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              purchaseService.removeAdsProduct != null
+                  ? 'Fiyat: ${purchaseService.removeAdsProduct!.price}'
+                  : 'Yükleniyor...',
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: Colors.green,
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Bu satın alma ile:',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            const Text('✅ Tüm banner reklamları kaldırılır'),
+            const Text('✅ Tüm interstitial reklamlar kaldırılır'),
+            const Text('✅ Tek seferlik ödeme, ömür boyu geçerli'),
+            const Text('✅ Geliştirmeyi desteklersiniz'),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.blue.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Text(
+                'Not: Satın alma işlemi Google Play Store üzerinden güvenli bir şekilde gerçekleştirilir.',
+                style: TextStyle(fontSize: 12),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('İptal'),
+          ),
+          ElevatedButton(
+            onPressed: purchaseService.removeAdsProduct == null
+                ? null
+                : () => Navigator.of(context).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.green,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Satın Al'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && context.mounted) {
+      // Start purchase
+      final success = await purchaseService.purchaseRemoveAds();
+
+      if (success && context.mounted) {
+        // Wait for purchase to complete
+        await Future.delayed(const Duration(seconds: 1));
+
+        if (purchaseService.isPurchased) {
+          // Remove ads
+          await adService.setAdsRemoved(true);
+
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('✅ Reklamlar kaldırıldı! Teşekkür ederiz!'),
+                backgroundColor: Colors.green,
+                duration: Duration(seconds: 3),
+              ),
+            );
+          }
+        }
+      }
+    }
+  }
+
+  // ============================================
   // BACKTEST SETTINGS SECTION
   // ============================================
 
@@ -199,10 +466,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 SizedBox(width: 8),
                 Text(
                   'Backtest Ayarları',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
               ],
             ),
@@ -414,11 +678,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 value: binanceService.isTradingEnabled,
                                 onChanged: binanceService.isConfigured
                                     ? (value) async {
-                                        await binanceService
-                                            .setTradingEnabled(value);
+                                        await binanceService.setTradingEnabled(
+                                          value,
+                                        );
                                         if (context.mounted) {
-                                          ScaffoldMessenger.of(context)
-                                              .showSnackBar(
+                                          ScaffoldMessenger.of(
+                                            context,
+                                          ).showSnackBar(
                                             SnackBar(
                                               content: Text(
                                                 value
@@ -547,9 +813,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     setState(() {});
                   },
                   icon: Icon(isRunning ? Icons.stop : Icons.play_arrow),
-                  label: Text(
-                    isRunning ? 'Servisi Durdur' : 'Servisi Başlat',
-                  ),
+                  label: Text(isRunning ? 'Servisi Durdur' : 'Servisi Başlat'),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: isRunning ? Colors.red : Colors.green,
                     minimumSize: const Size(double.infinity, 48),

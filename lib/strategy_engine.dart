@@ -30,16 +30,14 @@ class StrategyConfig {
   final String strategyType;
   final Map<String, dynamic> params;
 
-  StrategyConfig({
-    required this.strategyType,
-    required this.params,
-  });
+  StrategyConfig({required this.strategyType, required this.params});
 }
 
 /// Ana strateji motoru - Isolate içinde çalışabilir
 class StrategyEngine {
   /// Dynamic strategy registry - AI tarafından üretilen stratejiler
-  static final Map<String, Function(List<CandleData>, Map<String, dynamic>)> _dynamicStrategies = {};
+  static final Map<String, Function(List<CandleData>, Map<String, dynamic>)>
+  _dynamicStrategies = {};
 
   /// Yeni bir strateji kaydet
   static void registerStrategy(
@@ -69,10 +67,10 @@ class StrategyEngine {
 
   /// Strateji çalıştır
   static List<StrategySignal> runStrategy(
-      List<CandleData> candles,
-      StrategyConfig config,
-      {int startIndex = 0}
-      ) {
+    List<CandleData> candles,
+    StrategyConfig config, {
+    int startIndex = 0,
+  }) {
     // builtin_ prefix'i varsa kaldır (uyumluluk için)
     final strategyType = config.strategyType.replaceFirst('builtin_', '');
 
@@ -83,7 +81,10 @@ class StrategyEngine {
         final processingCandles = startIndex > 0 && startIndex < candles.length
             ? candles.sublist(startIndex)
             : candles;
-        return _dynamicStrategies[strategyType]!(processingCandles, config.params);
+        return _dynamicStrategies[strategyType]!(
+          processingCandles,
+          config.params,
+        );
       } catch (e) {
         print('❌ Dynamic strategy execution failed: $e');
         return [];
@@ -125,7 +126,10 @@ class StrategyEngine {
       case 'triple_ema':
         return _tripleEmaStrategy(processingCandles, config.params);
       case 'stoch_rsi_bb':
-        return _stochasticRsiBollingerStrategy(processingCandles, config.params);
+        return _stochasticRsiBollingerStrategy(
+          processingCandles,
+          config.params,
+        );
       case 'keltner_breakout':
         return _keltnerBreakoutStrategy(processingCandles, config.params);
       case 'williams_ema':
@@ -157,9 +161,9 @@ class StrategyEngine {
 
   // ✅ YENİ: Özel Dart stratejisini çalıştır
   static List<StrategySignal> _runCustomDartStrategy(
-      List<CandleData> candles,
-      Map<String, dynamic> params,
-      ) {
+    List<CandleData> candles,
+    Map<String, dynamic> params,
+  ) {
     try {
       // Basit bir EMA crossover stratejisi döndür
       // İleri seviyede burada dynamic Dart kod execution yapılabilir
@@ -170,16 +174,20 @@ class StrategyEngine {
         'tpPercent': params['tpPercent'] ?? 4.0,
       });
     } catch (e) {
-      ErrorHandler.logError('Özel strateji çalıştırma hatası', source: 'StrategyEngine', error: e);
+      ErrorHandler.logError(
+        'Özel strateji çalıştırma hatası',
+        source: 'StrategyEngine',
+        error: e,
+      );
       return [];
     }
   }
 
   /// 💥 Aşırı hassas RSI (48/52)
   static List<StrategySignal> _testRsiExtremeStrategy(
-      List<CandleData> candles,
-      Map<String, dynamic> params,
-      ) {
+    List<CandleData> candles,
+    Map<String, dynamic> params,
+  ) {
     final signals = <StrategySignal>[];
     final rsiPeriod = params['rsiPeriod'] as int? ?? 7;
     final oversoldLevel = params['oversoldLevel'] as double? ?? 48.0;
@@ -188,33 +196,40 @@ class StrategyEngine {
     final tpPercent = params['tpPercent'] as double? ?? 1.5;
 
     final closePrices = candles.map((c) => c.close).toList();
-    final rsiValues = TechnicalIndicators.calculateRSI(closePrices, period: rsiPeriod);
+    final rsiValues = TechnicalIndicators.calculateRSI(
+      closePrices,
+      period: rsiPeriod,
+    );
 
     for (int i = rsiPeriod + 1; i < candles.length; i++) {
-      if (rsiValues[i] == null || rsiValues[i-1] == null) continue;
+      if (rsiValues[i] == null || rsiValues[i - 1] == null) continue;
 
       final candle = candles[i];
       final rsi = rsiValues[i]!;
-      final prevRsi = rsiValues[i-1]!;
+      final prevRsi = rsiValues[i - 1]!;
 
       // RSI aşırı satımdan çıkıyor
       if (prevRsi < oversoldLevel && rsi >= oversoldLevel) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'buy',
-          stopLoss: candle.close * (1 - slPercent / 100),
-          takeProfit: candle.close * (1 + tpPercent / 100),
-        ));
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'buy',
+            stopLoss: candle.close * (1 - slPercent / 100),
+            takeProfit: candle.close * (1 + tpPercent / 100),
+          ),
+        );
       }
 
       // RSI aşırı alıma giriyor
       if (prevRsi < overboughtLevel && rsi >= overboughtLevel) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'sell',
-          stopLoss: candle.close * (1 + slPercent / 100),
-          takeProfit: candle.close * (1 - tpPercent / 100),
-        ));
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'sell',
+            stopLoss: candle.close * (1 + slPercent / 100),
+            takeProfit: candle.close * (1 - tpPercent / 100),
+          ),
+        );
       }
     }
 
@@ -223,9 +238,9 @@ class StrategyEngine {
 
   /// 🚀 Süper hızlı EMA crossover (3/7)
   static List<StrategySignal> _testSuperFastEmaStrategy(
-      List<CandleData> candles,
-      Map<String, dynamic> params,
-      ) {
+    List<CandleData> candles,
+    Map<String, dynamic> params,
+  ) {
     final signals = <StrategySignal>[];
     final shortPeriod = params['shortPeriod'] as int? ?? 3;
     final longPeriod = params['longPeriod'] as int? ?? 7;
@@ -237,31 +252,37 @@ class StrategyEngine {
     final emaLong = TechnicalIndicators.calculateEMA(closePrices, longPeriod);
 
     for (int i = longPeriod + 1; i < candles.length; i++) {
-      if (emaShort[i] == null || emaShort[i-1] == null ||
-          emaLong[i] == null || emaLong[i-1] == null) {
+      if (emaShort[i] == null ||
+          emaShort[i - 1] == null ||
+          emaLong[i] == null ||
+          emaLong[i - 1] == null) {
         continue;
       }
 
       final candle = candles[i];
 
       // Golden Cross
-      if (emaShort[i-1]! <= emaLong[i-1]! && emaShort[i]! > emaLong[i]!) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'buy',
-          stopLoss: candle.close * (1 - slPercent / 100),
-          takeProfit: candle.close * (1 + tpPercent / 100),
-        ));
+      if (emaShort[i - 1]! <= emaLong[i - 1]! && emaShort[i]! > emaLong[i]!) {
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'buy',
+            stopLoss: candle.close * (1 - slPercent / 100),
+            takeProfit: candle.close * (1 + tpPercent / 100),
+          ),
+        );
       }
 
       // Death Cross
-      if (emaShort[i-1]! >= emaLong[i-1]! && emaShort[i]! < emaLong[i]!) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'sell',
-          stopLoss: candle.close * (1 + slPercent / 100),
-          takeProfit: candle.close * (1 - tpPercent / 100),
-        ));
+      if (emaShort[i - 1]! >= emaLong[i - 1]! && emaShort[i]! < emaLong[i]!) {
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'sell',
+            stopLoss: candle.close * (1 + slPercent / 100),
+            takeProfit: candle.close * (1 - tpPercent / 100),
+          ),
+        );
       }
     }
 
@@ -270,9 +291,9 @@ class StrategyEngine {
 
   /// ⚡ Fiyat değişimi üzerine sinyal
   static List<StrategySignal> _testPriceChangeStrategy(
-      List<CandleData> candles,
-      Map<String, dynamic> params,
-      ) {
+    List<CandleData> candles,
+    Map<String, dynamic> params,
+  ) {
     final signals = <StrategySignal>[];
     final changePercent = params['changePercent'] as double? ?? 0.5;
     final slPercent = params['slPercent'] as double? ?? 1.5;
@@ -282,25 +303,30 @@ class StrategyEngine {
       final candle = candles[i];
       final prevCandle = candles[i - 1];
 
-      final priceChange = ((candle.close - prevCandle.close) / prevCandle.close) * 100;
+      final priceChange =
+          ((candle.close - prevCandle.close) / prevCandle.close) * 100;
 
       // Fiyat yükseldi - ALIM
       if (priceChange >= changePercent) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'buy',
-          stopLoss: candle.close * (1 - slPercent / 100),
-          takeProfit: candle.close * (1 + tpPercent / 100),
-        ));
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'buy',
+            stopLoss: candle.close * (1 - slPercent / 100),
+            takeProfit: candle.close * (1 + tpPercent / 100),
+          ),
+        );
       }
       // Fiyat düştü - SATIM
       else if (priceChange <= -changePercent) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'sell',
-          stopLoss: candle.close * (1 + slPercent / 100),
-          takeProfit: candle.close * (1 - tpPercent / 100),
-        ));
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'sell',
+            stopLoss: candle.close * (1 + slPercent / 100),
+            takeProfit: candle.close * (1 - tpPercent / 100),
+          ),
+        );
       }
     }
 
@@ -309,9 +335,9 @@ class StrategyEngine {
 
   /// 🔥 Her X mumda bir sinyal üret
   static List<StrategySignal> _testEveryCandleStrategy(
-      List<CandleData> candles,
-      Map<String, dynamic> params,
-      ) {
+    List<CandleData> candles,
+    Map<String, dynamic> params,
+  ) {
     final signals = <StrategySignal>[];
     final buyInterval = params['buyInterval'] as int? ?? 2;
     final sellInterval = params['sellInterval'] as int? ?? 2;
@@ -326,21 +352,25 @@ class StrategyEngine {
 
       // Her buyInterval mumda bir ALIM
       if (i % buyInterval == 0) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'buy',
-          stopLoss: candle.close * (1 - slPercent / 100),
-          takeProfit: candle.close * (1 + tpPercent / 100),
-        ));
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'buy',
+            stopLoss: candle.close * (1 - slPercent / 100),
+            takeProfit: candle.close * (1 + tpPercent / 100),
+          ),
+        );
       }
       // Her sellInterval mumda bir SATIM
       else if (i % sellInterval == 1) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'sell',
-          stopLoss: candle.close * (1 + slPercent / 100),
-          takeProfit: candle.close * (1 - tpPercent / 100),
-        ));
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'sell',
+            stopLoss: candle.close * (1 + slPercent / 100),
+            takeProfit: candle.close * (1 - tpPercent / 100),
+          ),
+        );
       }
     }
 
@@ -349,9 +379,9 @@ class StrategyEngine {
 
   /// EMA Crossover Stratejisi
   static List<StrategySignal> _emaCrossoverStrategy(
-      List<CandleData> candles,
-      Map<String, dynamic> params,
-      ) {
+    List<CandleData> candles,
+    Map<String, dynamic> params,
+  ) {
     final signals = <StrategySignal>[];
 
     final shortPeriod = params['shortPeriod'] as int? ?? 12;
@@ -364,31 +394,37 @@ class StrategyEngine {
     final emaLong = TechnicalIndicators.calculateEMA(closePrices, longPeriod);
 
     for (int i = 1; i < candles.length; i++) {
-      if (emaShort[i] == null || emaShort[i-1] == null ||
-          emaLong[i] == null || emaLong[i-1] == null) {
+      if (emaShort[i] == null ||
+          emaShort[i - 1] == null ||
+          emaLong[i] == null ||
+          emaLong[i - 1] == null) {
         continue;
       }
 
       final candle = candles[i];
 
       // Golden Cross (Alım)
-      if (emaShort[i-1]! <= emaLong[i-1]! && emaShort[i]! > emaLong[i]!) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'buy',
-          stopLoss: candle.close * (1 - slPercent / 100),
-          takeProfit: candle.close * (1 + tpPercent / 100),
-        ));
+      if (emaShort[i - 1]! <= emaLong[i - 1]! && emaShort[i]! > emaLong[i]!) {
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'buy',
+            stopLoss: candle.close * (1 - slPercent / 100),
+            takeProfit: candle.close * (1 + tpPercent / 100),
+          ),
+        );
       }
 
       // Death Cross (Satım)
-      if (emaShort[i-1]! >= emaLong[i-1]! && emaShort[i]! < emaLong[i]!) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'sell',
-          stopLoss: candle.close * (1 + slPercent / 100),
-          takeProfit: candle.close * (1 - tpPercent / 100),
-        ));
+      if (emaShort[i - 1]! >= emaLong[i - 1]! && emaShort[i]! < emaLong[i]!) {
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'sell',
+            stopLoss: candle.close * (1 + slPercent / 100),
+            takeProfit: candle.close * (1 - tpPercent / 100),
+          ),
+        );
       }
     }
 
@@ -397,9 +433,9 @@ class StrategyEngine {
 
   /// RSI Aşırı Satım Stratejisi
   static List<StrategySignal> _rsiOversoldStrategy(
-      List<CandleData> candles,
-      Map<String, dynamic> params,
-      ) {
+    List<CandleData> candles,
+    Map<String, dynamic> params,
+  ) {
     final signals = <StrategySignal>[];
 
     final rsiPeriod = params['rsiPeriod'] as int? ?? 14;
@@ -409,33 +445,40 @@ class StrategyEngine {
     final tpPercent = params['tpPercent'] as double? ?? 3.0;
 
     final closePrices = candles.map((c) => c.close).toList();
-    final rsiValues = TechnicalIndicators.calculateRSI(closePrices, period: rsiPeriod);
+    final rsiValues = TechnicalIndicators.calculateRSI(
+      closePrices,
+      period: rsiPeriod,
+    );
 
     for (int i = rsiPeriod + 1; i < candles.length; i++) {
-      if (rsiValues[i] == null || rsiValues[i-1] == null) continue;
+      if (rsiValues[i] == null || rsiValues[i - 1] == null) continue;
 
       final candle = candles[i];
       final rsi = rsiValues[i]!;
-      final prevRsi = rsiValues[i-1]!;
+      final prevRsi = rsiValues[i - 1]!;
 
       // Aşırı satımdan çıkış (Alım)
       if (prevRsi < oversoldLevel && rsi >= oversoldLevel) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'buy',
-          stopLoss: candle.close * (1 - slPercent / 100),
-          takeProfit: candle.close * (1 + tpPercent / 100),
-        ));
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'buy',
+            stopLoss: candle.close * (1 - slPercent / 100),
+            takeProfit: candle.close * (1 + tpPercent / 100),
+          ),
+        );
       }
 
       // Aşırı alıma giriş (Satım)
       if (prevRsi < overboughtLevel && rsi >= overboughtLevel) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'sell',
-          stopLoss: candle.close * (1 + slPercent / 100),
-          takeProfit: candle.close * (1 - tpPercent / 100),
-        ));
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'sell',
+            stopLoss: candle.close * (1 + slPercent / 100),
+            takeProfit: candle.close * (1 - tpPercent / 100),
+          ),
+        );
       }
     }
 
@@ -444,9 +487,9 @@ class StrategyEngine {
 
   /// MACD Sinyal Stratejisi
   static List<StrategySignal> _macdSignalStrategy(
-      List<CandleData> candles,
-      Map<String, dynamic> params,
-      ) {
+    List<CandleData> candles,
+    Map<String, dynamic> params,
+  ) {
     final signals = <StrategySignal>[];
 
     final fastPeriod = params['fastPeriod'] as int? ?? 12;
@@ -464,30 +507,37 @@ class StrategyEngine {
     );
 
     for (int i = slowPeriod + signalPeriod; i < candles.length; i++) {
-      if (macdData['histogram']![i] == null || macdData['histogram']![i-1] == null) continue;
+      if (macdData['histogram']![i] == null ||
+          macdData['histogram']![i - 1] == null) {
+        continue;
+      }
 
       final candle = candles[i];
       final histogram = macdData['histogram']![i]!;
-      final prevHistogram = macdData['histogram']![i-1]!;
+      final prevHistogram = macdData['histogram']![i - 1]!;
 
       // Histogram pozitife geçiyor (Alım)
       if (prevHistogram <= 0 && histogram > 0) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'buy',
-          stopLoss: candle.close * (1 - slPercent / 100),
-          takeProfit: candle.close * (1 + tpPercent / 100),
-        ));
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'buy',
+            stopLoss: candle.close * (1 - slPercent / 100),
+            takeProfit: candle.close * (1 + tpPercent / 100),
+          ),
+        );
       }
 
       // Histogram negatife geçiyor (Satım)
       if (prevHistogram >= 0 && histogram < 0) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'sell',
-          stopLoss: candle.close * (1 + slPercent / 100),
-          takeProfit: candle.close * (1 - tpPercent / 100),
-        ));
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'sell',
+            stopLoss: candle.close * (1 + slPercent / 100),
+            takeProfit: candle.close * (1 - tpPercent / 100),
+          ),
+        );
       }
     }
 
@@ -496,9 +546,9 @@ class StrategyEngine {
 
   /// Bollinger Bands Breakout Stratejisi
   static List<StrategySignal> _bollingerBreakoutStrategy(
-      List<CandleData> candles,
-      Map<String, dynamic> params,
-      ) {
+    List<CandleData> candles,
+    Map<String, dynamic> params,
+  ) {
     final signals = <StrategySignal>[];
 
     final period = params['period'] as int? ?? 20;
@@ -523,22 +573,26 @@ class StrategyEngine {
 
       // Alt bandı yukarı kırma (Alım)
       if (prevCandle.close <= lowerBand && candle.close > lowerBand) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'buy',
-          stopLoss: candle.close * (1 - slPercent / 100),
-          takeProfit: candle.close * (1 + tpPercent / 100),
-        ));
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'buy',
+            stopLoss: candle.close * (1 - slPercent / 100),
+            takeProfit: candle.close * (1 + tpPercent / 100),
+          ),
+        );
       }
 
       // Üst bandı aşağı kırma (Satım)
       if (prevCandle.close >= upperBand && candle.close < upperBand) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'sell',
-          stopLoss: candle.close * (1 + slPercent / 100),
-          takeProfit: candle.close * (1 - tpPercent / 100),
-        ));
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'sell',
+            stopLoss: candle.close * (1 + slPercent / 100),
+            takeProfit: candle.close * (1 - tpPercent / 100),
+          ),
+        );
       }
     }
 
@@ -547,9 +601,9 @@ class StrategyEngine {
 
   /// 🔥 Agresif RSI - Test İçin Sık Sinyal
   static List<StrategySignal> _aggressiveRsiStrategy(
-      List<CandleData> candles,
-      Map<String, dynamic> params,
-      ) {
+    List<CandleData> candles,
+    Map<String, dynamic> params,
+  ) {
     final signals = <StrategySignal>[];
 
     final rsiPeriod = params['rsiPeriod'] as int? ?? 7;
@@ -559,33 +613,40 @@ class StrategyEngine {
     final tpPercent = params['tpPercent'] as double? ?? 2.5;
 
     final closePrices = candles.map((c) => c.close).toList();
-    final rsiValues = TechnicalIndicators.calculateRSI(closePrices, period: rsiPeriod);
+    final rsiValues = TechnicalIndicators.calculateRSI(
+      closePrices,
+      period: rsiPeriod,
+    );
 
     for (int i = rsiPeriod + 1; i < candles.length; i++) {
-      if (rsiValues[i] == null || rsiValues[i-1] == null) continue;
+      if (rsiValues[i] == null || rsiValues[i - 1] == null) continue;
 
       final candle = candles[i];
       final rsi = rsiValues[i]!;
-      final prevRsi = rsiValues[i-1]!;
+      final prevRsi = rsiValues[i - 1]!;
 
       // Aşırı satımdan çıkış
       if (prevRsi < oversoldLevel && rsi >= oversoldLevel) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'buy',
-          stopLoss: candle.close * (1 - slPercent / 100),
-          takeProfit: candle.close * (1 + tpPercent / 100),
-        ));
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'buy',
+            stopLoss: candle.close * (1 - slPercent / 100),
+            takeProfit: candle.close * (1 + tpPercent / 100),
+          ),
+        );
       }
 
       // Aşırı alıma giriş
       if (prevRsi < overboughtLevel && rsi >= overboughtLevel) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'sell',
-          stopLoss: candle.close * (1 + slPercent / 100),
-          takeProfit: candle.close * (1 - tpPercent / 100),
-        ));
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'sell',
+            stopLoss: candle.close * (1 + slPercent / 100),
+            takeProfit: candle.close * (1 - tpPercent / 100),
+          ),
+        );
       }
     }
 
@@ -594,9 +655,9 @@ class StrategyEngine {
 
   /// ⚠️ DEBUG: Her Mumda Sinyal
   static List<StrategySignal> _debugFrequentStrategy(
-      List<CandleData> candles,
-      Map<String, dynamic> params,
-      ) {
+    List<CandleData> candles,
+    Map<String, dynamic> params,
+  ) {
     final signals = <StrategySignal>[];
     final interval = params['signalInterval'] as int? ?? 1;
     final slPercent = params['slPercent'] as double? ?? 1.0;
@@ -610,19 +671,23 @@ class StrategyEngine {
 
       // Tek indeks = ALIM, Çift = SATIM
       if (i % 2 == 0) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'buy',
-          stopLoss: candle.close * (1 - slPercent / 100),
-          takeProfit: candle.close * (1 + tpPercent / 100),
-        ));
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'buy',
+            stopLoss: candle.close * (1 - slPercent / 100),
+            takeProfit: candle.close * (1 + tpPercent / 100),
+          ),
+        );
       } else {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'sell',
-          stopLoss: candle.close * (1 + slPercent / 100),
-          takeProfit: candle.close * (1 - tpPercent / 100),
-        ));
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'sell',
+            stopLoss: candle.close * (1 + slPercent / 100),
+            takeProfit: candle.close * (1 - tpPercent / 100),
+          ),
+        );
       }
     }
 
@@ -641,8 +706,8 @@ class StrategyEngine {
   /// - slPercent: Stop Loss yüzdesi. (Varsayılan: 2.0)
   /// - tpPercent: Take Profit yüzdesi. (Varsayılan: 4.0)
   static List<StrategySignal> _superTrendStrategy(
-      List<CandleData> candles,
-      Map<String, dynamic> params,
+    List<CandleData> candles,
+    Map<String, dynamic> params,
   ) {
     final signals = <StrategySignal>[];
 
@@ -651,8 +716,12 @@ class StrategyEngine {
     final multiplier = params['multiplier'] as double? ?? 2.69;
 
     // SL/TP artık strateji içinde hesaplanıyor (ATR bazlı, daha dinamik)
-    final atrMultiplierSL = params['atrMultiplierSL'] as double? ?? 1.5; // Stop Loss için ATR çarpanı
-    final atrMultiplierTP = params['atrMultiplierTP'] as double? ?? 3.0; // Take Profit için ATR çarpanı
+    final atrMultiplierSL =
+        params['atrMultiplierSL'] as double? ??
+        1.5; // Stop Loss için ATR çarpanı
+    final atrMultiplierTP =
+        params['atrMultiplierTP'] as double? ??
+        3.0; // Take Profit için ATR çarpanı
 
     // SuperTrend, bir önceki barın değerine bağımlı olduğu için stateful gibi görünür,
     // ancak bu algoritma içinde her bir mum için yeniden hesaplanarak stateless prensibine uyulur.
@@ -662,7 +731,10 @@ class StrategyEngine {
     final srcPrices = candles.map((c) => (c.high + c.low) / 2.0).toList();
 
     // ATR hesapla
-    final atrValues = TechnicalIndicators.calculateATR(candles, period: atrPeriod);
+    final atrValues = TechnicalIndicators.calculateATR(
+      candles,
+      period: atrPeriod,
+    );
 
     // SuperTrend hesaplamaları için gerekli değişkenler
     // SuperTrend algoritmasının Dart'a uyarlanmış hali.
@@ -677,22 +749,24 @@ class StrategyEngine {
 
       final currentATR = atrValues[i]!;
       final currentSRC = srcPrices[i];
-      final prevClose = candles[i-1].close;
+      final prevClose = candles[i - 1].close;
 
       // Temel Üst/Alt band hesaplaması
       final basicUp = currentSRC - (multiplier * currentATR);
       final basicDn = currentSRC + (multiplier * currentATR);
 
       // Band değerlerini başlangıçta Basic ile doldur
-      double up1 = i > 0 && upBand[i-1] != null ? upBand[i-1]! : basicUp;
-      double dn1 = i > 0 && dnBand[i-1] != null ? dnBand[i-1]! : basicDn;
+      double up1 = i > 0 && upBand[i - 1] != null ? upBand[i - 1]! : basicUp;
+      double dn1 = i > 0 && dnBand[i - 1] != null ? dnBand[i - 1]! : basicDn;
 
       // SuperTrend algoritmasının kalbi: Band takibi
       upBand[i] = prevClose > up1 ? (basicUp > up1 ? basicUp : up1) : basicUp;
       dnBand[i] = prevClose < dn1 ? (basicDn < dn1 ? basicDn : dn1) : basicDn;
 
       // Trend takibi
-      int prevTrend = i > 0 && trend[i-1] != null ? trend[i-1]! : 1; // Başlangıç trendi 1
+      int prevTrend = i > 0 && trend[i - 1] != null
+          ? trend[i - 1]!
+          : 1; // Başlangıç trendi 1
 
       if (prevTrend == -1 && candles[i].close > dn1) {
         trend[i] = 1; // Trend -1'den 1'e döndü (Alım Sinyali)
@@ -703,24 +777,26 @@ class StrategyEngine {
       }
 
       // 3. Sinyalleri üret
-      if (trend[i] != null && i > 0 && trend[i-1] != null) {
+      if (trend[i] != null && i > 0 && trend[i - 1] != null) {
         final candle = candles[i];
 
         final currentTrend = trend[i]!;
-        final previousTrend = trend[i-1]!;
+        final previousTrend = trend[i - 1]!;
 
         // ALIM sinyali koşulu (Golden Cross mantığı)
         final buySignal = currentTrend == 1 && previousTrend == -1;
         if (buySignal) {
           final currentATR = atrValues[i] ?? 0.0;
 
-          signals.add(StrategySignal(
-            timestamp: candle.timestamp.millisecondsSinceEpoch,
-            type: 'buy',
-            // ATR bazlı dinamik SL/TP (volatiliteye göre ayarlanır)
-            stopLoss: candle.close - (currentATR * atrMultiplierSL),
-            takeProfit: candle.close + (currentATR * atrMultiplierTP),
-          ));
+          signals.add(
+            StrategySignal(
+              timestamp: candle.timestamp.millisecondsSinceEpoch,
+              type: 'buy',
+              // ATR bazlı dinamik SL/TP (volatiliteye göre ayarlanır)
+              stopLoss: candle.close - (currentATR * atrMultiplierSL),
+              takeProfit: candle.close + (currentATR * atrMultiplierTP),
+            ),
+          );
         }
 
         // SATIM sinyali koşulu (Death Cross mantığı)
@@ -728,13 +804,15 @@ class StrategyEngine {
         if (sellSignal) {
           final currentATR = atrValues[i] ?? 0.0;
 
-          signals.add(StrategySignal(
-            timestamp: candle.timestamp.millisecondsSinceEpoch,
-            type: 'sell',
-            // Short için de SL/TP ekledik (ATR bazlı)
-            stopLoss: candle.close + (currentATR * atrMultiplierSL),
-            takeProfit: candle.close - (currentATR * atrMultiplierTP),
-          ));
+          signals.add(
+            StrategySignal(
+              timestamp: candle.timestamp.millisecondsSinceEpoch,
+              type: 'sell',
+              // Short için de SL/TP ekledik (ATR bazlı)
+              stopLoss: candle.close + (currentATR * atrMultiplierSL),
+              takeProfit: candle.close - (currentATR * atrMultiplierTP),
+            ),
+          );
         }
       }
     }
@@ -747,8 +825,8 @@ class StrategyEngine {
   /// 1. RSI Divergence Strategy - Momentum tersine dönüş sinyalleri
   /// RSI ile fiyat arasındaki uyumsuzlukları (divergence) tespit eder
   static List<StrategySignal> _rsiDivergenceStrategy(
-      List<CandleData> candles,
-      Map<String, dynamic> params,
+    List<CandleData> candles,
+    Map<String, dynamic> params,
   ) {
     final signals = <StrategySignal>[];
     final rsiPeriod = params['rsiPeriod'] as int? ?? 14;
@@ -757,7 +835,10 @@ class StrategyEngine {
     final tpPercent = params['tpPercent'] as double? ?? 5.0;
 
     final closePrices = candles.map((c) => c.close).toList();
-    final rsiValues = TechnicalIndicators.calculateRSI(closePrices, period: rsiPeriod);
+    final rsiValues = TechnicalIndicators.calculateRSI(
+      closePrices,
+      period: rsiPeriod,
+    );
 
     for (int i = lookback + rsiPeriod; i < candles.length; i++) {
       if (rsiValues[i] == null || rsiValues[i - lookback] == null) continue;
@@ -769,22 +850,26 @@ class StrategyEngine {
 
       // Bullish Divergence: Fiyat düşüyor ama RSI yükseliyor
       if (currentPrice < pastPrice && currentRSI > pastRSI && currentRSI < 40) {
-        signals.add(StrategySignal(
-          timestamp: candles[i].timestamp.millisecondsSinceEpoch,
-          type: 'buy',
-          stopLoss: currentPrice * (1 - slPercent / 100),
-          takeProfit: currentPrice * (1 + tpPercent / 100),
-        ));
+        signals.add(
+          StrategySignal(
+            timestamp: candles[i].timestamp.millisecondsSinceEpoch,
+            type: 'buy',
+            stopLoss: currentPrice * (1 - slPercent / 100),
+            takeProfit: currentPrice * (1 + tpPercent / 100),
+          ),
+        );
       }
 
       // Bearish Divergence: Fiyat yükseliyor ama RSI düşüyor
       if (currentPrice > pastPrice && currentRSI < pastRSI && currentRSI > 60) {
-        signals.add(StrategySignal(
-          timestamp: candles[i].timestamp.millisecondsSinceEpoch,
-          type: 'sell',
-          stopLoss: currentPrice * (1 + slPercent / 100),
-          takeProfit: currentPrice * (1 - tpPercent / 100),
-        ));
+        signals.add(
+          StrategySignal(
+            timestamp: candles[i].timestamp.millisecondsSinceEpoch,
+            type: 'sell',
+            stopLoss: currentPrice * (1 + slPercent / 100),
+            takeProfit: currentPrice * (1 - tpPercent / 100),
+          ),
+        );
       }
     }
 
@@ -794,8 +879,8 @@ class StrategyEngine {
   /// 2. ADX Trend Strength Strategy - Güçlü trendleri filtreler
   /// ADX > threshold olduğunda DI crossover sinyalleri üretir
   static List<StrategySignal> _adxTrendStrengthStrategy(
-      List<CandleData> candles,
-      Map<String, dynamic> params,
+    List<CandleData> candles,
+    Map<String, dynamic> params,
   ) {
     final signals = <StrategySignal>[];
     final adxPeriod = params['adxPeriod'] as int? ?? 14;
@@ -803,37 +888,44 @@ class StrategyEngine {
     final slPercent = params['slPercent'] as double? ?? 2.0;
     final tpPercent = params['tpPercent'] as double? ?? 4.0;
 
-    final adxData = TechnicalIndicators.calculateADX(candles, period: adxPeriod);
+    final adxData = TechnicalIndicators.calculateADX(
+      candles,
+      period: adxPeriod,
+    );
     final adx = adxData['adx']!;
     final plusDI = adxData['plusDI']!;
     final minusDI = adxData['minusDI']!;
 
     for (int i = adxPeriod * 2; i < candles.length; i++) {
       if (adx[i] == null || plusDI[i] == null || minusDI[i] == null) continue;
-      if (plusDI[i-1] == null || minusDI[i-1] == null) continue;
+      if (plusDI[i - 1] == null || minusDI[i - 1] == null) continue;
 
       final candle = candles[i];
 
       // Güçlü trend varsa işlem yap
       if (adx[i]! > adxThreshold) {
         // +DI crosses above -DI (Bullish)
-        if (plusDI[i-1]! < minusDI[i-1]! && plusDI[i]! > minusDI[i]!) {
-          signals.add(StrategySignal(
-            timestamp: candle.timestamp.millisecondsSinceEpoch,
-            type: 'buy',
-            stopLoss: candle.close * (1 - slPercent / 100),
-            takeProfit: candle.close * (1 + tpPercent / 100),
-          ));
+        if (plusDI[i - 1]! < minusDI[i - 1]! && plusDI[i]! > minusDI[i]!) {
+          signals.add(
+            StrategySignal(
+              timestamp: candle.timestamp.millisecondsSinceEpoch,
+              type: 'buy',
+              stopLoss: candle.close * (1 - slPercent / 100),
+              takeProfit: candle.close * (1 + tpPercent / 100),
+            ),
+          );
         }
 
         // -DI crosses above +DI (Bearish)
-        if (minusDI[i-1]! < plusDI[i-1]! && minusDI[i]! > plusDI[i]!) {
-          signals.add(StrategySignal(
-            timestamp: candle.timestamp.millisecondsSinceEpoch,
-            type: 'sell',
-          stopLoss: candle.close * (1 + slPercent / 100),
-          takeProfit: candle.close * (1 - tpPercent / 100),
-        ));
+        if (minusDI[i - 1]! < plusDI[i - 1]! && minusDI[i]! > plusDI[i]!) {
+          signals.add(
+            StrategySignal(
+              timestamp: candle.timestamp.millisecondsSinceEpoch,
+              type: 'sell',
+              stopLoss: candle.close * (1 + slPercent / 100),
+              takeProfit: candle.close * (1 - tpPercent / 100),
+            ),
+          );
         }
       }
     }
@@ -844,8 +936,8 @@ class StrategyEngine {
   /// 3. Triple EMA Strategy - 3 EMA kesişimi ile trend doğrulama
   /// Kısa, orta ve uzun vadeli EMA'ların uyumlu hareketini izler
   static List<StrategySignal> _tripleEmaStrategy(
-      List<CandleData> candles,
-      Map<String, dynamic> params,
+    List<CandleData> candles,
+    Map<String, dynamic> params,
   ) {
     final signals = <StrategySignal>[];
     final fastPeriod = params['fastPeriod'] as int? ?? 8;
@@ -856,36 +948,45 @@ class StrategyEngine {
 
     final closePrices = candles.map((c) => c.close).toList();
     final emaFast = TechnicalIndicators.calculateEMA(closePrices, fastPeriod);
-    final emaMedium = TechnicalIndicators.calculateEMA(closePrices, mediumPeriod);
+    final emaMedium = TechnicalIndicators.calculateEMA(
+      closePrices,
+      mediumPeriod,
+    );
     final emaSlow = TechnicalIndicators.calculateEMA(closePrices, slowPeriod);
 
     for (int i = slowPeriod + 1; i < candles.length; i++) {
-      if (emaFast[i] == null || emaMedium[i] == null || emaSlow[i] == null) continue;
-      if (emaFast[i-1] == null || emaMedium[i-1] == null) continue;
+      if (emaFast[i] == null || emaMedium[i] == null || emaSlow[i] == null) {
+        continue;
+      }
+      if (emaFast[i - 1] == null || emaMedium[i - 1] == null) continue;
 
       final candle = candles[i];
 
       // Bullish: Fast > Medium > Slow ve Fast az önce Medium'u geçti
       if (emaFast[i]! > emaMedium[i]! && emaMedium[i]! > emaSlow[i]!) {
-        if (emaFast[i-1]! <= emaMedium[i-1]!) {
-          signals.add(StrategySignal(
-            timestamp: candle.timestamp.millisecondsSinceEpoch,
-            type: 'buy',
-            stopLoss: candle.close * (1 - slPercent / 100),
-            takeProfit: candle.close * (1 + tpPercent / 100),
-          ));
+        if (emaFast[i - 1]! <= emaMedium[i - 1]!) {
+          signals.add(
+            StrategySignal(
+              timestamp: candle.timestamp.millisecondsSinceEpoch,
+              type: 'buy',
+              stopLoss: candle.close * (1 - slPercent / 100),
+              takeProfit: candle.close * (1 + tpPercent / 100),
+            ),
+          );
         }
       }
 
       // Bearish: Fast < Medium < Slow ve Fast az önce Medium'un altına düştü
       if (emaFast[i]! < emaMedium[i]! && emaMedium[i]! < emaSlow[i]!) {
-        if (emaFast[i-1]! >= emaMedium[i-1]!) {
-          signals.add(StrategySignal(
-            timestamp: candle.timestamp.millisecondsSinceEpoch,
-            type: 'sell',
-          stopLoss: candle.close * (1 + slPercent / 100),
-          takeProfit: candle.close * (1 - tpPercent / 100),
-        ));
+        if (emaFast[i - 1]! >= emaMedium[i - 1]!) {
+          signals.add(
+            StrategySignal(
+              timestamp: candle.timestamp.millisecondsSinceEpoch,
+              type: 'sell',
+              stopLoss: candle.close * (1 + slPercent / 100),
+              takeProfit: candle.close * (1 - tpPercent / 100),
+            ),
+          );
         }
       }
     }
@@ -896,8 +997,8 @@ class StrategyEngine {
   /// 4. Stochastic RSI + Bollinger Bands - Momentum ve volatilite kombinasyonu
   /// StochRSI aşırı alım/satım + BB squeeze/expansion
   static List<StrategySignal> _stochasticRsiBollingerStrategy(
-      List<CandleData> candles,
-      Map<String, dynamic> params,
+    List<CandleData> candles,
+    Map<String, dynamic> params,
   ) {
     final signals = <StrategySignal>[];
     final rsiPeriod = params['rsiPeriod'] as int? ?? 14;
@@ -908,36 +1009,59 @@ class StrategyEngine {
     final tpPercent = params['tpPercent'] as double? ?? 4.0;
 
     final closePrices = candles.map((c) => c.close).toList();
-    final stochRSI = TechnicalIndicators.calculateStochasticRSI(closePrices, rsiPeriod: rsiPeriod, stochPeriod: stochPeriod);
-    final bb = TechnicalIndicators.calculateBollingerBands(closePrices, period: bbPeriod, stdDev: bbStdDev);
+    final stochRSI = TechnicalIndicators.calculateStochasticRSI(
+      closePrices,
+      rsiPeriod: rsiPeriod,
+      stochPeriod: stochPeriod,
+    );
+    final bb = TechnicalIndicators.calculateBollingerBands(
+      closePrices,
+      period: bbPeriod,
+      stdDev: bbStdDev,
+    );
 
     final k = stochRSI['k']!;
     final d = stochRSI['d']!;
 
     for (int i = bbPeriod + stochPeriod + rsiPeriod; i < candles.length; i++) {
-      if (k[i] == null || d[i] == null || k[i-1] == null || d[i-1] == null) continue;
+      if (k[i] == null ||
+          d[i] == null ||
+          k[i - 1] == null ||
+          d[i - 1] == null) {
+        continue;
+      }
       if (bb['lower']![i] == null || bb['upper']![i] == null) continue;
 
       final candle = candles[i];
 
       // Bullish: StochRSI oversold ve %K %D'yi yukarı keserse + fiyat BB alt bandında
-      if (k[i-1]! < d[i-1]! && k[i]! > d[i]! && k[i]! < 20 && candle.close < bb['lower']![i]!) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'buy',
-          stopLoss: candle.close * (1 - slPercent / 100),
-          takeProfit: candle.close * (1 + tpPercent / 100),
-        ));
+      if (k[i - 1]! < d[i - 1]! &&
+          k[i]! > d[i]! &&
+          k[i]! < 20 &&
+          candle.close < bb['lower']![i]!) {
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'buy',
+            stopLoss: candle.close * (1 - slPercent / 100),
+            takeProfit: candle.close * (1 + tpPercent / 100),
+          ),
+        );
       }
 
       // Bearish: StochRSI overbought ve %K %D'yi aşağı keserse + fiyat BB üst bandında
-      if (k[i-1]! > d[i-1]! && k[i]! < d[i]! && k[i]! > 80 && candle.close > bb['upper']![i]!) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'sell',
-          stopLoss: candle.close * (1 + slPercent / 100),
-          takeProfit: candle.close * (1 - tpPercent / 100),
-        ));
+      if (k[i - 1]! > d[i - 1]! &&
+          k[i]! < d[i]! &&
+          k[i]! > 80 &&
+          candle.close > bb['upper']![i]!) {
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'sell',
+            stopLoss: candle.close * (1 + slPercent / 100),
+            takeProfit: candle.close * (1 - tpPercent / 100),
+          ),
+        );
       }
     }
 
@@ -947,8 +1071,8 @@ class StrategyEngine {
   /// 5. Keltner Channel Breakout - Volatilite genişleme stratejisi
   /// Keltner Channel'dan kırılımlarda momentum takibi
   static List<StrategySignal> _keltnerBreakoutStrategy(
-      List<CandleData> candles,
-      Map<String, dynamic> params,
+    List<CandleData> candles,
+    Map<String, dynamic> params,
   ) {
     final signals = <StrategySignal>[];
     final emaPeriod = params['emaPeriod'] as int? ?? 20;
@@ -957,32 +1081,43 @@ class StrategyEngine {
     final tpPercent = params['tpPercent'] as double? ?? 4.5;
     final multiplier = params['multiplier'] as double? ?? 2.0;
 
-    final kc = TechnicalIndicators.calculateKeltnerChannel(candles, emaPeriod: emaPeriod, atrPeriod: atrPeriod, multiplier: multiplier);
+    final kc = TechnicalIndicators.calculateKeltnerChannel(
+      candles,
+      emaPeriod: emaPeriod,
+      atrPeriod: atrPeriod,
+      multiplier: multiplier,
+    );
 
     for (int i = math.max(emaPeriod, atrPeriod) + 1; i < candles.length; i++) {
       if (kc['upper']![i] == null || kc['lower']![i] == null) continue;
 
       final candle = candles[i];
-      final prevCandle = candles[i-1];
+      final prevCandle = candles[i - 1];
 
       // Bullish Breakout: Fiyat üst bandı yukarı kırıyor
-      if (prevCandle.close <= kc['upper']![i-1]! && candle.close > kc['upper']![i]!) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'buy',
-          stopLoss: kc['middle']![i]!,
-          takeProfit: candle.close * (1 + tpPercent / 100),
-        ));
+      if (prevCandle.close <= kc['upper']![i - 1]! &&
+          candle.close > kc['upper']![i]!) {
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'buy',
+            stopLoss: kc['middle']![i]!,
+            takeProfit: candle.close * (1 + tpPercent / 100),
+          ),
+        );
       }
 
       // Bearish Breakout: Fiyat alt bandı aşağı kırıyor
-      if (prevCandle.close >= kc['lower']![i-1]! && candle.close < kc['lower']![i]!) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'sell',
-          stopLoss: candle.close * (1 + slPercent / 100),
-          takeProfit: candle.close * (1 - tpPercent / 100),
-        ));
+      if (prevCandle.close >= kc['lower']![i - 1]! &&
+          candle.close < kc['lower']![i]!) {
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'sell',
+            stopLoss: candle.close * (1 + slPercent / 100),
+            takeProfit: candle.close * (1 - tpPercent / 100),
+          ),
+        );
       }
     }
 
@@ -992,8 +1127,8 @@ class StrategyEngine {
   /// 6. Williams %R + EMA - Momentum osilatör + trend filtresi
   /// Williams %R aşırı seviyelerde ve EMA trend onayı
   static List<StrategySignal> _williamsEmaStrategy(
-      List<CandleData> candles,
-      Map<String, dynamic> params,
+    List<CandleData> candles,
+    Map<String, dynamic> params,
   ) {
     final signals = <StrategySignal>[];
     final wrPeriod = params['wrPeriod'] as int? ?? 14;
@@ -1003,33 +1138,46 @@ class StrategyEngine {
     final slPercent = params['slPercent'] as double? ?? 2.0;
     final tpPercent = params['tpPercent'] as double? ?? 4.0;
 
-    final williamsR = TechnicalIndicators.calculateWilliamsR(candles, period: wrPeriod);
+    final williamsR = TechnicalIndicators.calculateWilliamsR(
+      candles,
+      period: wrPeriod,
+    );
     final closePrices = candles.map((c) => c.close).toList();
     final ema = TechnicalIndicators.calculateEMA(closePrices, emaPeriod);
 
     for (int i = emaPeriod + wrPeriod; i < candles.length; i++) {
-      if (williamsR[i] == null || williamsR[i-1] == null || ema[i] == null) continue;
+      if (williamsR[i] == null || williamsR[i - 1] == null || ema[i] == null) {
+        continue;
+      }
 
       final candle = candles[i];
 
       // Bullish: WR oversold'dan çıkıyor ve fiyat EMA üzerinde
-      if (williamsR[i-1]! < oversoldLevel && williamsR[i]! > oversoldLevel && candle.close > ema[i]!) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'buy',
-          stopLoss: candle.close * (1 - slPercent / 100),
-          takeProfit: candle.close * (1 + tpPercent / 100),
-        ));
+      if (williamsR[i - 1]! < oversoldLevel &&
+          williamsR[i]! > oversoldLevel &&
+          candle.close > ema[i]!) {
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'buy',
+            stopLoss: candle.close * (1 - slPercent / 100),
+            takeProfit: candle.close * (1 + tpPercent / 100),
+          ),
+        );
       }
 
       // Bearish: WR overbought'a giriyor ve fiyat EMA altında
-      if (williamsR[i-1]! > overboughtLevel && williamsR[i]! < overboughtLevel && candle.close < ema[i]!) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'sell',
-          stopLoss: candle.close * (1 + slPercent / 100),
-          takeProfit: candle.close * (1 - tpPercent / 100),
-        ));
+      if (williamsR[i - 1]! > overboughtLevel &&
+          williamsR[i]! < overboughtLevel &&
+          candle.close < ema[i]!) {
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'sell',
+            stopLoss: candle.close * (1 + slPercent / 100),
+            takeProfit: candle.close * (1 - tpPercent / 100),
+          ),
+        );
       }
     }
 
@@ -1039,8 +1187,8 @@ class StrategyEngine {
   /// 7. ATR Trailing Stop - Dinamik stop loss ile trend takibi
   /// ATR bazlı trailing stop ile pozisyon yönetimi
   static List<StrategySignal> _atrTrailingStopStrategy(
-      List<CandleData> candles,
-      Map<String, dynamic> params,
+    List<CandleData> candles,
+    Map<String, dynamic> params,
   ) {
     final signals = <StrategySignal>[];
     final atrPeriod = params['atrPeriod'] as int? ?? 14;
@@ -1067,12 +1215,14 @@ class StrategyEngine {
         // Yeni pozisyon ara
         if (candle.close > ema[i]!) {
           // Long giriş
-          signals.add(StrategySignal(
-            timestamp: candle.timestamp.millisecondsSinceEpoch,
-            type: 'buy',
-            stopLoss: candle.close - stopDistance,
-            takeProfit: candle.close * (1 + tpPercent / 100),
-          ));
+          signals.add(
+            StrategySignal(
+              timestamp: candle.timestamp.millisecondsSinceEpoch,
+              type: 'buy',
+              stopLoss: candle.close - stopDistance,
+              takeProfit: candle.close * (1 + tpPercent / 100),
+            ),
+          );
           trailingStop = candle.close - stopDistance;
           inPosition = true;
           positionType = 'long';
@@ -1086,12 +1236,14 @@ class StrategyEngine {
 
         // Stop loss veya trend dönüşü kontrolü
         if (candle.close < trailingStop! || candle.close < ema[i]!) {
-          signals.add(StrategySignal(
-            timestamp: candle.timestamp.millisecondsSinceEpoch,
-            type: 'sell',
-          stopLoss: candle.close * (1 + slPercent / 100),
-          takeProfit: candle.close * (1 - tpPercent / 100),
-        ));
+          signals.add(
+            StrategySignal(
+              timestamp: candle.timestamp.millisecondsSinceEpoch,
+              type: 'sell',
+              stopLoss: candle.close * (1 + slPercent / 100),
+              takeProfit: candle.close * (1 - tpPercent / 100),
+            ),
+          );
           inPosition = false;
           positionType = null;
           trailingStop = null;
@@ -1105,8 +1257,8 @@ class StrategyEngine {
   /// 8. EMA Ribbon - Çoklu EMA trend gücü stratejisi
   /// 5 farklı EMA'nın sıralı dizilişi ile trend gücü ölçümü
   static List<StrategySignal> _emaRibbonStrategy(
-      List<CandleData> candles,
-      Map<String, dynamic> params,
+    List<CandleData> candles,
+    Map<String, dynamic> params,
   ) {
     final signals = <StrategySignal>[];
     final slPercent = params['slPercent'] as double? ?? 2.0;
@@ -1120,35 +1272,53 @@ class StrategyEngine {
     final ema100 = TechnicalIndicators.calculateEMA(closePrices, 100);
 
     for (int i = 101; i < candles.length; i++) {
-      if (ema5[i] == null || ema10[i] == null || ema20[i] == null || ema50[i] == null || ema100[i] == null) continue;
-      if (ema5[i-1] == null || ema10[i-1] == null) continue;
+      if (ema5[i] == null ||
+          ema10[i] == null ||
+          ema20[i] == null ||
+          ema50[i] == null ||
+          ema100[i] == null) {
+        continue;
+      }
+      if (ema5[i - 1] == null || ema10[i - 1] == null) continue;
 
       final candle = candles[i];
 
       // Perfect Bullish Alignment: 5 > 10 > 20 > 50 > 100
-      final bullishNow = ema5[i]! > ema10[i]! && ema10[i]! > ema20[i]! && ema20[i]! > ema50[i]! && ema50[i]! > ema100[i]!;
-      final bullishPrev = ema5[i-1]! <= ema10[i-1]!;
+      final bullishNow =
+          ema5[i]! > ema10[i]! &&
+          ema10[i]! > ema20[i]! &&
+          ema20[i]! > ema50[i]! &&
+          ema50[i]! > ema100[i]!;
+      final bullishPrev = ema5[i - 1]! <= ema10[i - 1]!;
 
       if (bullishNow && bullishPrev) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'buy',
-          stopLoss: candle.close * (1 - slPercent / 100),
-          takeProfit: candle.close * (1 + tpPercent / 100),
-        ));
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'buy',
+            stopLoss: candle.close * (1 - slPercent / 100),
+            takeProfit: candle.close * (1 + tpPercent / 100),
+          ),
+        );
       }
 
       // Perfect Bearish Alignment: 5 < 10 < 20 < 50 < 100
-      final bearishNow = ema5[i]! < ema10[i]! && ema10[i]! < ema20[i]! && ema20[i]! < ema50[i]! && ema50[i]! < ema100[i]!;
-      final bearishPrev = ema5[i-1]! >= ema10[i-1]!;
+      final bearishNow =
+          ema5[i]! < ema10[i]! &&
+          ema10[i]! < ema20[i]! &&
+          ema20[i]! < ema50[i]! &&
+          ema50[i]! < ema100[i]!;
+      final bearishPrev = ema5[i - 1]! >= ema10[i - 1]!;
 
       if (bearishNow && bearishPrev) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'sell',
-          stopLoss: candle.close * (1 + slPercent / 100),
-          takeProfit: candle.close * (1 - tpPercent / 100),
-        ));
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'sell',
+            stopLoss: candle.close * (1 + slPercent / 100),
+            takeProfit: candle.close * (1 - tpPercent / 100),
+          ),
+        );
       }
     }
 
@@ -1158,8 +1328,8 @@ class StrategyEngine {
   /// 9. MACD + RSI + ADX Combo - Triple confirmation sistemi
   /// Üç farklı göstergenin onayı ile güçlü sinyaller
   static List<StrategySignal> _macdRsiAdxStrategy(
-      List<CandleData> candles,
-      Map<String, dynamic> params,
+    List<CandleData> candles,
+    Map<String, dynamic> params,
   ) {
     final signals = <StrategySignal>[];
     final macdFast = params['macdFast'] as int? ?? 12;
@@ -1172,43 +1342,71 @@ class StrategyEngine {
     final tpPercent = params['tpPercent'] as double? ?? 5.0;
 
     final closePrices = candles.map((c) => c.close).toList();
-    final macd = TechnicalIndicators.calculateMACD(closePrices, fastPeriod: macdFast, slowPeriod: macdSlow, signalPeriod: macdSignal);
-    final rsi = TechnicalIndicators.calculateRSI(closePrices, period: rsiPeriod);
-    final adxData = TechnicalIndicators.calculateADX(candles, period: adxPeriod);
+    final macd = TechnicalIndicators.calculateMACD(
+      closePrices,
+      fastPeriod: macdFast,
+      slowPeriod: macdSlow,
+      signalPeriod: macdSignal,
+    );
+    final rsi = TechnicalIndicators.calculateRSI(
+      closePrices,
+      period: rsiPeriod,
+    );
+    final adxData = TechnicalIndicators.calculateADX(
+      candles,
+      period: adxPeriod,
+    );
 
     final histogram = macd['histogram']!;
     final adx = adxData['adx']!;
 
-    for (int i = macdSlow + macdSignal + adxPeriod * 2; i < candles.length; i++) {
-      if (histogram[i] == null || histogram[i-1] == null || rsi[i] == null || adx[i] == null) continue;
+    for (
+      int i = macdSlow + macdSignal + adxPeriod * 2;
+      i < candles.length;
+      i++
+    ) {
+      if (histogram[i] == null ||
+          histogram[i - 1] == null ||
+          rsi[i] == null ||
+          adx[i] == null) {
+        continue;
+      }
 
       final candle = candles[i];
 
       // Triple Bullish Confirmation
-      final macdBullish = histogram[i-1]! <= 0 && histogram[i]! > 0; // MACD histogram pozitife geçiyor
+      final macdBullish =
+          histogram[i - 1]! <= 0 &&
+          histogram[i]! > 0; // MACD histogram pozitife geçiyor
       final rsiBullish = rsi[i]! > 50 && rsi[i]! < 70; // RSI bullish zone'da
       final trendStrong = adx[i]! > adxThreshold; // Güçlü trend var
 
       if (macdBullish && rsiBullish && trendStrong) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'buy',
-          stopLoss: candle.close * (1 - slPercent / 100),
-          takeProfit: candle.close * (1 + tpPercent / 100),
-        ));
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'buy',
+            stopLoss: candle.close * (1 - slPercent / 100),
+            takeProfit: candle.close * (1 + tpPercent / 100),
+          ),
+        );
       }
 
       // Triple Bearish Confirmation
-      final macdBearish = histogram[i-1]! >= 0 && histogram[i]! < 0; // MACD histogram negatife geçiyor
+      final macdBearish =
+          histogram[i - 1]! >= 0 &&
+          histogram[i]! < 0; // MACD histogram negatife geçiyor
       final rsiBearish = rsi[i]! < 50 && rsi[i]! > 30; // RSI bearish zone'da
 
       if (macdBearish && rsiBearish && trendStrong) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'sell',
-          stopLoss: candle.close * (1 + slPercent / 100),
-          takeProfit: candle.close * (1 - tpPercent / 100),
-        ));
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'sell',
+            stopLoss: candle.close * (1 + slPercent / 100),
+            takeProfit: candle.close * (1 - tpPercent / 100),
+          ),
+        );
       }
     }
 
@@ -1218,8 +1416,8 @@ class StrategyEngine {
   /// 10. VWAP Momentum - Hacim ağırlıklı fiyat momentum stratejisi
   /// VWAP'dan sapma ve momentum kombinasyonu
   static List<StrategySignal> _vwapMomentumStrategy(
-      List<CandleData> candles,
-      Map<String, dynamic> params,
+    List<CandleData> candles,
+    Map<String, dynamic> params,
   ) {
     final signals = <StrategySignal>[];
     final emaPeriod = params['emaPeriod'] as int? ?? 20;
@@ -1232,30 +1430,38 @@ class StrategyEngine {
     final ema = TechnicalIndicators.calculateEMA(closePrices, emaPeriod);
 
     for (int i = emaPeriod + 1; i < candles.length; i++) {
-      if (vwap[i] == null || ema[i] == null || vwap[i-1] == null) continue;
+      if (vwap[i] == null || ema[i] == null || vwap[i - 1] == null) continue;
 
       final candle = candles[i];
       final vwapValue = vwap[i]!;
       final deviation = ((candle.close - vwapValue) / vwapValue) * 100;
 
       // Bullish: Fiyat VWAP'ın altında, EMA yukarı yönlü ve momentum var
-      if (deviation < -deviationPercent && candle.close > ema[i]! && candle.close > candles[i-1].close) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'buy',
-          stopLoss: candle.close * (1 - slPercent / 100),
-          takeProfit: candle.close * (1 + tpPercent / 100),
-        ));
+      if (deviation < -deviationPercent &&
+          candle.close > ema[i]! &&
+          candle.close > candles[i - 1].close) {
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'buy',
+            stopLoss: candle.close * (1 - slPercent / 100),
+            takeProfit: candle.close * (1 + tpPercent / 100),
+          ),
+        );
       }
 
       // Bearish: Fiyat VWAP'ın üstünde, EMA aşağı yönlü
-      if (deviation > deviationPercent && candle.close < ema[i]! && candle.close < candles[i-1].close) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'sell',
-          stopLoss: candle.close * (1 + slPercent / 100),
-          takeProfit: candle.close * (1 - tpPercent / 100),
-        ));
+      if (deviation > deviationPercent &&
+          candle.close < ema[i]! &&
+          candle.close < candles[i - 1].close) {
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'sell',
+            stopLoss: candle.close * (1 + slPercent / 100),
+            takeProfit: candle.close * (1 - tpPercent / 100),
+          ),
+        );
       }
     }
 
@@ -1264,9 +1470,9 @@ class StrategyEngine {
 
   ///  전문가 전략: Momentum Trend Rider
   static List<StrategySignal> _momentumTrendRiderStrategy(
-      List<CandleData> candles,
-      Map<String, dynamic> params,
-      ) {
+    List<CandleData> candles,
+    Map<String, dynamic> params,
+  ) {
     final signals = <StrategySignal>[];
 
     final fastPeriod = params['fastPeriod'] as int? ?? 12;
@@ -1285,38 +1491,49 @@ class StrategyEngine {
       slowPeriod: slowPeriod,
       signalPeriod: signalPeriod,
     );
-    final rsiValues = TechnicalIndicators.calculateRSI(closePrices, period: rsiPeriod);
+    final rsiValues = TechnicalIndicators.calculateRSI(
+      closePrices,
+      period: rsiPeriod,
+    );
 
     for (int i = slowPeriod + signalPeriod; i < candles.length; i++) {
-      if (macdData['macd']![i] == null || macdData['macd']![i-1] == null ||
-          macdData['signal']![i] == null || macdData['signal']![i-1] == null ||
-          rsiValues[i] == null) continue;
+      if (macdData['macd']![i] == null ||
+          macdData['macd']![i - 1] == null ||
+          macdData['signal']![i] == null ||
+          macdData['signal']![i - 1] == null ||
+          rsiValues[i] == null) {
+        continue;
+      }
 
       final candle = candles[i];
       final macd = macdData['macd']![i]!;
-      final prevMacd = macdData['macd']![i-1]!;
+      final prevMacd = macdData['macd']![i - 1]!;
       final signal = macdData['signal']![i]!;
-      final prevSignal = macdData['signal']![i-1]!;
+      final prevSignal = macdData['signal']![i - 1]!;
       final rsi = rsiValues[i]!;
 
       // Alım Sinyali: MACD kesişimi ve RSI onayı
       if (prevMacd <= prevSignal && macd > signal && rsi > rsiUpper) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'buy',
-          stopLoss: candle.close * (1 - slPercent / 100),
-          takeProfit: candle.close * (1 + tpPercent / 100),
-        ));
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'buy',
+            stopLoss: candle.close * (1 - slPercent / 100),
+            takeProfit: candle.close * (1 + tpPercent / 100),
+          ),
+        );
       }
 
       // Satım Sinyali: MACD kesişimi ve RSI onayı
       if (prevMacd >= prevSignal && macd < signal && rsi < rsiLower) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'sell',
-          stopLoss: candle.close * (1 + slPercent / 100),
-          takeProfit: candle.close * (1 - tpPercent / 100),
-        ));
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'sell',
+            stopLoss: candle.close * (1 + slPercent / 100),
+            takeProfit: candle.close * (1 - tpPercent / 100),
+          ),
+        );
       }
     }
 
@@ -1339,9 +1556,9 @@ class StrategyEngine {
   /// - Hızlı geri çekilmelerde dinamik koruma
   /// - Long ve Short pozisyonlar desteklenir
   static List<StrategySignal> _zecMomentumTrendStrategy(
-      List<CandleData> candles,
-      Map<String, dynamic> params,
-      ) {
+    List<CandleData> candles,
+    Map<String, dynamic> params,
+  ) {
     final signals = <StrategySignal>[];
 
     // Parametreler
@@ -1353,34 +1570,58 @@ class StrategyEngine {
     final atrPeriod = params['atrPeriod'] as int? ?? 14;
     final atrMultiplierSL = params['atrMultiplierSL'] as double? ?? 2.0;
     final atrMultiplierTP = params['atrMultiplierTP'] as double? ?? 4.0;
-    final trendStrength = params['trendStrength'] as double? ?? 0.002; // Minimum trend gücü (%0.2)
-    final momentumThreshold = params['momentumThreshold'] as double? ?? 0.5; // Price momentum eşiği (%)
+    final trendStrength =
+        params['trendStrength'] as double? ??
+        0.002; // Minimum trend gücü (%0.2)
+    final momentumThreshold =
+        params['momentumThreshold'] as double? ??
+        0.5; // Price momentum eşiği (%)
 
     // İndikatörleri hesapla
     final closePrices = candles.map((c) => c.close).toList();
-    final fastEmaValues = TechnicalIndicators.calculateEMA(closePrices, fastEma);
-    final slowEmaValues = TechnicalIndicators.calculateEMA(closePrices, slowEma);
-    final rsiValues = TechnicalIndicators.calculateRSI(closePrices, period: rsiPeriod);
-    final atrValues = TechnicalIndicators.calculateATR(candles, period: atrPeriod);
+    final fastEmaValues = TechnicalIndicators.calculateEMA(
+      closePrices,
+      fastEma,
+    );
+    final slowEmaValues = TechnicalIndicators.calculateEMA(
+      closePrices,
+      slowEma,
+    );
+    final rsiValues = TechnicalIndicators.calculateRSI(
+      closePrices,
+      period: rsiPeriod,
+    );
+    final atrValues = TechnicalIndicators.calculateATR(
+      candles,
+      period: atrPeriod,
+    );
 
     // Price momentum hesaplama için lookback period
     final momentumPeriod = 5;
 
     for (int i = slowEma + momentumPeriod; i < candles.length; i++) {
-      if (fastEmaValues[i] == null || slowEmaValues[i] == null ||
-          rsiValues[i] == null || atrValues[i] == null ||
-          fastEmaValues[i-1] == null || slowEmaValues[i-1] == null) continue;
+      if (fastEmaValues[i] == null ||
+          slowEmaValues[i] == null ||
+          rsiValues[i] == null ||
+          atrValues[i] == null ||
+          fastEmaValues[i - 1] == null ||
+          slowEmaValues[i - 1] == null) {
+        continue;
+      }
 
       final candle = candles[i];
       final fastEmaVal = fastEmaValues[i]!;
       final slowEmaVal = slowEmaValues[i]!;
-      final prevFastEma = fastEmaValues[i-1]!;
-      final prevSlowEma = slowEmaValues[i-1]!;
+      final prevFastEma = fastEmaValues[i - 1]!;
+      final prevSlowEma = slowEmaValues[i - 1]!;
       final rsi = rsiValues[i]!;
       final atr = atrValues[i]!;
 
       // Price momentum hesapla (son N mumun fiyat değişimi)
-      final priceChange = ((candle.close - candles[i - momentumPeriod].close) / candles[i - momentumPeriod].close) * 100;
+      final priceChange =
+          ((candle.close - candles[i - momentumPeriod].close) /
+              candles[i - momentumPeriod].close) *
+          100;
       final hasMomentum = priceChange.abs() > momentumThreshold;
 
       // Trend gücü hesapla (EMA'lar arası mesafe)
@@ -1396,32 +1637,39 @@ class StrategyEngine {
       final strongTrend = trendGap > trendStrength;
       final positiveMomentum = priceChange > 0;
 
-      if (emaCross && rsiRecovery && (strongTrend || (hasMomentum && positiveMomentum))) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'buy',
-          // ATR bazlı dinamik SL/TP (volatiliteye göre ayarlanır)
-          stopLoss: candle.close - (atr * atrMultiplierSL),
-          takeProfit: candle.close + (atr * atrMultiplierTP),
-        ));
+      if (emaCross &&
+          rsiRecovery &&
+          (strongTrend || (hasMomentum && positiveMomentum))) {
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'buy',
+            // ATR bazlı dinamik SL/TP (volatiliteye göre ayarlanır)
+            stopLoss: candle.close - (atr * atrMultiplierSL),
+            takeProfit: candle.close + (atr * atrMultiplierTP),
+          ),
+        );
       }
 
       // SATIM SİNYALİ Koşulları:
       // 1. EMA kesişimi (Death Cross)
       // 2. RSI aşırı alımdan düşüyor
       // 3. Ya da RSI aşırı alım bölgesinde ve EMA'lar ters dönmüş
-      final emaDeathCross = prevFastEma >= prevSlowEma && fastEmaVal < slowEmaVal;
+      final emaDeathCross =
+          prevFastEma >= prevSlowEma && fastEmaVal < slowEmaVal;
       final rsiWeakening = rsi < rsiOverbought && rsi > 40;
       final rsiExtreme = rsi > rsiOverbought;
 
       if (emaDeathCross && (rsiWeakening || rsiExtreme)) {
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'sell',
-          // Short için de SL/TP (ATR bazlı)
-          stopLoss: candle.close + (atr * atrMultiplierSL),
-          takeProfit: candle.close - (atr * atrMultiplierTP),
-        ));
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'sell',
+            // Short için de SL/TP (ATR bazlı)
+            stopLoss: candle.close + (atr * atrMultiplierSL),
+            takeProfit: candle.close - (atr * atrMultiplierTP),
+          ),
+        );
       }
     }
 
@@ -1441,8 +1689,8 @@ class StrategyEngine {
   /// ✅ Çoklu İndikatör Onayı (EMA + RSI + MACD)
   /// ✅ Her coin'in karakterine uyum sağlar
   static List<StrategySignal> _adaptiveTrendStrategy(
-      List<CandleData> candles,
-      Map<String, dynamic> params,
+    List<CandleData> candles,
+    Map<String, dynamic> params,
   ) {
     final signals = <StrategySignal>[];
 
@@ -1476,10 +1724,16 @@ class StrategyEngine {
     );
 
     // Momentum İndikatörleri
-    final rsi = TechnicalIndicators.calculateRSI(closePrices, period: rsiPeriod);
+    final rsi = TechnicalIndicators.calculateRSI(
+      closePrices,
+      period: rsiPeriod,
+    );
 
     // Trend Gücü İndikatörü
-    final adxData = TechnicalIndicators.calculateADX(candles, period: adxPeriod);
+    final adxData = TechnicalIndicators.calculateADX(
+      candles,
+      period: adxPeriod,
+    );
     final adx = adxData['adx']!;
     final plusDI = adxData['plusDI']!;
     final minusDI = adxData['minusDI']!;
@@ -1491,7 +1745,10 @@ class StrategyEngine {
     // final volumeSMA = _calculateVolumeSMA(candles, 20);
 
     // 3. Başlangıç indeksi (tüm indikatörler hazır olana kadar bekle)
-    final startIndex = math.max(emaPeriod, math.max(macdSlow + macdSignal, adxPeriod * 2));
+    final startIndex = math.max(
+      emaPeriod,
+      math.max(macdSlow + macdSignal, adxPeriod * 2),
+    );
 
     // 4. SİNYAL ÜRETİMİ
     for (int i = startIndex; i < candles.length; i++) {
@@ -1548,11 +1805,11 @@ class StrategyEngine {
           if (confirmationCandles > 0 && i >= confirmationCandles) {
             bool confirmed = true;
             for (int j = 1; j <= confirmationCandles; j++) {
-              if (plusDI[i-j] == null || minusDI[i-j] == null) {
+              if (plusDI[i - j] == null || minusDI[i - j] == null) {
                 confirmed = false;
                 break;
               }
-              if (plusDI[i-j]! <= minusDI[i-j]!) {
+              if (plusDI[i - j]! <= minusDI[i - j]!) {
                 confirmed = false;
                 break;
               }
@@ -1564,12 +1821,14 @@ class StrategyEngine {
           final stopLoss = currentPrice - (atr[i]! * atrMultiplierSL);
           final takeProfit = currentPrice + (atr[i]! * atrMultiplierTP);
 
-          signals.add(StrategySignal(
-            timestamp: candle.timestamp.millisecondsSinceEpoch,
-            type: 'buy',
-            stopLoss: stopLoss,
-            takeProfit: takeProfit,
-          ));
+          signals.add(
+            StrategySignal(
+              timestamp: candle.timestamp.millisecondsSinceEpoch,
+              type: 'buy',
+              stopLoss: stopLoss,
+              takeProfit: takeProfit,
+            ),
+          );
         }
 
         // SATIM Koşulları (Trend Reversal)
@@ -1579,12 +1838,13 @@ class StrategyEngine {
         final rsiNotOversold = rsi[i]! > 30;
 
         if (bearishTrend && priceBelowEMA && macdBearish && rsiNotOversold) {
-          signals.add(StrategySignal(
-            timestamp: candle.timestamp.millisecondsSinceEpoch,
-            type: 'sell',
-          ));
+          signals.add(
+            StrategySignal(
+              timestamp: candle.timestamp.millisecondsSinceEpoch,
+              type: 'sell',
+            ),
+          );
         }
-
       } else if (marketRegime == 'ranging') {
         // ═══════════════════════════════════════════
         // RANGE TRADİNG MODU (ADX < 20)
@@ -1593,32 +1853,38 @@ class StrategyEngine {
 
         // ALIM Koşulları (Oversold + EMA desteği)
         final rsiOversoldCondition = rsi[i]! < rsiOversold;
-        final priceNearEMA = (currentPrice - ema[i]!).abs() / ema[i]! < 0.02; // %2 yakınlık
-        final macdTurning = i > 0 && macdData['histogram']![i]! > macdData['histogram']![i-1]!;
+        final priceNearEMA =
+            (currentPrice - ema[i]!).abs() / ema[i]! < 0.02; // %2 yakınlık
+        final macdTurning =
+            i > 0 &&
+            macdData['histogram']![i]! > macdData['histogram']![i - 1]!;
 
         if (rsiOversoldCondition && priceNearEMA && macdTurning) {
           // Range'de daha dar SL/TP kullan
           final stopLoss = currentPrice - (atr[i]! * (atrMultiplierSL * 0.7));
           final takeProfit = currentPrice + (atr[i]! * (atrMultiplierTP * 0.7));
 
-          signals.add(StrategySignal(
-            timestamp: candle.timestamp.millisecondsSinceEpoch,
-            type: 'buy',
-            stopLoss: stopLoss,
-            takeProfit: takeProfit,
-          ));
+          signals.add(
+            StrategySignal(
+              timestamp: candle.timestamp.millisecondsSinceEpoch,
+              type: 'buy',
+              stopLoss: stopLoss,
+              takeProfit: takeProfit,
+            ),
+          );
         }
 
         // SATIM Koşulları (Overbought)
         final rsiOverboughtCondition = rsi[i]! > rsiOverbought;
 
         if (rsiOverboughtCondition && priceNearEMA) {
-          signals.add(StrategySignal(
-            timestamp: candle.timestamp.millisecondsSinceEpoch,
-            type: 'sell',
-          ));
+          signals.add(
+            StrategySignal(
+              timestamp: candle.timestamp.millisecondsSinceEpoch,
+              type: 'sell',
+            ),
+          );
         }
-
       } else if (marketRegime == 'high_volatility') {
         // ═══════════════════════════════════════════
         // YÜKSEK VOLATİLİTE MODU
@@ -1626,31 +1892,37 @@ class StrategyEngine {
         // Breakout stratejisi + Geniş SL/TP
 
         // Güçlü momentum + Trend yönü
-        final strongMomentum = i > 0 && macdData['histogram']![i]!.abs() >
-            macdData['histogram']![i-1]!.abs() * 1.5;
-        final trendAligned = (plusDI[i]! > minusDI[i]! &&
-            macdData['macd']![i]! > macdData['signal']![i]!)
-            ;
+        final strongMomentum =
+            i > 0 &&
+            macdData['histogram']![i]!.abs() >
+                macdData['histogram']![i - 1]!.abs() * 1.5;
+        final trendAligned =
+            (plusDI[i]! > minusDI[i]! &&
+            macdData['macd']![i]! > macdData['signal']![i]!);
 
         if (strongMomentum && trendAligned && rsi[i]! > 50 && rsi[i]! < 70) {
           // Yüksek volatilitede daha geniş SL/TP
           final stopLoss = currentPrice - (atr[i]! * (atrMultiplierSL * 1.5));
           final takeProfit = currentPrice + (atr[i]! * (atrMultiplierTP * 1.5));
 
-          signals.add(StrategySignal(
-            timestamp: candle.timestamp.millisecondsSinceEpoch,
-            type: 'buy',
-            stopLoss: stopLoss,
-            takeProfit: takeProfit,
-          ));
+          signals.add(
+            StrategySignal(
+              timestamp: candle.timestamp.millisecondsSinceEpoch,
+              type: 'buy',
+              stopLoss: stopLoss,
+              takeProfit: takeProfit,
+            ),
+          );
         }
 
         // Volatilite'de satış daha seçici
         if (strongMomentum && !trendAligned && rsi[i]! < 50) {
-          signals.add(StrategySignal(
-            timestamp: candle.timestamp.millisecondsSinceEpoch,
-            type: 'sell',
-          ));
+          signals.add(
+            StrategySignal(
+              timestamp: candle.timestamp.millisecondsSinceEpoch,
+              type: 'sell',
+            ),
+          );
         }
       }
     }
@@ -1702,7 +1974,10 @@ class StrategyEngine {
     );
 
     // RSI - Kısa periyot
-    final rsi = TechnicalIndicators.calculateRSI(closePrices, period: rsiPeriod);
+    final rsi = TechnicalIndicators.calculateRSI(
+      closePrices,
+      period: rsiPeriod,
+    );
 
     // EMA - Çift onay sistemi
     final ema9 = TechnicalIndicators.calculateEMA(closePrices, emaFast);
@@ -1713,7 +1988,8 @@ class StrategyEngine {
     final macdSignalLine = macdData['signal']!;
 
     // Başlangıç indexi - tüm indikatörler hazır olana kadar bekle
-    final startIndex = math.max(macdSlow + macdSignal, emaSlow) + 1; // +1 for i-1 check
+    final startIndex =
+        math.max(macdSlow + macdSignal, emaSlow) + 1; // +1 for i-1 check
 
     // Array boyutlarını kontrol et
     final maxIndex = [
@@ -1760,12 +2036,14 @@ class StrategyEngine {
         final stopLoss = currentPrice * (1 - slPercent / 100);
         final takeProfit = currentPrice * (1 + tpPercent / 100);
 
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'buy',
-          stopLoss: stopLoss,
-          takeProfit: takeProfit,
-        ));
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'buy',
+            stopLoss: stopLoss,
+            takeProfit: takeProfit,
+          ),
+        );
       }
 
       // ═══════════════════════════════════════════
@@ -1786,12 +2064,14 @@ class StrategyEngine {
         final stopLoss = currentPrice * (1 + slPercent / 100);
         final takeProfit = currentPrice * (1 - tpPercent / 100);
 
-        signals.add(StrategySignal(
-          timestamp: candle.timestamp.millisecondsSinceEpoch,
-          type: 'sell',
-          stopLoss: stopLoss,
-          takeProfit: takeProfit,
-        ));
+        signals.add(
+          StrategySignal(
+            timestamp: candle.timestamp.millisecondsSinceEpoch,
+            type: 'sell',
+            stopLoss: stopLoss,
+            takeProfit: takeProfit,
+          ),
+        );
       }
     }
 
@@ -1800,11 +2080,11 @@ class StrategyEngine {
 
   /// 🔍 PİYASA REJİMİ TESPİT FONKSİYONU
   static String _detectMarketRegime(
-      double adxValue,
-      double trendThreshold,
-      double rangeThreshold,
-      double atrValue,
-      double currentPrice,
+    double adxValue,
+    double trendThreshold,
+    double rangeThreshold,
+    double atrValue,
+    double currentPrice,
   ) {
     // ATR'ı fiyata göre normalize et (volatilite yüzdesi)
     final atrPercent = (atrValue / currentPrice) * 100;
@@ -1893,16 +2173,17 @@ class StrategyEngine {
 
       'aggressive_rsi': {
         'name': '🚀 Agresif RSI',
-        'description': 'Daha hassas RSI seviyeleriyle sık sinyal üretir - 1m optimized',
+        'description':
+            'Daha hassas RSI seviyeleriyle sık sinyal üretir - 1m optimized',
         'category': 'momentum',
         'difficulty': 'intermediate',
         'tags': ['momentum', 'rsi', 'aggressive', 'frequent', '1m'],
         'defaultParams': {
-          'rsiPeriod': 7,          // ✅ Hızlı reaksiyon için 7
-          'oversoldLevel': 40.0,   // 45 → 40 (daha fazla sinyal)
+          'rsiPeriod': 7, // ✅ Hızlı reaksiyon için 7
+          'oversoldLevel': 40.0, // 45 → 40 (daha fazla sinyal)
           'overboughtLevel': 60.0, // 55 → 60 (daha fazla sinyal)
-          'slPercent': 1.0,         // 1.5 → 1.0 (daha sıkı)
-          'tpPercent': 2.0,         // 2.5 → 2.0 (daha gerçekçi)
+          'slPercent': 1.0, // 1.5 → 1.0 (daha sıkı)
+          'tpPercent': 2.0, // 2.5 → 2.0 (daha gerçekçi)
         },
         'bestTimeframes': ['1m', '3m', '5m'],
       },
@@ -1910,10 +2191,19 @@ class StrategyEngine {
       // 🎯 SCALPING STRATEJİLERİ
       'scalping_master': {
         'name': '⚡ Scalping Master',
-        'description': '1m için optimize edilmiş hızlı scalping - MACD(6-13-5) + RSI(7) + EMA(9,21)',
+        'description':
+            '1m için optimize edilmiş hızlı scalping - MACD(6-13-5) + RSI(7) + EMA(9,21)',
         'category': 'scalping',
         'difficulty': 'advanced',
-        'tags': ['scalping', '1m', 'macd', 'rsi', 'ema', 'fast', 'high-frequency'],
+        'tags': [
+          'scalping',
+          '1m',
+          'macd',
+          'rsi',
+          'ema',
+          'fast',
+          'high-frequency',
+        ],
         'defaultParams': {
           'macdFast': 6,
           'macdSlow': 13,
@@ -1955,15 +2245,16 @@ class StrategyEngine {
         'defaultParams': {
           'atrPeriod': 10,
           'multiplier': 3.0,
-          'atrMultiplierSL': 1.5,  // ATR bazlı SL
-          'atrMultiplierTP': 3.0,  // ATR bazlı TP
+          'atrMultiplierSL': 1.5, // ATR bazlı SL
+          'atrMultiplierTP': 3.0, // ATR bazlı TP
         },
       },
 
       // 🎯 PROFESYONEL STRATEJİLER (ADVANCED)
       'rsi_divergence': {
         'name': '🔄 RSI Divergence',
-        'description': 'RSI-fiyat uyumsuzluğu ile trend dönüş noktalarını yakalar',
+        'description':
+            'RSI-fiyat uyumsuzluğu ile trend dönüş noktalarını yakalar',
         'category': 'momentum',
         'difficulty': 'advanced',
         'tags': ['divergence', 'rsi', 'reversal', 'momentum'],
@@ -2011,12 +2302,12 @@ class StrategyEngine {
         'difficulty': 'advanced',
         'tags': ['stochastic', 'rsi', 'bollinger', 'volatility', '1m'],
         'defaultParams': {
-          'rsiPeriod': 7,        // 14 → 7 (hızlı)
-          'stochPeriod': 7,      // 14 → 7 (hızlı)
-          'bbPeriod': 20,        // ✅ BB için 20 uygun
-          'bbStdDev': 2.0,       // ✅ Standart
-          'slPercent': 1.0,      // 2.0 → 1.0 (sıkı)
-          'tpPercent': 2.0,      // 4.0 → 2.0 (gerçekçi)
+          'rsiPeriod': 7, // 14 → 7 (hızlı)
+          'stochPeriod': 7, // 14 → 7 (hızlı)
+          'bbPeriod': 20, // ✅ BB için 20 uygun
+          'bbStdDev': 2.0, // ✅ Standart
+          'slPercent': 1.0, // 2.0 → 1.0 (sıkı)
+          'tpPercent': 2.0, // 4.0 → 2.0 (gerçekçi)
         },
         'bestTimeframes': ['1m', '3m', '5m'],
       },
@@ -2038,17 +2329,18 @@ class StrategyEngine {
 
       'williams_ema': {
         'name': '📊 Williams %R + EMA',
-        'description': 'Williams %R momentum osilatörü + EMA trend filtresi - 1m optimized',
+        'description':
+            'Williams %R momentum osilatörü + EMA trend filtresi - 1m optimized',
         'category': 'momentum',
         'difficulty': 'intermediate',
         'tags': ['williams', 'ema', 'momentum', 'oscillator', '1m'],
         'defaultParams': {
-          'wrPeriod': 7,          // 14 → 7 (hızlı reaksiyon)
-          'emaPeriod': 21,        // 50 → 21 (kısa trend)
+          'wrPeriod': 7, // 14 → 7 (hızlı reaksiyon)
+          'emaPeriod': 21, // 50 → 21 (kısa trend)
           'oversoldLevel': -80.0, // ✅ Uygun
           'overboughtLevel': -20.0, // ✅ Uygun
-          'slPercent': 1.0,       // 2.0 → 1.0 (daha sıkı)
-          'tpPercent': 1.5,       // 4.0 → 1.5 (1m için gerçekçi)
+          'slPercent': 1.0, // 2.0 → 1.0 (daha sıkı)
+          'tpPercent': 1.5, // 4.0 → 1.5 (1m için gerçekçi)
         },
         'bestTimeframes': ['1m', '3m', '5m'],
       },
@@ -2073,10 +2365,7 @@ class StrategyEngine {
         'category': 'trend',
         'difficulty': 'advanced',
         'tags': ['ema', 'ribbon', 'multiple', 'alignment'],
-        'defaultParams': {
-          'slPercent': 2.0,
-          'tpPercent': 4.5,
-        },
+        'defaultParams': {'slPercent': 2.0, 'tpPercent': 4.5},
       },
 
       'macd_rsi_adx': {
@@ -2132,7 +2421,8 @@ class StrategyEngine {
       // 🎯 ZEC İÇİN ÖZEL STRATEJİ
       'zec_momentum_trend': {
         'name': '🎯 ZEC Momentum Trend',
-        'description': 'ZECUSDT için özel: EMA + RSI + ATR + Price Momentum kombinasyonu. ⚠️ NOT: Bu strateji ATR bazlı dinamik SL/TP kullanır. slPercent/tpPercent parametreleri KULLANIMAZ.',
+        'description':
+            'ZECUSDT için özel: EMA + RSI + ATR + Price Momentum kombinasyonu. ⚠️ NOT: Bu strateji ATR bazlı dinamik SL/TP kullanır. slPercent/tpPercent parametreleri KULLANIMAZ.',
         'category': 'trend',
         'difficulty': 'advanced',
         'tags': ['zec', 'ema', 'rsi', 'atr', 'momentum', 'adaptive'],
@@ -2152,10 +2442,23 @@ class StrategyEngine {
 
       'adaptive_trend': {
         'name': '🧠 Adaptive Trend Strategy',
-        'description': 'Piyasa koşullarına göre otomatik uyumlanan akıllı trend stratejisi. ADX ile trend gücünü, ATR ile volatiliteyi analiz ederek her coin\'in karakterine uyum sağlar. 3 farklı mod: Trending (trend takip), Ranging (ortalamaya dönüş), High Volatility (breakout).',
+        'description':
+            'Piyasa koşullarına göre otomatik uyumlanan akıllı trend stratejisi. ADX ile trend gücünü, ATR ile volatiliteyi analiz ederek her coin\'in karakterine uyum sağlar. 3 farklı mod: Trending (trend takip), Ranging (ortalamaya dönüş), High Volatility (breakout).',
         'category': 'hybrid',
         'difficulty': 'advanced',
-        'tags': ['adaptive', 'trend', 'momentum', 'volatility', 'smart', 'adx', 'atr', 'ema', 'rsi', 'macd', 'multi-regime'],
+        'tags': [
+          'adaptive',
+          'trend',
+          'momentum',
+          'volatility',
+          'smart',
+          'adx',
+          'atr',
+          'ema',
+          'rsi',
+          'macd',
+          'multi-regime',
+        ],
         'defaultParams': {
           'emaPeriod': 50,
           'rsiPeriod': 14,
@@ -2177,10 +2480,24 @@ class StrategyEngine {
 
       'smart_adaptive': {
         'name': '🧠 Smart Adaptive Multi-Regime',
-        'description': 'Gelişmiş adaptif strateji: Piyasa rejimini otomatik tespit eder (STRONG_TREND, SIDEWAYS, VOLATILE, WEAK_TREND) ve her rejime özel strateji uygular. 🆕 Multi-timeframe trend, Fibonacci retracement, Order Flow analizi, Enhanced signal validation. Volume Profile, Donchian Channel, Heikin Ashi filtreleme, dinamik risk yönetimi. Her piyasa koşulunda optimize edilmiş.',
+        'description':
+            'Gelişmiş adaptif strateji: Piyasa rejimini otomatik tespit eder (STRONG_TREND, SIDEWAYS, VOLATILE, WEAK_TREND) ve her rejime özel strateji uygular. 🆕 Multi-timeframe trend, Fibonacci retracement, Order Flow analizi, Enhanced signal validation. Volume Profile, Donchian Channel, Heikin Ashi filtreleme, dinamik risk yönetimi. Her piyasa koşulunda optimize edilmiş.',
         'category': 'hybrid',
         'difficulty': 'expert',
-        'tags': ['adaptive', 'multi-regime', 'smart', 'adx', 'atr', 'volume', 'donchian', 'heikin-ashi', 'fibonacci', 'htf', 'order-flow', 'advanced'],
+        'tags': [
+          'adaptive',
+          'multi-regime',
+          'smart',
+          'adx',
+          'atr',
+          'volume',
+          'donchian',
+          'heikin-ashi',
+          'fibonacci',
+          'htf',
+          'order-flow',
+          'advanced',
+        ],
         'defaultParams': {
           'adxPeriod': 14,
           'atrPeriod': 14,
@@ -2193,6 +2510,8 @@ class StrategyEngine {
           'htfMultiplier': 3,
           'orderFlowLookback': 10,
           'useEnhancedValidation': true,
+          'slPercent': 1.5,
+          'tpPercent': 4.0,
         },
         'bestTimeframes': ['15m', '1h', '4h'],
         'bestCoins': ['BTC', 'ETH', 'SOL', 'MATIC', 'AVAX'],
@@ -2271,18 +2590,26 @@ class StrategyEngine {
   }
 
   /// Kategoriye göre stratejileri filtrele
-  static Map<String, Map<String, dynamic>> getStrategiesByCategory(String category) {
+  static Map<String, Map<String, dynamic>> getStrategiesByCategory(
+    String category,
+  ) {
     final allStrategies = getAvailableStrategies();
     return Map.fromEntries(
-      allStrategies.entries.where((entry) => entry.value['category'] == category),
+      allStrategies.entries.where(
+        (entry) => entry.value['category'] == category,
+      ),
     );
   }
 
   /// Zorluk seviyesine göre stratejileri filtrele
-  static Map<String, Map<String, dynamic>> getStrategiesByDifficulty(String difficulty) {
+  static Map<String, Map<String, dynamic>> getStrategiesByDifficulty(
+    String difficulty,
+  ) {
     final allStrategies = getAvailableStrategies();
     return Map.fromEntries(
-      allStrategies.entries.where((entry) => entry.value['difficulty'] == difficulty),
+      allStrategies.entries.where(
+        (entry) => entry.value['difficulty'] == difficulty,
+      ),
     );
   }
 
@@ -2299,18 +2626,31 @@ class StrategyEngine {
 
   /// Tüm kategorileri listele
   static List<String> getAllCategories() {
-    return ['trend', 'momentum', 'meanReversion', 'volatility', 'volume', 'hybrid', 'custom', 'test'];
+    return [
+      'trend',
+      'momentum',
+      'meanReversion',
+      'volatility',
+      'volume',
+      'hybrid',
+      'custom',
+      'test',
+    ];
   }
 
   /// Kategori açıklamalarını al
   static Map<String, String> getCategoryDescriptions() {
     return {
-      'trend': 'Trend takip stratejileri - Uzun vadeli fiyat hareketlerini takip eder',
-      'momentum': 'Momentum stratejileri - Fiyat ivmesini ve hızını değerlendirir',
-      'meanReversion': 'Ortalamaya dönüş - Fiyatın ortalamadan sapmasını değerlendirir',
+      'trend':
+          'Trend takip stratejileri - Uzun vadeli fiyat hareketlerini takip eder',
+      'momentum':
+          'Momentum stratejileri - Fiyat ivmesini ve hızını değerlendirir',
+      'meanReversion':
+          'Ortalamaya dönüş - Fiyatın ortalamadan sapmasını değerlendirir',
       'volatility': 'Volatilite bazlı - Piyasa oynaklığına göre işlem yapar',
       'volume': 'Hacim bazlı - İşlem hacmini analiz eder',
-      'hybrid': 'Hibrit stratejiler - Çoklu indikatör ve piyasa koşullarına uyarlanabilir',
+      'hybrid':
+          'Hibrit stratejiler - Çoklu indikatör ve piyasa koşullarına uyarlanabilir',
       'custom': 'Özel stratejiler - Kullanıcı tarafından oluşturulmuş',
       'test': 'Test stratejileri - Geliştirme ve test amaçlı',
     };
@@ -2325,7 +2665,9 @@ class StrategyEngine {
   /// ```
   ///
   /// Desteklenen timeframe'ler: '1m', '3m', '5m', '15m', '30m', '1h', '4h', '1d'
-  static Map<String, dynamic> getAdaptiveTrendParamsForTimeframe(String timeframe) {
+  static Map<String, dynamic> getAdaptiveTrendParamsForTimeframe(
+    String timeframe,
+  ) {
     switch (timeframe.toLowerCase()) {
       case '1m':
         return {
@@ -2526,8 +2868,14 @@ class StrategyEngine {
 
     // Simulate higher timeframe by using wider EMA periods
     final closePrices = candles.map((c) => c.close).toList();
-    final htfEMA20 = TechnicalIndicators.calculateEMA(closePrices, 20 * multiplier);
-    final htfEMA50 = TechnicalIndicators.calculateEMA(closePrices, 50 * multiplier);
+    final htfEMA20 = TechnicalIndicators.calculateEMA(
+      closePrices,
+      20 * multiplier,
+    );
+    final htfEMA50 = TechnicalIndicators.calculateEMA(
+      closePrices,
+      50 * multiplier,
+    );
 
     if (htfEMA20[index] == null || htfEMA50[index] == null) {
       return 'UNKNOWN';
@@ -2536,9 +2884,11 @@ class StrategyEngine {
     final currentPrice = candles[index].close;
 
     // Determine trend
-    if (htfEMA20[index]! > htfEMA50[index]! && currentPrice > htfEMA20[index]!) {
+    if (htfEMA20[index]! > htfEMA50[index]! &&
+        currentPrice > htfEMA20[index]!) {
       return 'UPTREND';
-    } else if (htfEMA20[index]! < htfEMA50[index]! && currentPrice < htfEMA20[index]!) {
+    } else if (htfEMA20[index]! < htfEMA50[index]! &&
+        currentPrice < htfEMA20[index]!) {
       return 'DOWNTREND';
     } else {
       return 'NEUTRAL';
@@ -2571,11 +2921,13 @@ class StrategyEngine {
 
       // If close > open, mostly buy volume; if close < open, mostly sell volume
       if (candle.close > candle.open) {
-        double buyRatio = (candle.close - candle.open) / (candle.high - candle.low);
+        double buyRatio =
+            (candle.close - candle.open) / (candle.high - candle.low);
         totalBuyVolume += volume * buyRatio;
         totalSellVolume += volume * (1 - buyRatio);
       } else {
-        double sellRatio = (candle.open - candle.close) / (candle.high - candle.low);
+        double sellRatio =
+            (candle.open - candle.close) / (candle.high - candle.low);
         totalSellVolume += volume * sellRatio;
         totalBuyVolume += volume * (1 - sellRatio);
       }
@@ -2632,8 +2984,9 @@ class StrategyEngine {
     if (signalType == 'buy') {
       // BUY signal validation
       // 1. Check if price near Fibonacci support (382-618 zone)
-      bool nearFibSupport = currentPrice >= fibLevels['level_618']! &&
-                            currentPrice <= fibLevels['level_382']!;
+      bool nearFibSupport =
+          currentPrice >= fibLevels['level_618']! &&
+          currentPrice <= fibLevels['level_382']!;
 
       // 2. HTF trend should be UPTREND or NEUTRAL (not DOWNTREND)
       bool htfOk = htfTrend == 'UPTREND' || htfTrend == 'NEUTRAL';
@@ -2651,8 +3004,9 @@ class StrategyEngine {
     } else if (signalType == 'sell') {
       // SELL signal validation
       // 1. Check if price near Fibonacci resistance (382-618 zone from top)
-      bool nearFibResistance = currentPrice <= fibLevels['level_382']! &&
-                               currentPrice >= fibLevels['level_618']!;
+      bool nearFibResistance =
+          currentPrice <= fibLevels['level_382']! &&
+          currentPrice >= fibLevels['level_618']!;
 
       // 2. HTF trend should be DOWNTREND or NEUTRAL (not UPTREND)
       bool htfOk = htfTrend == 'DOWNTREND' || htfTrend == 'NEUTRAL';
@@ -2713,7 +3067,8 @@ class StrategyEngine {
       final candle = candles[i];
 
       // Heikin Ashi formülleri
-      double haClose = (candle.open + candle.high + candle.low + candle.close) / 4;
+      double haClose =
+          (candle.open + candle.high + candle.low + candle.close) / 4;
 
       double haOpen;
       if (i == 0) {
@@ -2725,13 +3080,9 @@ class StrategyEngine {
       double haHigh = math.max(candle.high, math.max(haOpen, haClose));
       double haLow = math.min(candle.low, math.min(haOpen, haClose));
 
-      heikinAshi.add(CandleData(
-        candle.timestamp,
-        haOpen,
-        haHigh,
-        haLow,
-        haClose,
-      ));
+      heikinAshi.add(
+        CandleData(candle.timestamp, haOpen, haHigh, haLow, haClose),
+      );
     }
 
     return heikinAshi;
@@ -2774,10 +3125,7 @@ class StrategyEngine {
         ? (sortedByVolume.first.high + sortedByVolume.first.low) / 2
         : 0;
 
-    return {
-      'vwap': vwap,
-      'highVolumePrice': highVolumePrice,
-    };
+    return {'vwap': vwap, 'highVolumePrice': highVolumePrice};
   }
 
   /// 🎯 Market Regime Detection (Advanced)
@@ -2818,7 +3166,8 @@ class StrategyEngine {
     // Bollinger Bands genişliği
     double bbWidth = 0;
     if (bbData['upper']![index] != null && bbData['lower']![index] != null) {
-      bbWidth = (bbData['upper']![index]! - bbData['lower']![index]!) / currentPrice;
+      bbWidth =
+          (bbData['upper']![index]! - bbData['lower']![index]!) / currentPrice;
     }
 
     // Trend yönü
@@ -2851,10 +3200,14 @@ class StrategyEngine {
     required List<double?> ema50,
     required Map<String, List<double?>> macdData,
     required Map<String, double> volumeProfile,
+    required double slPercent,
+    required double tpPercent,
   }) {
     if (index < 2 ||
-        ema9[index] == null || ema21[index] == null ||
-        ema9[index - 1] == null || ema21[index - 1] == null ||
+        ema9[index] == null ||
+        ema21[index] == null ||
+        ema9[index - 1] == null ||
+        ema21[index - 1] == null ||
         macdData['histogram']![index] == null) {
       return null;
     }
@@ -2865,20 +3218,17 @@ class StrategyEngine {
     // LONG conditions (STRONG_UPTREND)
     if (regime == 'STRONG_UPTREND') {
       // EMA9 crosses above EMA21
-      bool emaCrossUp = ema9[index - 1]! <= ema21[index - 1]! &&
-                        ema9[index]! > ema21[index]!;
+      bool emaCrossUp =
+          ema9[index - 1]! <= ema21[index - 1]! && ema9[index]! > ema21[index]!;
 
       // MACD histogram positive and increasing
       bool macdBullish = macdData['histogram']![index]! > 0;
 
       // Price above EMA50 (strong uptrend confirmation)
-      bool priceAboveEMA50 = ema50[index] != null && currentPrice > ema50[index]!;
+      bool priceAboveEMA50 =
+          ema50[index] != null && currentPrice > ema50[index]!;
 
       if (emaCrossUp && macdBullish && priceAboveEMA50) {
-        // Dynamic SL/TP based on volatility
-        double slPercent = 1.5;
-        double tpPercent = 4.0;
-
         return StrategySignal(
           timestamp: candle.timestamp.millisecondsSinceEpoch,
           type: 'buy',
@@ -2891,19 +3241,17 @@ class StrategyEngine {
     // SHORT conditions (STRONG_DOWNTREND)
     if (regime == 'STRONG_DOWNTREND') {
       // EMA9 crosses below EMA21
-      bool emaCrossDown = ema9[index - 1]! >= ema21[index - 1]! &&
-                          ema9[index]! < ema21[index]!;
+      bool emaCrossDown =
+          ema9[index - 1]! >= ema21[index - 1]! && ema9[index]! < ema21[index]!;
 
       // MACD histogram negative and decreasing
       bool macdBearish = macdData['histogram']![index]! < 0;
 
       // Price below EMA50 (strong downtrend confirmation)
-      bool priceBelowEMA50 = ema50[index] != null && currentPrice < ema50[index]!;
+      bool priceBelowEMA50 =
+          ema50[index] != null && currentPrice < ema50[index]!;
 
       if (emaCrossDown && macdBearish && priceBelowEMA50) {
-        double slPercent = 1.5;
-        double tpPercent = 4.0;
-
         return StrategySignal(
           timestamp: candle.timestamp.millisecondsSinceEpoch,
           type: 'sell',
@@ -2924,6 +3272,8 @@ class StrategyEngine {
     required List<double?> rsiValues,
     required Map<String, List<double?>> stochData,
     required Map<String, List<double?>> bbData,
+    required double slPercent,
+    required double tpPercent,
   }) {
     if (index < 2 ||
         rsiValues[index] == null ||
@@ -2944,9 +3294,6 @@ class StrategyEngine {
       bool nearLowerBB = currentPrice < bbData['lower']![index]! * 1.02;
 
       if (nearLowerBB) {
-        double slPercent = 2.0;
-        double tpPercent = 3.0;
-
         return StrategySignal(
           timestamp: candle.timestamp.millisecondsSinceEpoch,
           type: 'buy',
@@ -2962,9 +3309,6 @@ class StrategyEngine {
       bool nearUpperBB = currentPrice > bbData['upper']![index]! * 0.98;
 
       if (nearUpperBB) {
-        double slPercent = 2.0;
-        double tpPercent = 3.0;
-
         return StrategySignal(
           timestamp: candle.timestamp.millisecondsSinceEpoch,
           type: 'sell',
@@ -2986,6 +3330,8 @@ class StrategyEngine {
     required Map<String, List<double?>> donchianData,
     required List<double?> williamsR,
     required List<double?> atrValues,
+    required double slPercent,
+    required double tpPercent,
   }) {
     if (index < 2 ||
         bbData['upper']![index] == null ||
@@ -3000,39 +3346,32 @@ class StrategyEngine {
     final currentPrice = candle.close;
 
     // BUY on breakout above Donchian upper + Bollinger expansion
-    bool breakoutUp = prevCandle.close <= donchianData['upper']![index - 1]! &&
-                      currentPrice > donchianData['upper']![index]!;
+    bool breakoutUp =
+        prevCandle.close <= donchianData['upper']![index - 1]! &&
+        currentPrice > donchianData['upper']![index]!;
     bool williamsOversold = williamsR[index]! < -80;
 
     if (breakoutUp && williamsOversold) {
-      // Use ATR for dynamic SL/TP
-      double atr = atrValues[index]!;
-      double slDistance = atr * 2.0;
-      double tpDistance = atr * 4.0;
-
       return StrategySignal(
         timestamp: candle.timestamp.millisecondsSinceEpoch,
         type: 'buy',
-        stopLoss: currentPrice - slDistance,
-        takeProfit: currentPrice + tpDistance,
+        stopLoss: currentPrice * (1 - slPercent / 100),
+        takeProfit: currentPrice * (1 + tpPercent / 100),
       );
     }
 
     // SELL on breakout below Donchian lower + Bollinger expansion
-    bool breakoutDown = prevCandle.close >= donchianData['lower']![index - 1]! &&
-                        currentPrice < donchianData['lower']![index]!;
+    bool breakoutDown =
+        prevCandle.close >= donchianData['lower']![index - 1]! &&
+        currentPrice < donchianData['lower']![index]!;
     bool williamsOverbought = williamsR[index]! > -20;
 
     if (breakoutDown && williamsOverbought) {
-      double atr = atrValues[index]!;
-      double slDistance = atr * 2.0;
-      double tpDistance = atr * 4.0;
-
       return StrategySignal(
         timestamp: candle.timestamp.millisecondsSinceEpoch,
         type: 'sell',
-        stopLoss: currentPrice + slDistance,
-        takeProfit: currentPrice - tpDistance,
+        stopLoss: currentPrice * (1 + slPercent / 100),
+        takeProfit: currentPrice * (1 - tpPercent / 100),
       );
     }
 
@@ -3047,6 +3386,8 @@ class StrategyEngine {
     required Map<String, List<double?>> macdData,
     required List<double?> rsiValues,
     required List<double?> ema20,
+    required double slPercent,
+    required double tpPercent,
   }) {
     if (index < 20 ||
         macdData['macd']![index] == null ||
@@ -3060,19 +3401,18 @@ class StrategyEngine {
     final currentPrice = candle.close;
 
     // MACD crossover
-    bool macdCrossUp = macdData['macd']![index - 1]! <= macdData['signal']![index - 1]! &&
-                       macdData['macd']![index]! > macdData['signal']![index]!;
-    bool macdCrossDown = macdData['macd']![index - 1]! >= macdData['signal']![index - 1]! &&
-                         macdData['macd']![index]! < macdData['signal']![index]!;
+    bool macdCrossUp =
+        macdData['macd']![index - 1]! <= macdData['signal']![index - 1]! &&
+        macdData['macd']![index]! > macdData['signal']![index]!;
+    bool macdCrossDown =
+        macdData['macd']![index - 1]! >= macdData['signal']![index - 1]! &&
+        macdData['macd']![index]! < macdData['signal']![index]!;
 
     // RSI confirmation
     double rsi = rsiValues[index]!;
 
     // BUY: MACD cross up + RSI between 40-60 (not extreme)
     if (macdCrossUp && rsi > 40 && rsi < 60) {
-      double slPercent = 2.5;
-      double tpPercent = 3.5;
-
       return StrategySignal(
         timestamp: candle.timestamp.millisecondsSinceEpoch,
         type: 'buy',
@@ -3083,9 +3423,6 @@ class StrategyEngine {
 
     // SELL: MACD cross down + RSI between 40-60
     if (macdCrossDown && rsi > 40 && rsi < 60) {
-      double slPercent = 2.5;
-      double tpPercent = 3.5;
-
       return StrategySignal(
         timestamp: candle.timestamp.millisecondsSinceEpoch,
         type: 'sell',
@@ -3133,7 +3470,11 @@ class StrategyEngine {
     final int fibLookback = params['fibLookback'] as int? ?? 50;
     final int htfMultiplier = params['htfMultiplier'] as int? ?? 3;
     final int orderFlowLookback = params['orderFlowLookback'] as int? ?? 10;
-    final bool useEnhancedValidation = params['useEnhancedValidation'] as bool? ?? true;
+    final bool useEnhancedValidation =
+        params['useEnhancedValidation'] as bool? ?? true;
+    // 🔥 TP/SL parameters
+    final double slPercent = params['slPercent'] as double? ?? 1.5;
+    final double tpPercent = params['tpPercent'] as double? ?? 4.0;
 
     // Heikin Ashi transformation (optional)
     List<CandleData> processedCandles = useHeikinAshi
@@ -3150,24 +3491,42 @@ class StrategyEngine {
     final ema50 = TechnicalIndicators.calculateEMA(closePrices, 50);
 
     // Momentum indicators
-    final rsiValues = TechnicalIndicators.calculateRSI(closePrices, period: rsiPeriod);
+    final rsiValues = TechnicalIndicators.calculateRSI(
+      closePrices,
+      period: rsiPeriod,
+    );
     final macdData = TechnicalIndicators.calculateMACD(closePrices);
     final stochData = TechnicalIndicators.calculateStochastic(processedCandles);
 
     // Volatility indicators
-    final atrValues = TechnicalIndicators.calculateATR(processedCandles, period: atrPeriod);
-    final bbData = TechnicalIndicators.calculateBollingerBands(closePrices, period: bbPeriod);
+    final atrValues = TechnicalIndicators.calculateATR(
+      processedCandles,
+      period: atrPeriod,
+    );
+    final bbData = TechnicalIndicators.calculateBollingerBands(
+      closePrices,
+      period: bbPeriod,
+    );
 
     // Regime detection indicators
-    final adxData = TechnicalIndicators.calculateADX(processedCandles, period: adxPeriod);
+    final adxData = TechnicalIndicators.calculateADX(
+      processedCandles,
+      period: adxPeriod,
+    );
     final adxValues = adxData['adx']!;
 
     // Advanced indicators
-    final donchianData = _calculateDonchianChannel(processedCandles, period: donchianPeriod);
+    final donchianData = _calculateDonchianChannel(
+      processedCandles,
+      period: donchianPeriod,
+    );
     final williamsR = TechnicalIndicators.calculateWilliamsR(processedCandles);
 
     // Volume Profile
-    final volumeProfile = _calculateVolumeProfile(processedCandles, lookback: volumeLookback);
+    final volumeProfile = _calculateVolumeProfile(
+      processedCandles,
+      lookback: volumeLookback,
+    );
 
     // 🆕 Calculate Fibonacci levels (updated periodically)
     final fibLevels = _calculateFibonacciLevels(candles, fibLookback);
@@ -3214,6 +3573,8 @@ class StrategyEngine {
             ema50: ema50,
             macdData: macdData,
             volumeProfile: volumeProfile,
+            slPercent: slPercent,
+            tpPercent: tpPercent,
           );
           break;
 
@@ -3224,6 +3585,8 @@ class StrategyEngine {
             rsiValues: rsiValues,
             stochData: stochData,
             bbData: bbData,
+            slPercent: slPercent,
+            tpPercent: tpPercent,
           );
           break;
 
@@ -3235,6 +3598,8 @@ class StrategyEngine {
             donchianData: donchianData,
             williamsR: williamsR,
             atrValues: atrValues,
+            slPercent: slPercent,
+            tpPercent: tpPercent,
           );
           break;
 
@@ -3245,6 +3610,8 @@ class StrategyEngine {
             macdData: macdData,
             rsiValues: rsiValues,
             ema20: ema20,
+            slPercent: slPercent,
+            tpPercent: tpPercent,
           );
           break;
 
@@ -3269,12 +3636,14 @@ class StrategyEngine {
 
         if (isValidSignal) {
           // Use original candle timestamp (if Heikin Ashi was used)
-          signals.add(StrategySignal(
-            timestamp: candles[i].timestamp.millisecondsSinceEpoch,
-            type: signal.type,
-            stopLoss: signal.stopLoss,
-            takeProfit: signal.takeProfit,
-          ));
+          signals.add(
+            StrategySignal(
+              timestamp: candles[i].timestamp.millisecondsSinceEpoch,
+              type: signal.type,
+              stopLoss: signal.stopLoss,
+              takeProfit: signal.takeProfit,
+            ),
+          );
         }
       }
     }
