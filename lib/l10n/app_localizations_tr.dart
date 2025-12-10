@@ -9,7 +9,7 @@ class AppLocalizationsTr extends AppLocalizations {
   AppLocalizationsTr([String locale = 'tr']) : super(locale);
 
   @override
-  String get appTitle => 'Gelişmiş Kripto Strateji Uygulaması';
+  String get appTitle => 'Pluse Trade Bot';
 
   @override
   String get serviceStatusActive => 'Servis Aktif';

@@ -9,7 +9,7 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
-  String get appTitle => 'Advanced Crypto Strategy App';
+  String get appTitle => 'Pluse Trade Bot';
 
   @override
   String get serviceStatusActive => 'Service Active';
