@@ -11,7 +11,7 @@ import 'package:crypto_app/services/ai_strategy_assistant.dart';
 class MobileStrategyEditorScreen extends StatefulWidget {
   final String? initialCode;
   final String? strategyName;
-  final Function(String name, String code)? onSave;
+  final Future<void> Function(String name, String code)? onSave;
 
   const MobileStrategyEditorScreen({
     super.key,
@@ -352,7 +352,11 @@ for (int i = 1; i < ctx.candles.length; i++) {
     });
   }
 
-  void _saveStrategy() {
+  bool _isSaving = false;
+
+  Future<void> _saveStrategy() async {
+    if (_isSaving) return;
+
     if (_nameController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -363,30 +367,37 @@ for (int i = 1; i < ctx.candles.length; i++) {
       return;
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('✅ "${_nameController.text}" kaydedildi!'),
-        backgroundColor: Colors.green,
-        duration: const Duration(seconds: 2),
-      ),
-    );
+    setState(() => _isSaving = true);
 
-    if (widget.onSave != null) {
-      try {
-        widget.onSave!(_nameController.text, _codeController.text);
-      } catch (e) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('❌ Kayıt hatası: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
-        return;
+    try {
+      if (widget.onSave != null) {
+        await widget.onSave!(_nameController.text, _codeController.text);
       }
-    }
 
-    if (mounted) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('✅ "${_nameController.text}" kaydedildi!'),
+          backgroundColor: Colors.green,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+
       Navigator.of(context).pop();
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('❌ Kayıt hatası: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
     }
   }
 
@@ -636,16 +647,25 @@ for (int i = 1; i < ctx.candles.length; i++) {
                 ),
               ],
             ),
-            IconButton(
-              icon: const Icon(Icons.play_arrow, color: Colors.green, size: 28),
-              onPressed: _runCode,
-              tooltip: 'ÇALIŞTIR',
-            ),
-            IconButton(
-              icon: const Icon(Icons.save, color: Colors.blue),
-              onPressed: _saveStrategy,
-              tooltip: 'Kaydet',
-            ),
+            _isSaving
+                ? const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(12.0),
+                      child: SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.blue,
+                        ),
+                      ),
+                    ),
+                  )
+                : IconButton(
+                    icon: const Icon(Icons.save, color: Colors.blue),
+                    onPressed: _saveStrategy,
+                    tooltip: 'Kaydet',
+                  ),
             const SizedBox(width: 8),
           ],
         ),

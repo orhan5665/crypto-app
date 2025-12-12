@@ -787,8 +787,8 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
           builder: (context) => MobileStrategyEditorScreen(
             initialCode: (strategy as DartStrategy).code,
             strategyName: strategy.name,
-            onSave: (String name, String code) {
-              strategyManager.updateStrategy(
+            onSave: (String name, String code) async {
+              await strategyManager.updateStrategy(
                 strategy.id,
                 name: name,
                 code: code,

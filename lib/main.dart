@@ -3,7 +3,9 @@ import 'dart:io';
 import 'package:crypto_app/watchlist_service.dart';
 import 'package:crypto_app/paper_trading_service.dart';
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:provider/provider.dart';
+import 'package:crypto_app/services/auth_service.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:crypto_app/l10n/app_localizations.dart';
@@ -26,6 +28,7 @@ import 'package:crypto_app/services/guide_service.dart';
 import 'package:crypto_app/theme/app_theme.dart';
 import 'package:crypto_app/screens/trading_screen.dart';
 import 'package:crypto_app/screens/settings_screen.dart';
+import 'package:crypto_app/screens/login_screen.dart';
 import 'active_strategies_screen.dart';
 import 'package:crypto_app/services/tutorial_service.dart';
 import 'package:crypto_app/services/tutorial_content.dart';
@@ -55,27 +58,43 @@ final PurchaseService purchaseService = PurchaseService();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await notificationService.init();
-  await advancedNotificationService.init();
-  await watchlistService.initialize();
-  await paperTradingService.initialize();
-  await strategyStorageService.initialize();
-  await binanceFuturesService.initialize();
 
-  // ✅ YENİ: StrategyManager'ı başlat
-  await strategyManager.initialize();
+  // Firebase Init
+  try {
+    await Firebase.initializeApp();
+    debugPrint('✅ Firebase initialized');
+  } catch (e) {
+    debugPrint('⚠️ Firebase initialization error: $e');
+  }
 
-  // ✅ YENİ: LanguageService'i başlat
-  await languageService.initialize();
+  // Notification Services
+  try {
+    await notificationService.init();
+    await advancedNotificationService.init();
+  } catch (e) {
+    debugPrint('⚠️ Notification service error: $e');
+  }
 
-  // ✅ YENİ: PurchaseService'i başlat
+  // Other Services
+  try {
+    await watchlistService.initialize();
+    await paperTradingService.initialize();
+    await strategyStorageService.initialize();
+    await binanceFuturesService.initialize();
+    await strategyManager.initialize();
+    await languageService.initialize();
+  } catch (e) {
+    debugPrint('⚠️ Service initialization error: $e');
+  }
+
+  // Purchase Service
   try {
     await purchaseService.initialize();
   } catch (e) {
     debugPrint('⚠️ PurchaseService initialization error: $e');
   }
 
-  // ✅ YENİ: AdService'i başlat (purchase durumunu kontrol eder)
+  // Ad Service
   try {
     await adService.initialize();
   } catch (e) {
@@ -94,6 +113,7 @@ void main() async {
         ChangeNotifierProvider.value(value: languageService),
         ChangeNotifierProvider.value(value: adService),
         ChangeNotifierProvider.value(value: purchaseService),
+        ChangeNotifierProvider(create: (_) => AuthService()),
         Provider.value(value: orderBookService),
         Provider.value(value: aiOptimizerService),
       ],
@@ -121,8 +141,29 @@ class CryptoStrategyApp extends StatelessWidget {
           ],
           supportedLocales: const [Locale('en'), Locale('tr')],
           locale: languageService.currentLocale,
-          home: const StrategyHomePage(),
+          home: const AuthWrapper(),
         );
+      },
+    );
+  }
+}
+
+/// Authentication Wrapper
+/// Routes to LoginScreen or StrategyHomePage based on auth state
+class AuthWrapper extends StatelessWidget {
+  const AuthWrapper({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Consumer<AuthService>(
+      builder: (context, authService, _) {
+        if (authService.isAuthenticated) {
+          return const StrategyHomePage();
+        } else {
+          // Check if we're waiting for auth state (splash logic could be added here)
+          // For now, assuming null user means not authenticated
+          return const LoginScreen();
+        }
       },
     );
   }

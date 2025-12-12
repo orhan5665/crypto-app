@@ -138,6 +138,9 @@ class DartStrategy implements IStrategy {
     final config = StrategyConfig(
       strategyType: strategyType,
       params: mergedParams,
+      customCode: source == StrategySource.user
+          ? code
+          : null, // ✅ YENİ: Custom code pass
     );
 
     return StrategyEngine.runStrategy(candles, config);

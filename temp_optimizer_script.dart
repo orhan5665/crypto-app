@@ -1,15 +1,19 @@
-
 import 'dart:math' as math;
 import 'package:crypto_app/models.dart';
 import 'package:crypto_app/services/optimizer_service.dart';
-import 'package:crypto_app/strategy_engine.dart';
 
 void main() async {
   // Simulate CandleData for SOL/USDT on 5m timeframe
-  List<CandleData> createMockCandles(String symbol, String interval, int count) {
+  List<CandleData> createMockCandles(
+    String symbol,
+    String interval,
+    int count,
+  ) {
     final candles = <CandleData>[];
     final now = DateTime.now();
-    final intervalDuration = Duration(minutes: int.parse(interval.replaceAll('m', '')));
+    final intervalDuration = Duration(
+      minutes: int.parse(interval.replaceAll('m', '')),
+    );
 
     double price = 150.0; // Starting price for SOL/USDT
     final random = math.Random();
@@ -17,7 +21,8 @@ void main() async {
     for (int i = 0; i < count; i++) {
       final timestamp = now.subtract(intervalDuration * (count - 1 - i));
       final open = price;
-      final close = price + (random.nextDouble() - 0.5) * 5; // Price fluctuates +/- 2.5
+      final close =
+          price + (random.nextDouble() - 0.5) * 5; // Price fluctuates +/- 2.5
       final high = math.max(open, close) + random.nextDouble() * 2;
       final low = math.min(open, close) - random.nextDouble() * 2;
 
@@ -34,7 +39,9 @@ void main() async {
   final mockCandles = createMockCandles(symbol, interval, 500);
 
   if (mockCandles.isEmpty) {
-    print('Error: No mock candle data generated. Cannot proceed with optimization.');
+    print(
+      'Error: No mock candle data generated. Cannot proceed with optimization.',
+    );
     return;
   }
 
@@ -48,7 +55,9 @@ void main() async {
     return;
   }
 
-  print('Starting optimization for $strategyType on $symbol ($interval) with ${ranges.length} parameters...');
+  print(
+    'Starting optimization for $strategyType on $symbol ($interval) with ${ranges.length} parameters...',
+  );
 
   final optimizer = ParameterOptimizer(
     chartData: mockCandles,
@@ -70,10 +79,18 @@ void main() async {
       print('  Score: ${result.score.toStringAsFixed(2)}');
       print('  Params: ${result.params}');
       print('  Report:');
-      print('    Total Return: ${result.report.totalReturn.toStringAsFixed(2)}%');
-      print('    Sharpe Ratio: ${result.report.sharpeRatio.toStringAsFixed(2)}');
-      print('    Profit Factor: ${result.report.profitFactor.toStringAsFixed(2)}');
-      print('    Max Drawdown: ${result.report.maxDrawdown.toStringAsFixed(2)}%');
+      print(
+        '    Total Return: ${result.report.totalReturn.toStringAsFixed(2)}%',
+      );
+      print(
+        '    Sharpe Ratio: ${result.report.sharpeRatio.toStringAsFixed(2)}',
+      );
+      print(
+        '    Profit Factor: ${result.report.profitFactor.toStringAsFixed(2)}',
+      );
+      print(
+        '    Max Drawdown: ${result.report.maxDrawdown.toStringAsFixed(2)}%',
+      );
       print('------------------------------------');
     }
   }

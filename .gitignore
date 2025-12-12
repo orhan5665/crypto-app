@@ -104,3 +104,7 @@ key.properties
 *.temp
 test_results/
 temp/
+
+# Build trash and logs
+build_trash/
+analyze_log.txt

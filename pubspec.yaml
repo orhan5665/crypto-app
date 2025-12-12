@@ -50,9 +50,21 @@ dependencies:
   flutter_spinkit: ^5.2.2
   google_generative_ai: ^0.4.7  # Gemini AI için
   flutter_markdown: ^0.7.4+1  # Markdown görüntüleme için
-  url_launcher: ^6.3.1  # Link açma için
+  url_launcher: ^6.3.2  # Link açma için
   google_mobile_ads: ^5.2.0  # AdMob reklamları için
   in_app_purchase: ^3.2.0  # Uygulama içi satın alma için
+  firebase_core: ^4.2.1
+  firebase_auth: ^6.1.2
+  google_sign_in: 6.2.1
+  cloud_firestore: ^6.1.0
+  dart_eval: ^0.8.2
+  dtd: ^4.0.0
+  flutter_lints: ^6.0.0
+  google_fonts: ^6.3.3
+  json_rpc_2: ^4.0.0
+  path: ^1.9.1
+  stack_trace: ^1.12.1
+  web: ^1.1.1
 
 
 dev_dependencies:
@@ -64,7 +76,6 @@ dev_dependencies:
   # activated in the `analysis_options.yaml` file located at the root of your
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
-  flutter_lints: ^6.0.0
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

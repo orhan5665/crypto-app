@@ -280,12 +280,14 @@ class StrategyManager extends ChangeNotifier {
       final newId = 'user_${now.millisecondsSinceEpoch}';
 
       // Tüm stratejiler DartStrategy, sadece source farklı
-      final newStrategy = strategy.copyWith(
-        id: newId,
-        name: '${strategy.name} (Kopya)',
-        createdAt: now,
-        updatedAt: now,
-      ) as DartStrategy;
+      final newStrategy =
+          strategy.copyWith(
+                id: newId,
+                name: '${strategy.name} (Kopya)',
+                createdAt: now,
+                updatedAt: now,
+              )
+              as DartStrategy;
 
       await saveStrategy(newStrategy);
       return newStrategy;
@@ -346,22 +348,26 @@ class StrategyManager extends ChangeNotifier {
 
     for (var entry in builtInMap.entries) {
       final strategyInfo = entry.value;
-      final defaultParams = Map<String, dynamic>.from(strategyInfo['defaultParams'] ?? {});
+      final defaultParams = Map<String, dynamic>.from(
+        strategyInfo['defaultParams'] ?? {},
+      );
 
       // defaultParams'tan StrategyParam listesi oluştur
       final parameters = _createParametersFromDefaults(defaultParams);
 
-      _strategies.add(DartStrategy(
-        id: entry.key,
-        name: strategyInfo['name'] ?? entry.key,
-        description: strategyInfo['description'] ?? '',
-        source: StrategySource.builtin,
-        category: strategyInfo['category'],
-        tags: List<String>.from(strategyInfo['tags'] ?? []),
-        defaultParams: defaultParams,
-        code: '// Built-in strategy: ${entry.key}',
-        parameters: parameters,
-      ));
+      _strategies.add(
+        DartStrategy(
+          id: entry.key,
+          name: strategyInfo['name'] ?? entry.key,
+          description: strategyInfo['description'] ?? '',
+          source: StrategySource.builtin,
+          category: strategyInfo['category'],
+          tags: List<String>.from(strategyInfo['tags'] ?? []),
+          defaultParams: defaultParams,
+          code: '// Built-in strategy: ${entry.key}',
+          parameters: parameters,
+        ),
+      );
     }
 
     ErrorHandler.logInfo(
@@ -383,19 +389,21 @@ class StrategyManager extends ChangeNotifier {
         // ✅ Kullanıcı stratejisi kodundan parametreleri parse et
         final parsedParams = _parseParametersFromCode(saved.code);
 
-        _strategies.add(DartStrategy(
-          id: saved.id,
-          name: saved.name,
-          description: saved.description,
-          source: StrategySource.user,
-          category: saved.category,
-          tags: List.from(saved.tags),
-          defaultParams: parsedParams, // ✅ Parse edilen parametreler
-          code: saved.code,
-          createdAt: saved.createdAt,
-          updatedAt: saved.updatedAt,
-          parameters: [],
-        ));
+        _strategies.add(
+          DartStrategy(
+            id: saved.id,
+            name: saved.name,
+            description: saved.description,
+            source: StrategySource.user,
+            category: saved.category,
+            tags: List.from(saved.tags),
+            defaultParams: parsedParams, // ✅ Parse edilen parametreler
+            code: saved.code,
+            createdAt: saved.createdAt,
+            updatedAt: saved.updatedAt,
+            parameters: [],
+          ),
+        );
       }
 
       ErrorHandler.logInfo(
@@ -425,39 +433,93 @@ class StrategyManager extends ChangeNotifier {
     final params = <String, dynamic>{};
 
     try {
-      // Integer parametreleri bul
-      final intRegex = RegExp(r'''ctx\.getInt\s*\(\s*['"](\w+)['"][\s,]*defaultValue:\s*(\d+)''');
+      // 1. ctx.getPattern (Eski Sistem)
+      // Integer
+      final intRegex = RegExp(
+        r'''ctx\.getInt\s*\(\s*['"](\w+)['"][\s,]*defaultValue:\s*(\d+)''',
+      );
       for (var match in intRegex.allMatches(code)) {
         if (match.groupCount >= 2) {
-          final paramName = match.group(1)!;
-          final defaultValue = int.tryParse(match.group(2)!) ?? 0;
-          params[paramName] = defaultValue;
+          params[match.group(1)!] = int.tryParse(match.group(2)!) ?? 0;
         }
       }
 
-      // Double parametreleri bul
-      final doubleRegex = RegExp(r'''ctx\.getDouble\s*\(\s*['"](\w+)['"][\s,]*defaultValue:\s*([\d.]+)''');
+      // Double
+      final doubleRegex = RegExp(
+        r'''ctx\.getDouble\s*\(\s*['"](\w+)['"][\s,]*defaultValue:\s*([\d.]+)''',
+      );
       for (var match in doubleRegex.allMatches(code)) {
         if (match.groupCount >= 2) {
-          final paramName = match.group(1)!;
-          final defaultValue = double.tryParse(match.group(2)!) ?? 0.0;
-          params[paramName] = defaultValue;
+          params[match.group(1)!] = double.tryParse(match.group(2)!) ?? 0.0;
         }
       }
 
-      // Boolean parametreleri bul
-      final boolRegex = RegExp(r'''ctx\.getBool\s*\(\s*['"](\w+)['"][\s,]*defaultValue:\s*(true|false)''');
+      // Boolean
+      final boolRegex = RegExp(
+        r'''ctx\.getBool\s*\(\s*['"](\w+)['"][\s,]*defaultValue:\s*(true|false)''',
+      );
       for (var match in boolRegex.allMatches(code)) {
         if (match.groupCount >= 2) {
-          final paramName = match.group(1)!;
-          final defaultValue = match.group(2)! == 'true';
-          params[paramName] = defaultValue;
+          params[match.group(1)!] = match.group(2)! == 'true';
         }
       }
 
-      // Eğer hiç parametre bulunamadıysa ve kodda strategyType varsa,
-      // o built-in stratejinin parametrelerini kullan
-      if (params.isEmpty) {
+      // 2. params['key'] Pattern (Yeni/Kopyalanan Kodlar İçin)
+      // Örnek: final int adxPeriod = params['adxPeriod'] as int? ?? 14;
+
+      // Int Pattern
+      final paramsIntRegex = RegExp(
+        r'''params\s*\[\s*['"](\w+)['"]\s*\]\s*as\s*int\??\s*\?\?\s*(\d+)''',
+      );
+      for (var match in paramsIntRegex.allMatches(code)) {
+        if (match.groupCount >= 2) {
+          params[match.group(1)!] = int.tryParse(match.group(2)!) ?? 0;
+        }
+      }
+
+      // Double Pattern
+      final paramsDoubleRegex = RegExp(
+        r'''params\s*\[\s*['"](\w+)['"]\s*\]\s*as\s*double\??\s*\?\?\s*([\d.]+)''',
+      );
+      for (var match in paramsDoubleRegex.allMatches(code)) {
+        if (match.groupCount >= 2) {
+          params[match.group(1)!] = double.tryParse(match.group(2)!) ?? 0.0;
+        }
+      }
+
+      // Boolean Pattern
+      final paramsBoolRegex = RegExp(
+        r'''params\s*\[\s*['"](\w+)['"]\s*\]\s*as\s*bool\??\s*\?\?\s*(true|false)''',
+      );
+      for (var match in paramsBoolRegex.allMatches(code)) {
+        if (match.groupCount >= 2) {
+          params[match.group(1)!] = match.group(2)! == 'true';
+        }
+      }
+
+      // 3. Şablon Tespiti (Template Detection)
+      // Eğer kod built-in stratejilerden kopyalanmışsa, bunu tespit et
+      String? detectedTemplate;
+      if (code.contains('_smartAdaptiveStrategy') ||
+          code.contains('Smart Adaptive Multi-Regime Strategy')) {
+        detectedTemplate = 'smart_adaptive';
+      } else if (code.contains('_scalpingMasterStrategy') ||
+          code.contains('Scalping Master')) {
+        detectedTemplate = 'scalping_master';
+      } else if (code.contains('_momentumTrendRiderStrategy')) {
+        detectedTemplate = 'momentum_trend_rider';
+      }
+
+      if (detectedTemplate != null) {
+        params['__strategy_template'] = detectedTemplate;
+        ErrorHandler.logInfo(
+          'Strateji şablonu tespit edildi: $detectedTemplate',
+          source: 'StrategyManager',
+        );
+      }
+
+      // Eğer hiç parametre bulunamadıysa ve kodda strategyType varsa
+      if (params.isEmpty && detectedTemplate == null) {
         final strategyTypeRegex = RegExp(r'''strategyType:\s*['"](\w+)['"]''');
         final match = strategyTypeRegex.firstMatch(code);
 
@@ -465,12 +527,12 @@ class StrategyManager extends ChangeNotifier {
           final strategyType = match.group(1)!;
           final builtInStrategy = getStrategyById(strategyType);
 
-          if (builtInStrategy != null && builtInStrategy.source == StrategySource.builtin) {
+          if (builtInStrategy != null &&
+              builtInStrategy.source == StrategySource.builtin) {
             params.addAll(builtInStrategy.defaultParams);
-            ErrorHandler.logInfo(
-              'User stratejisi için built-in ($strategyType) parametreleri kullanıldı: ${params.keys.join(", ")}',
-              source: 'StrategyManager',
-            );
+            params.remove(
+              '__strategy_template',
+            ); // Eski tipte gerekmeyebilir ama temiz kalsın
           }
         }
       } else {
@@ -495,7 +557,8 @@ class StrategyManager extends ChangeNotifier {
       _activeStrategyId = await _storage.loadActiveStrategyId();
 
       // Eğer aktif strateji yoksa veya bulunamazsa, ilk built-in'i aktif et
-      if (_activeStrategyId == null || getStrategyById(_activeStrategyId!) == null) {
+      if (_activeStrategyId == null ||
+          getStrategyById(_activeStrategyId!) == null) {
         if (builtInStrategies.isNotEmpty) {
           _activeStrategyId = builtInStrategies.first.id;
           await _storage.saveActiveStrategyId(_activeStrategyId!);
@@ -569,7 +632,9 @@ class StrategyManager extends ChangeNotifier {
 
   /// defaultParams'tan StrategyParam listesi oluştur
   /// Parametre adlarına göre min/max değerlerini otomatik tahmin eder
-  List<StrategyParam> _createParametersFromDefaults(Map<String, dynamic> defaultParams) {
+  List<StrategyParam> _createParametersFromDefaults(
+    Map<String, dynamic> defaultParams,
+  ) {
     final parameters = <StrategyParam>[];
 
     for (var entry in defaultParams.entries) {
@@ -605,7 +670,8 @@ class StrategyManager extends ChangeNotifier {
         } else if (lowerName.contains('level')) {
           // Level parametreleri (örn: oversoldLevel, overboughtLevel)
           // Williams %R için -100 ile 0 arası, RSI için 0 ile 100 arası
-          if (lowerName.contains('oversold') || lowerName.contains('overbought')) {
+          if (lowerName.contains('oversold') ||
+              lowerName.contains('overbought')) {
             // Williams %R level'ları: -100 ile 0 arası
             min = -100.0;
             max = 0.0;
@@ -616,7 +682,9 @@ class StrategyManager extends ChangeNotifier {
             max = 100.0;
             step = 1.0;
           }
-        } else if (lowerName.contains('percent') || lowerName.endsWith('sl') || lowerName.endsWith('tp')) {
+        } else if (lowerName.contains('percent') ||
+            lowerName.endsWith('sl') ||
+            lowerName.endsWith('tp')) {
           // Percent parametreleri (sl, tp): 0.1 - 20.0
           min = 0.1;
           max = 20.0;
@@ -626,7 +694,8 @@ class StrategyManager extends ChangeNotifier {
           min = 0.0;
           max = 1.0;
           step = 0.01;
-        } else if (lowerName.contains('multiplier') || lowerName.contains('factor')) {
+        } else if (lowerName.contains('multiplier') ||
+            lowerName.contains('factor')) {
           // Multiplier/Factor: 0.1 - 5.0
           min = 0.1;
           max = 5.0;
@@ -645,17 +714,19 @@ class StrategyManager extends ChangeNotifier {
       // Kullanıcı dostu isim oluştur
       final displayName = _formatParamName(name);
 
-      parameters.add(StrategyParam(
-        name: name,
-        type: type,
-        defaultValue: value,
-        label: displayName,
-        min: min,
-        max: max,
-        step: step,
-        displayName: displayName,
-        category: category, // ✅ Kategori eklendi
-      ));
+      parameters.add(
+        StrategyParam(
+          name: name,
+          type: type,
+          defaultValue: value,
+          label: displayName,
+          min: min,
+          max: max,
+          step: step,
+          displayName: displayName,
+          category: category, // ✅ Kategori eklendi
+        ),
+      );
     }
 
     return parameters;

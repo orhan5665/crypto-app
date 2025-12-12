@@ -9,6 +9,7 @@ import 'package:crypto_app/services/binance_futures_service.dart';
 import 'package:crypto_app/services/language_service.dart';
 import 'package:crypto_app/services/ad_service.dart';
 import 'package:crypto_app/services/purchase_service.dart';
+import 'package:crypto_app/services/auth_service.dart';
 import 'package:crypto_app/screens/api_key_manager_screen.dart';
 import 'package:crypto_app/active_strategies_screen.dart';
 import 'package:crypto_app/screens/binance_futures_settings_screen.dart';
@@ -35,11 +36,12 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
-    return Consumer4<
+    return Consumer5<
       TradingBotService,
       StrategyStorageService,
       AdService,
-      PurchaseService
+      PurchaseService,
+      AuthService
     >(
       builder:
           (
@@ -48,6 +50,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             strategyService,
             adService,
             purchaseService,
+            authService,
             child,
           ) {
             return SingleChildScrollView(
@@ -58,6 +61,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // 0. Account Section (New)
+                  _buildAccountSection(context, authService),
+
+                  SizedBox(height: ResponsiveSpacing.sectionSpacing(context)),
+
                   // 1. API Key Section
                   _buildApiKeySection(context),
 
@@ -115,6 +123,92 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             );
           },
+    );
+  }
+
+  // ============================================
+  // ACCOUNT SECTION
+  // ============================================
+
+  Widget _buildAccountSection(BuildContext context, AuthService authService) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  backgroundImage: authService.user?.photoURL != null
+                      ? NetworkImage(authService.user!.photoURL!)
+                      : null,
+                  backgroundColor: Colors.blue,
+                  child: authService.user?.photoURL == null
+                      ? const Icon(Icons.person, color: Colors.white)
+                      : null,
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        authService.user?.displayName ?? 'Misafir Kullanıcı',
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        authService.user?.email ?? 'Giriş yapılmadı',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Colors.white60,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            if (authService.user == null)
+              ElevatedButton.icon(
+                onPressed: authService.isLoading
+                    ? null
+                    : () async {
+                        await authService.signInWithGoogle();
+                      },
+                icon: authService.isLoading
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.login),
+                label: const Text('Google ile Giriş Yap'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: Colors.black,
+                  minimumSize: const Size.fromHeight(44),
+                ),
+              )
+            else
+              OutlinedButton.icon(
+                onPressed: authService.isLoading
+                    ? null
+                    : () async {
+                        await authService.signOut();
+                      },
+                icon: const Icon(Icons.logout),
+                label: const Text('Çıkış Yap'),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(44),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 

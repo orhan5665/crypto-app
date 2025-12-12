@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'error_handler.dart';
 import 'models.dart';
 import 'technical_indicators.dart';
+import 'package:crypto_app/services/dynamic_strategy_executor.dart';
 
 /// Strateji sinyali
 class StrategySignal {
@@ -29,8 +30,13 @@ class StrategySignal {
 class StrategyConfig {
   final String strategyType;
   final Map<String, dynamic> params;
+  final String? customCode; // ✅ YENİ: Dinamik kod desteği
 
-  StrategyConfig({required this.strategyType, required this.params});
+  StrategyConfig({
+    required this.strategyType,
+    required this.params,
+    this.customCode,
+  });
 }
 
 /// Ana strateji motoru - Isolate içinde çalışabilir
@@ -41,9 +47,9 @@ class StrategyEngine {
 
   /// Yeni bir strateji kaydet
   static void registerStrategy(
-    String strategyId,
-    Function(List<CandleData>, Map<String, dynamic>) strategyFunction,
-  ) {
+      String strategyId,
+      Function(List<CandleData>, Map<String, dynamic>) strategyFunction,
+      ) {
     _dynamicStrategies[strategyId] = strategyFunction;
     print('✅ Dynamic strategy registered: $strategyId');
   }
@@ -67,20 +73,42 @@ class StrategyEngine {
 
   /// Strateji çalıştır
   static List<StrategySignal> runStrategy(
-    List<CandleData> candles,
-    StrategyConfig config, {
-    int startIndex = 0,
-  }) {
+      List<CandleData> candles,
+      StrategyConfig config, {
+        int startIndex = 0,
+      }) {
+    // Veriyi başlangıç indeksine göre ayarla
+    final processingCandles = startIndex > 0 && startIndex < candles.length
+        ? candles.sublist(startIndex)
+        : candles;
+
+    // 1. ✅ YENİ: Eğer customCode varsa, dart_eval ile dinamik çalıştır
+    if (config.customCode != null && config.customCode!.isNotEmpty) {
+      try {
+        print('🚀 Executing Dynamic Strategy Code');
+        return DynamicStrategyExecutor.execute(
+          processingCandles,
+          config.params,
+          config.customCode!,
+        );
+      } catch (e) {
+        ErrorHandler.logError(
+          'Dinamik strateji hatası',
+          source: 'StrategyEngine',
+          error: e,
+        );
+        // Hata durumunda boş döndür veya fallback yap
+        return [];
+      }
+    }
+
     // builtin_ prefix'i varsa kaldır (uyumluluk için)
     final strategyType = config.strategyType.replaceFirst('builtin_', '');
 
-    // Dynamic strategy varsa onu çalıştır
+    // Dynamic strategy varsa onu çalıştır (Memory'de kayıtlı fonksiyon)
     if (_dynamicStrategies.containsKey(strategyType)) {
       try {
-        print('🎯 Running dynamic strategy: $strategyType');
-        final processingCandles = startIndex > 0 && startIndex < candles.length
-            ? candles.sublist(startIndex)
-            : candles;
+        print('🎯 Running dynamic strategy registration: $strategyType');
         return _dynamicStrategies[strategyType]!(
           processingCandles,
           config.params,
@@ -90,11 +118,6 @@ class StrategyEngine {
         return [];
       }
     }
-
-    // Veriyi başlangıç indeksine göre ayarla
-    final processingCandles = startIndex > 0 && startIndex < candles.length
-        ? candles.sublist(startIndex)
-        : candles;
 
     switch (strategyType) {
       case 'ema_crossover':
@@ -161,9 +184,9 @@ class StrategyEngine {
 
   // ✅ YENİ: Özel Dart stratejisini çalıştır
   static List<StrategySignal> _runCustomDartStrategy(
-    List<CandleData> candles,
-    Map<String, dynamic> params,
-  ) {
+      List<CandleData> candles,
+      Map<String, dynamic> params,
+      ) {
     try {
       // Basit bir EMA crossover stratejisi döndür
       // İleri seviyede burada dynamic Dart kod execution yapılabilir
@@ -185,9 +208,9 @@ class StrategyEngine {
 
   /// 💥 Aşırı hassas RSI (48/52)
   static List<StrategySignal> _testRsiExtremeStrategy(
-    List<CandleData> candles,
-    Map<String, dynamic> params,
-  ) {
+      List<CandleData> candles,
+      Map<String, dynamic> params,
+      ) {
     final signals = <StrategySignal>[];
     final rsiPeriod = params['rsiPeriod'] as int? ?? 7;
     final oversoldLevel = params['oversoldLevel'] as double? ?? 48.0;
@@ -238,9 +261,9 @@ class StrategyEngine {
 
   /// 🚀 Süper hızlı EMA crossover (3/7)
   static List<StrategySignal> _testSuperFastEmaStrategy(
-    List<CandleData> candles,
-    Map<String, dynamic> params,
-  ) {
+      List<CandleData> candles,
+      Map<String, dynamic> params,
+      ) {
     final signals = <StrategySignal>[];
     final shortPeriod = params['shortPeriod'] as int? ?? 3;
     final longPeriod = params['longPeriod'] as int? ?? 7;
@@ -291,9 +314,9 @@ class StrategyEngine {
 
   /// ⚡ Fiyat değişimi üzerine sinyal
   static List<StrategySignal> _testPriceChangeStrategy(
-    List<CandleData> candles,
-    Map<String, dynamic> params,
-  ) {
+      List<CandleData> candles,
+      Map<String, dynamic> params,
+      ) {
     final signals = <StrategySignal>[];
     final changePercent = params['changePercent'] as double? ?? 0.5;
     final slPercent = params['slPercent'] as double? ?? 1.5;
@@ -335,9 +358,9 @@ class StrategyEngine {
 
   /// 🔥 Her X mumda bir sinyal üret
   static List<StrategySignal> _testEveryCandleStrategy(
-    List<CandleData> candles,
-    Map<String, dynamic> params,
-  ) {
+      List<CandleData> candles,
+      Map<String, dynamic> params,
+      ) {
     final signals = <StrategySignal>[];
     final buyInterval = params['buyInterval'] as int? ?? 2;
     final sellInterval = params['sellInterval'] as int? ?? 2;
@@ -379,9 +402,9 @@ class StrategyEngine {
 
   /// EMA Crossover Stratejisi
   static List<StrategySignal> _emaCrossoverStrategy(
-    List<CandleData> candles,
-    Map<String, dynamic> params,
-  ) {
+      List<CandleData> candles,
+      Map<String, dynamic> params,
+      ) {
     final signals = <StrategySignal>[];
 
     final shortPeriod = params['shortPeriod'] as int? ?? 12;
@@ -433,9 +456,9 @@ class StrategyEngine {
 
   /// RSI Aşırı Satım Stratejisi
   static List<StrategySignal> _rsiOversoldStrategy(
-    List<CandleData> candles,
-    Map<String, dynamic> params,
-  ) {
+      List<CandleData> candles,
+      Map<String, dynamic> params,
+      ) {
     final signals = <StrategySignal>[];
 
     final rsiPeriod = params['rsiPeriod'] as int? ?? 14;
@@ -487,9 +510,9 @@ class StrategyEngine {
 
   /// MACD Sinyal Stratejisi
   static List<StrategySignal> _macdSignalStrategy(
-    List<CandleData> candles,
-    Map<String, dynamic> params,
-  ) {
+      List<CandleData> candles,
+      Map<String, dynamic> params,
+      ) {
     final signals = <StrategySignal>[];
 
     final fastPeriod = params['fastPeriod'] as int? ?? 12;
@@ -546,9 +569,9 @@ class StrategyEngine {
 
   /// Bollinger Bands Breakout Stratejisi
   static List<StrategySignal> _bollingerBreakoutStrategy(
-    List<CandleData> candles,
-    Map<String, dynamic> params,
-  ) {
+      List<CandleData> candles,
+      Map<String, dynamic> params,
+      ) {
     final signals = <StrategySignal>[];
 
     final period = params['period'] as int? ?? 20;
@@ -601,9 +624,9 @@ class StrategyEngine {
 
   /// 🔥 Agresif RSI - Test İçin Sık Sinyal
   static List<StrategySignal> _aggressiveRsiStrategy(
-    List<CandleData> candles,
-    Map<String, dynamic> params,
-  ) {
+      List<CandleData> candles,
+      Map<String, dynamic> params,
+      ) {
     final signals = <StrategySignal>[];
 
     final rsiPeriod = params['rsiPeriod'] as int? ?? 7;
@@ -655,9 +678,9 @@ class StrategyEngine {
 
   /// ⚠️ DEBUG: Her Mumda Sinyal
   static List<StrategySignal> _debugFrequentStrategy(
-    List<CandleData> candles,
-    Map<String, dynamic> params,
-  ) {
+      List<CandleData> candles,
+      Map<String, dynamic> params,
+      ) {
     final signals = <StrategySignal>[];
     final interval = params['signalInterval'] as int? ?? 1;
     final slPercent = params['slPercent'] as double? ?? 1.0;
@@ -706,9 +729,9 @@ class StrategyEngine {
   /// - slPercent: Stop Loss yüzdesi. (Varsayılan: 2.0)
   /// - tpPercent: Take Profit yüzdesi. (Varsayılan: 4.0)
   static List<StrategySignal> _superTrendStrategy(
-    List<CandleData> candles,
-    Map<String, dynamic> params,
-  ) {
+      List<CandleData> candles,
+      Map<String, dynamic> params,
+      ) {
     final signals = <StrategySignal>[];
 
     // 1. Parametreleri al (Type safety ve Default values kuralı)
@@ -718,10 +741,10 @@ class StrategyEngine {
     // SL/TP artık strateji içinde hesaplanıyor (ATR bazlı, daha dinamik)
     final atrMultiplierSL =
         params['atrMultiplierSL'] as double? ??
-        1.5; // Stop Loss için ATR çarpanı
+            1.5; // Stop Loss için ATR çarpanı
     final atrMultiplierTP =
         params['atrMultiplierTP'] as double? ??
-        3.0; // Take Profit için ATR çarpanı
+            3.0; // Take Profit için ATR çarpanı
 
     // SuperTrend, bir önceki barın değerine bağımlı olduğu için stateful gibi görünür,
     // ancak bu algoritma içinde her bir mum için yeniden hesaplanarak stateless prensibine uyulur.
@@ -825,9 +848,9 @@ class StrategyEngine {
   /// 1. RSI Divergence Strategy - Momentum tersine dönüş sinyalleri
   /// RSI ile fiyat arasındaki uyumsuzlukları (divergence) tespit eder
   static List<StrategySignal> _rsiDivergenceStrategy(
-    List<CandleData> candles,
-    Map<String, dynamic> params,
-  ) {
+      List<CandleData> candles,
+      Map<String, dynamic> params,
+      ) {
     final signals = <StrategySignal>[];
     final rsiPeriod = params['rsiPeriod'] as int? ?? 14;
     final lookback = params['lookback'] as int? ?? 14;
@@ -879,9 +902,9 @@ class StrategyEngine {
   /// 2. ADX Trend Strength Strategy - Güçlü trendleri filtreler
   /// ADX > threshold olduğunda DI crossover sinyalleri üretir
   static List<StrategySignal> _adxTrendStrengthStrategy(
-    List<CandleData> candles,
-    Map<String, dynamic> params,
-  ) {
+      List<CandleData> candles,
+      Map<String, dynamic> params,
+      ) {
     final signals = <StrategySignal>[];
     final adxPeriod = params['adxPeriod'] as int? ?? 14;
     final adxThreshold = params['adxThreshold'] as double? ?? 25.0;
@@ -936,9 +959,9 @@ class StrategyEngine {
   /// 3. Triple EMA Strategy - 3 EMA kesişimi ile trend doğrulama
   /// Kısa, orta ve uzun vadeli EMA'ların uyumlu hareketini izler
   static List<StrategySignal> _tripleEmaStrategy(
-    List<CandleData> candles,
-    Map<String, dynamic> params,
-  ) {
+      List<CandleData> candles,
+      Map<String, dynamic> params,
+      ) {
     final signals = <StrategySignal>[];
     final fastPeriod = params['fastPeriod'] as int? ?? 8;
     final mediumPeriod = params['mediumPeriod'] as int? ?? 21;
@@ -997,9 +1020,9 @@ class StrategyEngine {
   /// 4. Stochastic RSI + Bollinger Bands - Momentum ve volatilite kombinasyonu
   /// StochRSI aşırı alım/satım + BB squeeze/expansion
   static List<StrategySignal> _stochasticRsiBollingerStrategy(
-    List<CandleData> candles,
-    Map<String, dynamic> params,
-  ) {
+      List<CandleData> candles,
+      Map<String, dynamic> params,
+      ) {
     final signals = <StrategySignal>[];
     final rsiPeriod = params['rsiPeriod'] as int? ?? 14;
     final stochPeriod = params['stochPeriod'] as int? ?? 14;
@@ -1071,9 +1094,9 @@ class StrategyEngine {
   /// 5. Keltner Channel Breakout - Volatilite genişleme stratejisi
   /// Keltner Channel'dan kırılımlarda momentum takibi
   static List<StrategySignal> _keltnerBreakoutStrategy(
-    List<CandleData> candles,
-    Map<String, dynamic> params,
-  ) {
+      List<CandleData> candles,
+      Map<String, dynamic> params,
+      ) {
     final signals = <StrategySignal>[];
     final emaPeriod = params['emaPeriod'] as int? ?? 20;
     final atrPeriod = params['atrPeriod'] as int? ?? 10;
@@ -1127,9 +1150,9 @@ class StrategyEngine {
   /// 6. Williams %R + EMA - Momentum osilatör + trend filtresi
   /// Williams %R aşırı seviyelerde ve EMA trend onayı
   static List<StrategySignal> _williamsEmaStrategy(
-    List<CandleData> candles,
-    Map<String, dynamic> params,
-  ) {
+      List<CandleData> candles,
+      Map<String, dynamic> params,
+      ) {
     final signals = <StrategySignal>[];
     final wrPeriod = params['wrPeriod'] as int? ?? 14;
     final emaPeriod = params['emaPeriod'] as int? ?? 50;
@@ -1187,9 +1210,9 @@ class StrategyEngine {
   /// 7. ATR Trailing Stop - Dinamik stop loss ile trend takibi
   /// ATR bazlı trailing stop ile pozisyon yönetimi
   static List<StrategySignal> _atrTrailingStopStrategy(
-    List<CandleData> candles,
-    Map<String, dynamic> params,
-  ) {
+      List<CandleData> candles,
+      Map<String, dynamic> params,
+      ) {
     final signals = <StrategySignal>[];
     final atrPeriod = params['atrPeriod'] as int? ?? 14;
     final atrMultiplier = params['atrMultiplier'] as double? ?? 2.0;
@@ -1257,9 +1280,9 @@ class StrategyEngine {
   /// 8. EMA Ribbon - Çoklu EMA trend gücü stratejisi
   /// 5 farklı EMA'nın sıralı dizilişi ile trend gücü ölçümü
   static List<StrategySignal> _emaRibbonStrategy(
-    List<CandleData> candles,
-    Map<String, dynamic> params,
-  ) {
+      List<CandleData> candles,
+      Map<String, dynamic> params,
+      ) {
     final signals = <StrategySignal>[];
     final slPercent = params['slPercent'] as double? ?? 2.0;
     final tpPercent = params['tpPercent'] as double? ?? 4.5;
@@ -1286,9 +1309,9 @@ class StrategyEngine {
       // Perfect Bullish Alignment: 5 > 10 > 20 > 50 > 100
       final bullishNow =
           ema5[i]! > ema10[i]! &&
-          ema10[i]! > ema20[i]! &&
-          ema20[i]! > ema50[i]! &&
-          ema50[i]! > ema100[i]!;
+              ema10[i]! > ema20[i]! &&
+              ema20[i]! > ema50[i]! &&
+              ema50[i]! > ema100[i]!;
       final bullishPrev = ema5[i - 1]! <= ema10[i - 1]!;
 
       if (bullishNow && bullishPrev) {
@@ -1305,9 +1328,9 @@ class StrategyEngine {
       // Perfect Bearish Alignment: 5 < 10 < 20 < 50 < 100
       final bearishNow =
           ema5[i]! < ema10[i]! &&
-          ema10[i]! < ema20[i]! &&
-          ema20[i]! < ema50[i]! &&
-          ema50[i]! < ema100[i]!;
+              ema10[i]! < ema20[i]! &&
+              ema20[i]! < ema50[i]! &&
+              ema50[i]! < ema100[i]!;
       final bearishPrev = ema5[i - 1]! >= ema10[i - 1]!;
 
       if (bearishNow && bearishPrev) {
@@ -1328,9 +1351,9 @@ class StrategyEngine {
   /// 9. MACD + RSI + ADX Combo - Triple confirmation sistemi
   /// Üç farklı göstergenin onayı ile güçlü sinyaller
   static List<StrategySignal> _macdRsiAdxStrategy(
-    List<CandleData> candles,
-    Map<String, dynamic> params,
-  ) {
+      List<CandleData> candles,
+      Map<String, dynamic> params,
+      ) {
     final signals = <StrategySignal>[];
     final macdFast = params['macdFast'] as int? ?? 12;
     final macdSlow = params['macdSlow'] as int? ?? 26;
@@ -1361,9 +1384,9 @@ class StrategyEngine {
     final adx = adxData['adx']!;
 
     for (
-      int i = macdSlow + macdSignal + adxPeriod * 2;
-      i < candles.length;
-      i++
+    int i = macdSlow + macdSignal + adxPeriod * 2;
+    i < candles.length;
+    i++
     ) {
       if (histogram[i] == null ||
           histogram[i - 1] == null ||
@@ -1377,7 +1400,7 @@ class StrategyEngine {
       // Triple Bullish Confirmation
       final macdBullish =
           histogram[i - 1]! <= 0 &&
-          histogram[i]! > 0; // MACD histogram pozitife geçiyor
+              histogram[i]! > 0; // MACD histogram pozitife geçiyor
       final rsiBullish = rsi[i]! > 50 && rsi[i]! < 70; // RSI bullish zone'da
       final trendStrong = adx[i]! > adxThreshold; // Güçlü trend var
 
@@ -1395,7 +1418,7 @@ class StrategyEngine {
       // Triple Bearish Confirmation
       final macdBearish =
           histogram[i - 1]! >= 0 &&
-          histogram[i]! < 0; // MACD histogram negatife geçiyor
+              histogram[i]! < 0; // MACD histogram negatife geçiyor
       final rsiBearish = rsi[i]! < 50 && rsi[i]! > 30; // RSI bearish zone'da
 
       if (macdBearish && rsiBearish && trendStrong) {
@@ -1416,9 +1439,9 @@ class StrategyEngine {
   /// 10. VWAP Momentum - Hacim ağırlıklı fiyat momentum stratejisi
   /// VWAP'dan sapma ve momentum kombinasyonu
   static List<StrategySignal> _vwapMomentumStrategy(
-    List<CandleData> candles,
-    Map<String, dynamic> params,
-  ) {
+      List<CandleData> candles,
+      Map<String, dynamic> params,
+      ) {
     final signals = <StrategySignal>[];
     final emaPeriod = params['emaPeriod'] as int? ?? 20;
     final deviationPercent = params['deviationPercent'] as double? ?? 1.5;
@@ -1470,9 +1493,9 @@ class StrategyEngine {
 
   ///  전문가 전략: Momentum Trend Rider
   static List<StrategySignal> _momentumTrendRiderStrategy(
-    List<CandleData> candles,
-    Map<String, dynamic> params,
-  ) {
+      List<CandleData> candles,
+      Map<String, dynamic> params,
+      ) {
     final signals = <StrategySignal>[];
 
     final fastPeriod = params['fastPeriod'] as int? ?? 12;
@@ -1556,9 +1579,9 @@ class StrategyEngine {
   /// - Hızlı geri çekilmelerde dinamik koruma
   /// - Long ve Short pozisyonlar desteklenir
   static List<StrategySignal> _zecMomentumTrendStrategy(
-    List<CandleData> candles,
-    Map<String, dynamic> params,
-  ) {
+      List<CandleData> candles,
+      Map<String, dynamic> params,
+      ) {
     final signals = <StrategySignal>[];
 
     // Parametreler
@@ -1572,10 +1595,10 @@ class StrategyEngine {
     final atrMultiplierTP = params['atrMultiplierTP'] as double? ?? 4.0;
     final trendStrength =
         params['trendStrength'] as double? ??
-        0.002; // Minimum trend gücü (%0.2)
+            0.002; // Minimum trend gücü (%0.2)
     final momentumThreshold =
         params['momentumThreshold'] as double? ??
-        0.5; // Price momentum eşiği (%)
+            0.5; // Price momentum eşiği (%)
 
     // İndikatörleri hesapla
     final closePrices = candles.map((c) => c.close).toList();
@@ -1621,7 +1644,7 @@ class StrategyEngine {
       final priceChange =
           ((candle.close - candles[i - momentumPeriod].close) /
               candles[i - momentumPeriod].close) *
-          100;
+              100;
       final hasMomentum = priceChange.abs() > momentumThreshold;
 
       // Trend gücü hesapla (EMA'lar arası mesafe)
@@ -1689,9 +1712,9 @@ class StrategyEngine {
   /// ✅ Çoklu İndikatör Onayı (EMA + RSI + MACD)
   /// ✅ Her coin'in karakterine uyum sağlar
   static List<StrategySignal> _adaptiveTrendStrategy(
-    List<CandleData> candles,
-    Map<String, dynamic> params,
-  ) {
+      List<CandleData> candles,
+      Map<String, dynamic> params,
+      ) {
     final signals = <StrategySignal>[];
 
     // 1. PARAMETRELER
@@ -1857,7 +1880,7 @@ class StrategyEngine {
             (currentPrice - ema[i]!).abs() / ema[i]! < 0.02; // %2 yakınlık
         final macdTurning =
             i > 0 &&
-            macdData['histogram']![i]! > macdData['histogram']![i - 1]!;
+                macdData['histogram']![i]! > macdData['histogram']![i - 1]!;
 
         if (rsiOversoldCondition && priceNearEMA && macdTurning) {
           // Range'de daha dar SL/TP kullan
@@ -1894,10 +1917,10 @@ class StrategyEngine {
         // Güçlü momentum + Trend yönü
         final strongMomentum =
             i > 0 &&
-            macdData['histogram']![i]!.abs() >
-                macdData['histogram']![i - 1]!.abs() * 1.5;
+                macdData['histogram']![i]!.abs() >
+                    macdData['histogram']![i - 1]!.abs() * 1.5;
         final trendAligned =
-            (plusDI[i]! > minusDI[i]! &&
+        (plusDI[i]! > minusDI[i]! &&
             macdData['macd']![i]! > macdData['signal']![i]!);
 
         if (strongMomentum && trendAligned && rsi[i]! > 50 && rsi[i]! < 70) {
@@ -1945,9 +1968,9 @@ class StrategyEngine {
   /// Önerilen timeframe: 1m, 3m
   /// Önerilen trading saatleri: Yüksek volume saatleri (Londra-NY çakışması)
   static List<StrategySignal> _scalpingMasterStrategy(
-    List<CandleData> candles,
-    Map<String, dynamic> params,
-  ) {
+      List<CandleData> candles,
+      Map<String, dynamic> params,
+      ) {
     final signals = <StrategySignal>[];
 
     // Parametreler - 1m için optimize edilmiş default değerler
@@ -2080,12 +2103,12 @@ class StrategyEngine {
 
   /// 🔍 PİYASA REJİMİ TESPİT FONKSİYONU
   static String _detectMarketRegime(
-    double adxValue,
-    double trendThreshold,
-    double rangeThreshold,
-    double atrValue,
-    double currentPrice,
-  ) {
+      double adxValue,
+      double trendThreshold,
+      double rangeThreshold,
+      double atrValue,
+      double currentPrice,
+      ) {
     // ATR'ı fiyata göre normalize et (volatilite yüzdesi)
     final atrPercent = (atrValue / currentPrice) * 100;
 
@@ -2174,7 +2197,7 @@ class StrategyEngine {
       'aggressive_rsi': {
         'name': '🚀 Agresif RSI',
         'description':
-            'Daha hassas RSI seviyeleriyle sık sinyal üretir - 1m optimized',
+        'Daha hassas RSI seviyeleriyle sık sinyal üretir - 1m optimized',
         'category': 'momentum',
         'difficulty': 'intermediate',
         'tags': ['momentum', 'rsi', 'aggressive', 'frequent', '1m'],
@@ -2192,7 +2215,7 @@ class StrategyEngine {
       'scalping_master': {
         'name': '⚡ Scalping Master',
         'description':
-            '1m için optimize edilmiş hızlı scalping - MACD(6-13-5) + RSI(7) + EMA(9,21)',
+        '1m için optimize edilmiş hızlı scalping - MACD(6-13-5) + RSI(7) + EMA(9,21)',
         'category': 'scalping',
         'difficulty': 'advanced',
         'tags': [
@@ -2254,7 +2277,7 @@ class StrategyEngine {
       'rsi_divergence': {
         'name': '🔄 RSI Divergence',
         'description':
-            'RSI-fiyat uyumsuzluğu ile trend dönüş noktalarını yakalar',
+        'RSI-fiyat uyumsuzluğu ile trend dönüş noktalarını yakalar',
         'category': 'momentum',
         'difficulty': 'advanced',
         'tags': ['divergence', 'rsi', 'reversal', 'momentum'],
@@ -2330,7 +2353,7 @@ class StrategyEngine {
       'williams_ema': {
         'name': '📊 Williams %R + EMA',
         'description':
-            'Williams %R momentum osilatörü + EMA trend filtresi - 1m optimized',
+        'Williams %R momentum osilatörü + EMA trend filtresi - 1m optimized',
         'category': 'momentum',
         'difficulty': 'intermediate',
         'tags': ['williams', 'ema', 'momentum', 'oscillator', '1m'],
@@ -2422,7 +2445,7 @@ class StrategyEngine {
       'zec_momentum_trend': {
         'name': '🎯 ZEC Momentum Trend',
         'description':
-            'ZECUSDT için özel: EMA + RSI + ATR + Price Momentum kombinasyonu. ⚠️ NOT: Bu strateji ATR bazlı dinamik SL/TP kullanır. slPercent/tpPercent parametreleri KULLANIMAZ.',
+        'ZECUSDT için özel: EMA + RSI + ATR + Price Momentum kombinasyonu. ⚠️ NOT: Bu strateji ATR bazlı dinamik SL/TP kullanır. slPercent/tpPercent parametreleri KULLANIMAZ.',
         'category': 'trend',
         'difficulty': 'advanced',
         'tags': ['zec', 'ema', 'rsi', 'atr', 'momentum', 'adaptive'],
@@ -2443,7 +2466,7 @@ class StrategyEngine {
       'adaptive_trend': {
         'name': '🧠 Adaptive Trend Strategy',
         'description':
-            'Piyasa koşullarına göre otomatik uyumlanan akıllı trend stratejisi. ADX ile trend gücünü, ATR ile volatiliteyi analiz ederek her coin\'in karakterine uyum sağlar. 3 farklı mod: Trending (trend takip), Ranging (ortalamaya dönüş), High Volatility (breakout).',
+        'Piyasa koşullarına göre otomatik uyumlanan akıllı trend stratejisi. ADX ile trend gücünü, ATR ile volatiliteyi analiz ederek her coin\'in karakterine uyum sağlar. 3 farklı mod: Trending (trend takip), Ranging (ortalamaya dönüş), High Volatility (breakout).',
         'category': 'hybrid',
         'difficulty': 'advanced',
         'tags': [
@@ -2481,7 +2504,7 @@ class StrategyEngine {
       'smart_adaptive': {
         'name': '🧠 Smart Adaptive Multi-Regime',
         'description':
-            'Gelişmiş adaptif strateji: Piyasa rejimini otomatik tespit eder (STRONG_TREND, SIDEWAYS, VOLATILE, WEAK_TREND) ve her rejime özel strateji uygular. 🆕 Multi-timeframe trend, Fibonacci retracement, Order Flow analizi, Enhanced signal validation. Volume Profile, Donchian Channel, Heikin Ashi filtreleme, dinamik risk yönetimi. Her piyasa koşulunda optimize edilmiş.',
+        'Gelişmiş adaptif strateji: Piyasa rejimini otomatik tespit eder (STRONG_TREND, SIDEWAYS, VOLATILE, WEAK_TREND) ve her rejime özel strateji uygular. 🆕 Multi-timeframe trend, Fibonacci retracement, Order Flow analizi, Enhanced signal validation. Volume Profile, Donchian Channel, Heikin Ashi filtreleme, dinamik risk yönetimi. Her piyasa koşulunda optimize edilmiş.',
         'category': 'hybrid',
         'difficulty': 'expert',
         'tags': [
@@ -2591,24 +2614,24 @@ class StrategyEngine {
 
   /// Kategoriye göre stratejileri filtrele
   static Map<String, Map<String, dynamic>> getStrategiesByCategory(
-    String category,
-  ) {
+      String category,
+      ) {
     final allStrategies = getAvailableStrategies();
     return Map.fromEntries(
       allStrategies.entries.where(
-        (entry) => entry.value['category'] == category,
+            (entry) => entry.value['category'] == category,
       ),
     );
   }
 
   /// Zorluk seviyesine göre stratejileri filtrele
   static Map<String, Map<String, dynamic>> getStrategiesByDifficulty(
-    String difficulty,
-  ) {
+      String difficulty,
+      ) {
     final allStrategies = getAvailableStrategies();
     return Map.fromEntries(
       allStrategies.entries.where(
-        (entry) => entry.value['difficulty'] == difficulty,
+            (entry) => entry.value['difficulty'] == difficulty,
       ),
     );
   }
@@ -2642,15 +2665,15 @@ class StrategyEngine {
   static Map<String, String> getCategoryDescriptions() {
     return {
       'trend':
-          'Trend takip stratejileri - Uzun vadeli fiyat hareketlerini takip eder',
+      'Trend takip stratejileri - Uzun vadeli fiyat hareketlerini takip eder',
       'momentum':
-          'Momentum stratejileri - Fiyat ivmesini ve hızını değerlendirir',
+      'Momentum stratejileri - Fiyat ivmesini ve hızını değerlendirir',
       'meanReversion':
-          'Ortalamaya dönüş - Fiyatın ortalamadan sapmasını değerlendirir',
+      'Ortalamaya dönüş - Fiyatın ortalamadan sapmasını değerlendirir',
       'volatility': 'Volatilite bazlı - Piyasa oynaklığına göre işlem yapar',
       'volume': 'Hacim bazlı - İşlem hacmini analiz eder',
       'hybrid':
-          'Hibrit stratejiler - Çoklu indikatör ve piyasa koşullarına uyarlanabilir',
+      'Hibrit stratejiler - Çoklu indikatör ve piyasa koşullarına uyarlanabilir',
       'custom': 'Özel stratejiler - Kullanıcı tarafından oluşturulmuş',
       'test': 'Test stratejileri - Geliştirme ve test amaçlı',
     };
@@ -2666,8 +2689,8 @@ class StrategyEngine {
   ///
   /// Desteklenen timeframe'ler: '1m', '3m', '5m', '15m', '30m', '1h', '4h', '1d'
   static Map<String, dynamic> getAdaptiveTrendParamsForTimeframe(
-    String timeframe,
-  ) {
+      String timeframe,
+      ) {
     switch (timeframe.toLowerCase()) {
       case '1m':
         return {
@@ -2724,7 +2747,7 @@ class StrategyEngine {
         };
 
       case '15m':
-        // DEFAULT parametreler
+      // DEFAULT parametreler
         return {
           'emaPeriod': 50,
           'rsiPeriod': 14,
@@ -2815,7 +2838,7 @@ class StrategyEngine {
         };
 
       default:
-        // Bilinmeyen timeframe için 15m default'u kullan
+      // Bilinmeyen timeframe için 15m default'u kullan
         return getAdaptiveTrendParamsForTimeframe('15m');
     }
   }
@@ -2827,9 +2850,9 @@ class StrategyEngine {
   /// 🔧 Helper: Fibonacci Retracement Levels
   /// Son swing high/low arasında Fibonacci seviyelerini hesaplar
   static Map<String, double> _calculateFibonacciLevels(
-    List<CandleData> candles,
-    int lookback,
-  ) {
+      List<CandleData> candles,
+      int lookback,
+      ) {
     if (candles.length < lookback) {
       lookback = candles.length;
     }
@@ -2860,10 +2883,10 @@ class StrategyEngine {
   /// 🔧 Helper: Multi-Timeframe Trend Detection
   /// Daha büyük timeframe'in trendini simüle eder (3x daha büyük periyot)
   static String _detectHigherTimeframeTrend(
-    List<CandleData> candles,
-    int index, {
-    int multiplier = 3,
-  }) {
+      List<CandleData> candles,
+      int index, {
+        int multiplier = 3,
+      }) {
     if (index < 50) return 'UNKNOWN';
 
     // Simulate higher timeframe by using wider EMA periods
@@ -2898,10 +2921,10 @@ class StrategyEngine {
   /// 🔧 Helper: Order Flow Indicators (Simplified)
   /// Volume delta ve imbalance hesaplar (basitleştirilmiş versiyon)
   static Map<String, double> _calculateOrderFlow(
-    List<CandleData> candles,
-    int index, {
-    int lookback = 10,
-  }) {
+      List<CandleData> candles,
+      int index, {
+        int lookback = 10,
+      }) {
     if (index < lookback) {
       return {
         'volumeDelta': 0,
@@ -2948,10 +2971,10 @@ class StrategyEngine {
   /// 🔧 Helper: Support/Resistance Levels
   /// Fibonacci ve Donchian'dan çıkarılan anahtar seviyeler
   static List<double> _calculateKeyLevels(
-    Map<String, double> fibLevels,
-    Map<String, List<double?>> donchianData,
-    int index,
-  ) {
+      Map<String, double> fibLevels,
+      Map<String, List<double?>> donchianData,
+      int index,
+      ) {
     List<double> keyLevels = [];
 
     // Fibonacci levels
@@ -2973,12 +2996,12 @@ class StrategyEngine {
   /// 🎯 Enhanced Signal Validation
   /// Fibonacci, HTF trend ve order flow ile sinyal doğrulama
   static bool _validateSignalWithEnhancements(
-    CandleData candle,
-    String signalType,
-    Map<String, double> fibLevels,
-    String htfTrend,
-    Map<String, double> orderFlow,
-  ) {
+      CandleData candle,
+      String signalType,
+      Map<String, double> fibLevels,
+      String htfTrend,
+      Map<String, double> orderFlow,
+      ) {
     final currentPrice = candle.close;
 
     if (signalType == 'buy') {
@@ -2986,7 +3009,7 @@ class StrategyEngine {
       // 1. Check if price near Fibonacci support (382-618 zone)
       bool nearFibSupport =
           currentPrice >= fibLevels['level_618']! &&
-          currentPrice <= fibLevels['level_382']!;
+              currentPrice <= fibLevels['level_382']!;
 
       // 2. HTF trend should be UPTREND or NEUTRAL (not DOWNTREND)
       bool htfOk = htfTrend == 'UPTREND' || htfTrend == 'NEUTRAL';
@@ -3006,7 +3029,7 @@ class StrategyEngine {
       // 1. Check if price near Fibonacci resistance (382-618 zone from top)
       bool nearFibResistance =
           currentPrice <= fibLevels['level_382']! &&
-          currentPrice >= fibLevels['level_618']!;
+              currentPrice >= fibLevels['level_618']!;
 
       // 2. HTF trend should be DOWNTREND or NEUTRAL (not UPTREND)
       bool htfOk = htfTrend == 'DOWNTREND' || htfTrend == 'NEUTRAL';
@@ -3029,9 +3052,9 @@ class StrategyEngine {
   /// 🔧 Helper: Donchian Channel hesaplama
   /// En yüksek high ve en düşük low değerlerini belirli bir periyot üzerinden hesaplar
   static Map<String, List<double?>> _calculateDonchianChannel(
-    List<CandleData> candles, {
-    int period = 20,
-  }) {
+      List<CandleData> candles, {
+        int period = 20,
+      }) {
     List<double?> upperChannel = List.filled(candles.length, null);
     List<double?> lowerChannel = List.filled(candles.length, null);
     List<double?> middleChannel = List.filled(candles.length, null);
@@ -3091,9 +3114,9 @@ class StrategyEngine {
   /// 🔧 Helper: Volume-weighted price levels (basitleştirilmiş)
   /// Volume ile ağırlıklandırılmış fiyat seviyeleri hesaplar
   static Map<String, double> _calculateVolumeProfile(
-    List<CandleData> candles, {
-    int lookback = 50,
-  }) {
+      List<CandleData> candles, {
+        int lookback = 50,
+      }) {
     if (candles.length < lookback) {
       lookback = candles.length;
     }
@@ -3131,14 +3154,14 @@ class StrategyEngine {
   /// 🎯 Market Regime Detection (Advanced)
   /// Piyasa durumunu tespit eder: STRONG_TREND, SIDEWAYS, VOLATILE, WEAK_TREND
   static String _detectMarketRegimeAdvanced(
-    List<CandleData> candles,
-    int index, {
-    required List<double?> adxValues,
-    required List<double?> atrValues,
-    required List<double?> ema20,
-    required List<double?> ema50,
-    required Map<String, List<double?>> bbData,
-  }) {
+      List<CandleData> candles,
+      int index, {
+        required List<double?> adxValues,
+        required List<double?> atrValues,
+        required List<double?> ema20,
+        required List<double?> ema50,
+        required Map<String, List<double?>> bbData,
+      }) {
     if (index < 20 ||
         adxValues[index] == null ||
         atrValues[index] == null ||
@@ -3192,17 +3215,17 @@ class StrategyEngine {
   /// 💎 Strategy: STRONG TREND mode
   /// EMA crossover + MACD confirmation + Volume validation
   static StrategySignal? _strongTrendStrategy(
-    List<CandleData> candles,
-    int index,
-    String regime, {
-    required List<double?> ema9,
-    required List<double?> ema21,
-    required List<double?> ema50,
-    required Map<String, List<double?>> macdData,
-    required Map<String, double> volumeProfile,
-    required double slPercent,
-    required double tpPercent,
-  }) {
+      List<CandleData> candles,
+      int index,
+      String regime, {
+        required List<double?> ema9,
+        required List<double?> ema21,
+        required List<double?> ema50,
+        required Map<String, List<double?>> macdData,
+        required Map<String, double> volumeProfile,
+        required double slPercent,
+        required double tpPercent,
+      }) {
     if (index < 2 ||
         ema9[index] == null ||
         ema21[index] == null ||
@@ -3267,14 +3290,14 @@ class StrategyEngine {
   /// 💎 Strategy: SIDEWAYS mode
   /// RSI mean reversion + Stochastic confirmation
   static StrategySignal? _sidewaysStrategy(
-    List<CandleData> candles,
-    int index, {
-    required List<double?> rsiValues,
-    required Map<String, List<double?>> stochData,
-    required Map<String, List<double?>> bbData,
-    required double slPercent,
-    required double tpPercent,
-  }) {
+      List<CandleData> candles,
+      int index, {
+        required List<double?> rsiValues,
+        required Map<String, List<double?>> stochData,
+        required Map<String, List<double?>> bbData,
+        required double slPercent,
+        required double tpPercent,
+      }) {
     if (index < 2 ||
         rsiValues[index] == null ||
         stochData['k']![index] == null ||
@@ -3324,15 +3347,15 @@ class StrategyEngine {
   /// 💎 Strategy: VOLATILE mode
   /// Bollinger Bands + Donchian Channel breakout + Williams %R
   static StrategySignal? _volatileStrategy(
-    List<CandleData> candles,
-    int index, {
-    required Map<String, List<double?>> bbData,
-    required Map<String, List<double?>> donchianData,
-    required List<double?> williamsR,
-    required List<double?> atrValues,
-    required double slPercent,
-    required double tpPercent,
-  }) {
+      List<CandleData> candles,
+      int index, {
+        required Map<String, List<double?>> bbData,
+        required Map<String, List<double?>> donchianData,
+        required List<double?> williamsR,
+        required List<double?> atrValues,
+        required double slPercent,
+        required double tpPercent,
+      }) {
     if (index < 2 ||
         bbData['upper']![index] == null ||
         donchianData['upper']![index] == null ||
@@ -3348,7 +3371,7 @@ class StrategyEngine {
     // BUY on breakout above Donchian upper + Bollinger expansion
     bool breakoutUp =
         prevCandle.close <= donchianData['upper']![index - 1]! &&
-        currentPrice > donchianData['upper']![index]!;
+            currentPrice > donchianData['upper']![index]!;
     bool williamsOversold = williamsR[index]! < -80;
 
     if (breakoutUp && williamsOversold) {
@@ -3363,7 +3386,7 @@ class StrategyEngine {
     // SELL on breakout below Donchian lower + Bollinger expansion
     bool breakoutDown =
         prevCandle.close >= donchianData['lower']![index - 1]! &&
-        currentPrice < donchianData['lower']![index]!;
+            currentPrice < donchianData['lower']![index]!;
     bool williamsOverbought = williamsR[index]! > -20;
 
     if (breakoutDown && williamsOverbought) {
@@ -3381,14 +3404,14 @@ class StrategyEngine {
   /// 💎 Strategy: WEAK TREND mode
   /// MACD + RSI Divergence detection (conservative approach)
   static StrategySignal? _weakTrendStrategy(
-    List<CandleData> candles,
-    int index, {
-    required Map<String, List<double?>> macdData,
-    required List<double?> rsiValues,
-    required List<double?> ema20,
-    required double slPercent,
-    required double tpPercent,
-  }) {
+      List<CandleData> candles,
+      int index, {
+        required Map<String, List<double?>> macdData,
+        required List<double?> rsiValues,
+        required List<double?> ema20,
+        required double slPercent,
+        required double tpPercent,
+      }) {
     if (index < 20 ||
         macdData['macd']![index] == null ||
         macdData['signal']![index] == null ||
@@ -3403,10 +3426,10 @@ class StrategyEngine {
     // MACD crossover
     bool macdCrossUp =
         macdData['macd']![index - 1]! <= macdData['signal']![index - 1]! &&
-        macdData['macd']![index]! > macdData['signal']![index]!;
+            macdData['macd']![index]! > macdData['signal']![index]!;
     bool macdCrossDown =
         macdData['macd']![index - 1]! >= macdData['signal']![index - 1]! &&
-        macdData['macd']![index]! < macdData['signal']![index]!;
+            macdData['macd']![index]! < macdData['signal']![index]!;
 
     // RSI confirmation
     double rsi = rsiValues[index]!;
@@ -3453,9 +3476,9 @@ class StrategyEngine {
   /// - Heikin Ashi noise filtreleme
   /// - Dinamik risk yönetimi
   static List<StrategySignal> _smartAdaptiveStrategy(
-    List<CandleData> candles,
-    Map<String, dynamic> params,
-  ) {
+      List<CandleData> candles,
+      Map<String, dynamic> params,
+      ) {
     final signals = <StrategySignal>[];
 
     // Parameters
@@ -3473,7 +3496,7 @@ class StrategyEngine {
     final bool useEnhancedValidation =
         params['useEnhancedValidation'] as bool? ?? true;
     // 🔥 TP/SL parameters
-    final double slPercent = params['slPercent'] as double? ?? 1.5;
+    final double slPercent = params['slPercent'] as double? ?? 2.0;
     final double tpPercent = params['tpPercent'] as double? ?? 4.0;
 
     // Heikin Ashi transformation (optional)
@@ -3616,7 +3639,7 @@ class StrategyEngine {
           break;
 
         default:
-          // UNKNOWN regime - skip
+        // UNKNOWN regime - skip
           continue;
       }
 
