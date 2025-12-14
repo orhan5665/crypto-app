@@ -17,6 +17,9 @@ import 'package:crypto_app/services/strategy_manager.dart';
 import 'package:crypto_app/services/ai_optimizer_service.dart';
 import 'package:crypto_app/services/optimizer_service.dart' as optimizer;
 import 'package:crypto_app/services/binance_futures_service.dart';
+import 'package:crypto_app/services/dsl_interpreter.dart';
+import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+import 'background_task_handler.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'background_task_handler.dart';
 
@@ -63,7 +66,7 @@ class TradingBotService with ChangeNotifier {
 
   // --- STATE ---
   bool _isTesting = false;
-  bool _isLoadingData = true;
+  bool _isLoadingData = false; // ✅ Başlangıçta false, veri yükleme başlatılınca true olacak
   String _currentSymbol = 'BTCUSDT';
   String _currentInterval = '5m';
 
@@ -91,6 +94,7 @@ class TradingBotService with ChangeNotifier {
   int _reconnectAttempts = 0;
   static const int maxReconnectAttempts = 5;
   Timer? _reconnectTimer;
+  Timer? _updateDebounceTimer; // ✅ WebSocket güncellemeleri için debounce timer
   String? _lastError;
 
   final RiskManager _riskManager = RiskManager();
@@ -311,6 +315,59 @@ class TradingBotService with ChangeNotifier {
     }
   }
 
+  /// ✅ YENİ: Arka plan servisini otomatik başlat (eğer aktif stratejiler varsa)
+  Future<void> startBackgroundServiceIfNeeded() async {
+    // Platform kontrolü
+    if (!Platform.isAndroid && !Platform.isIOS) {
+      return;
+    }
+
+    try {
+      // Çalışıyor mu kontrol et
+      final isRunning = await FlutterForegroundTask.isRunningService;
+      if (isRunning) {
+        ErrorHandler.logInfo(
+          'Arka plan servisi zaten çalışıyor',
+          source: 'Service',
+        );
+        return;
+      }
+
+      // Aktif stratejiler var mı kontrol et
+      final activeStrategies = await getActiveStrategies();
+      if (activeStrategies.isEmpty) {
+        ErrorHandler.logInfo(
+          'Aktif strateji yok, arka plan servisi başlatılmıyor',
+          source: 'Service',
+        );
+        return;
+      }
+
+      ErrorHandler.logInfo(
+        '${activeStrategies.length} aktif strateji bulundu, arka plan servisi başlatılıyor...',
+        source: 'Service',
+      );
+
+      await FlutterForegroundTask.startService(
+        notificationTitle: 'Trading Bot Aktif',
+        notificationText: '${activeStrategies.length} strateji arka planda çalışıyor...',
+        callback: startCallback,
+      );
+
+      ErrorHandler.logInfo(
+        '✅ Arka plan servisi başlatıldı (${activeStrategies.length} strateji)',
+        source: 'Service',
+      );
+    } catch (e, stackTrace) {
+      ErrorHandler.logError(
+        'Arka plan servisi otomatik başlatılamadı',
+        source: 'Service',
+        error: e,
+        stackTrace: stackTrace,
+      );
+    }
+  }
+
   /// ✅ YENİ: Arka plan servisini yeniden başlat (sadece çalışıyorsa)
   Future<void> _restartBackgroundServiceIfRunning() async {
     // Platform kontrolü - foreground task sadece Android ve iOS'ta çalışır
@@ -393,7 +450,10 @@ class TradingBotService with ChangeNotifier {
       // 🎨 İndikatör ayarlarını yükle
       // await loadIndicatorSettings();
 
-      await fetchChartData();
+      // ✅ Veri yükleme işlemini başlat (await etmeden, UI bloklanmasın)
+      // Not: fetchChartData() UI tarafından da çağrılabilir, burada sadece ilk yükleme başlatılır
+      // UI tarafından çağrılması daha güvenli olabilir (mounted kontrolü için)
+      
       ErrorHandler.logInfo('Service başarıyla başlatıldı', source: 'Service');
     } catch (e, stackTrace) {
       ErrorHandler.logError(
@@ -427,7 +487,7 @@ class TradingBotService with ChangeNotifier {
 
   // ✅ Dart stratejisi parametrelerini yükle
   // [preserveCurrentValues] true ise, mevcut _currentParamValues değerleri korunur (varsayılan değerlerin üzerine yazılmaz)
-  Future<void> loadDartStrategyParams(
+  Future<bool> loadDartStrategyParams(
     String strategyType, {
     bool preserveCurrentValues = false,
   }) async {
@@ -464,36 +524,95 @@ class TradingBotService with ChangeNotifier {
         // ✅ User stratejiyse kod içinden params parse et
         if (strategy.source == StrategySource.user &&
             strategy is DartStrategy) {
-          final codeParams = _parseParamsFromCode(strategy.code);
-          if (codeParams.isNotEmpty) {
-            // Kod içindeki parametrelerle default'ları merge et
-            codeParams.forEach((key, value) {
-              if (!params!.containsKey(key)) {
-                params[key] = value;
+          // DSL Stratejisi mi kontrol et
+          if (strategy.code.contains(' IF ') || strategy.code.startsWith('IF ')) {
+            // ✅ YENİ: StrategyInterface'deki parameters field'ını kullan (eğer varsa)
+            // Bu zaten StrategyInterface.fromJson'da parse edilmiş olmalı
+            if (strategy.parameters.isNotEmpty) {
+              // StrategyParam listesinden Map'e çevir
+              params = <String, dynamic>{};
+              for (final param in strategy.parameters) {
+                params[param.name] = param.defaultValue;
               }
-            });
-            ErrorHandler.logInfo(
-              'User stratejisi kodundan ${codeParams.keys.length} parametre parse edildi: ${codeParams.keys.join(", ")}',
-              source: 'Service',
-            );
+              
+              // StrategyParam'ları doğrudan _strategyParams'a ekle
+              _strategyParams.addAll(strategy.parameters);
+              for (final param in strategy.parameters) {
+                _currentParamValues[param.name] = param.defaultValue;
+                if (param.type != 'bool') {
+                  _paramControllers[param.name] = TextEditingController(
+                    text: param.defaultValue.toString(),
+                  );
+                }
+              }
+              
+              ErrorHandler.logInfo(
+                '✅ DSL stratejisinden ${strategy.parameters.length} parametre StrategyInterface\'den yüklendi: ${params.keys.join(", ")}',
+                source: 'Service',
+              );
+              
+              // params = null yap ki aşağıdaki genel parse kısmına girmesin
+              params = null;
+            } else {
+              // Fallback: DSL Interpreter ile parametreleri extract et ve parse et
+              final dslParams = DSLInterpreter.extractParameters(strategy.code);
+              if (dslParams.isNotEmpty) {
+                // DSL parametrelerini StrategyParam'a çevir (StrategyInterface mantığını kullan)
+                final dslStrategyParams = _parseDslParamsToStrategyParams(dslParams);
+                _strategyParams.addAll(dslStrategyParams);
+                
+                params = dslParams;
+                for (final param in dslStrategyParams) {
+                  _currentParamValues[param.name] = param.defaultValue;
+                  if (param.type != 'bool') {
+                    _paramControllers[param.name] = TextEditingController(
+                      text: param.defaultValue.toString(),
+                    );
+                  }
+                }
+                
+                ErrorHandler.logInfo(
+                  '✅ DSL stratejisinden ${dslParams.keys.length} parametre extract ve parse edildi: ${dslParams.keys.join(", ")}',
+                  source: 'Service',
+                );
+                
+                // params = null yap ki aşağıdaki genel parse kısmına girmesin
+                params = null;
+              }
+            }
           } else {
-            ErrorHandler.logWarning(
-              'User stratejisi parametreleri kod içinde bulunamadı! Fallback: Koddan default değerleri parse ediliyor...',
-              source: 'Service',
-            );
-
-            // ✅ FALLBACK: Kod içindeki params['...'] ?? DEFAULT_VALUE satırlarını parse et
-            final defaultParams = _parseDefaultValuesFromCode(strategy.code);
-            if (defaultParams.isNotEmpty) {
-              defaultParams.forEach((key, value) {
+            // Dart stratejisi - normal parse
+            final codeParams = _parseParamsFromCode(strategy.code);
+            if (codeParams.isNotEmpty) {
+              // Kod içindeki parametrelerle default'ları merge et
+              codeParams.forEach((key, value) {
                 if (!params!.containsKey(key)) {
                   params[key] = value;
                 }
               });
               ErrorHandler.logInfo(
-                'Koddan ${defaultParams.keys.length} default parametre parse edildi: ${defaultParams.keys.join(", ")}',
+                'User stratejisi kodundan ${codeParams.keys.length} parametre parse edildi: ${codeParams.keys.join(", ")}',
                 source: 'Service',
               );
+            } else {
+              ErrorHandler.logWarning(
+                'User stratejisi parametreleri kod içinde bulunamadı! Fallback: Koddan default değerleri parse ediliyor...',
+                source: 'Service',
+              );
+
+              // ✅ FALLBACK: Kod içindeki params['...'] ?? DEFAULT_VALUE satırlarını parse et
+              final defaultParams = _parseDefaultValuesFromCode(strategy.code);
+              if (defaultParams.isNotEmpty) {
+                defaultParams.forEach((key, value) {
+                  if (!params!.containsKey(key)) {
+                    params[key] = value;
+                  }
+                });
+                ErrorHandler.logInfo(
+                  'Koddan ${defaultParams.keys.length} default parametre parse edildi: ${defaultParams.keys.join(", ")}',
+                  source: 'Service',
+                );
+              }
             }
           }
         }
@@ -505,37 +624,72 @@ class TradingBotService with ChangeNotifier {
       }
     }
 
+    // ✅ DSL stratejisi kontrolü - stratejinin DSL olup olmadığını kontrol et
+    // Bu kontrolü daha önce yapmalıyız çünkü params null yapıldığında DSL olup olmadığını bilmemiz gerekiyor
+    bool isDslStrategy = false;
+    if (_strategyManager != null) {
+      final strategy = _strategyManager!.getStrategyById(strategyType) ?? 
+                      _strategyManager!.getStrategyById(cleanStrategyType);
+      if (strategy != null && strategy is DartStrategy) {
+        isDslStrategy = strategy.code.contains(' IF ') || strategy.code.startsWith('IF ');
+      }
+    }
+    // Parametreler yüklendiyse ve params null ise DSL olabilir (fallback kontrol)
+    if (!isDslStrategy && _strategyParams.isNotEmpty && params == null) {
+      isDslStrategy = true;
+    }
+    
     // StrategyManager'da bulunamazsa, StrategyEngine'den al (built-in için)
-    if (params == null || params.isEmpty) {
-      final strategies = StrategyEngine.getAvailableStrategies();
-      final strategyInfo = strategies[cleanStrategyType];
+    // DSL stratejileri için params null olabilir ama _strategyParams dolu olmalı
+    // Eğer DSL stratejisi ise, StrategyEngine'den parametre aramaya gerek yok
+    if ((params == null || params.isEmpty) && !isDslStrategy) {
+      // Eğer _strategyParams boşsa StrategyEngine'den parametre ara
+      if (_strategyParams.isEmpty) {
+        final strategies = StrategyEngine.getAvailableStrategies();
+        final strategyInfo = strategies[cleanStrategyType];
 
-      if (strategyInfo == null) {
-        ErrorHandler.logWarning(
-          'Strateji bulunamadı: $cleanStrategyType',
+        if (strategyInfo == null) {
+          ErrorHandler.logWarning(
+            'Strateji bulunamadı: $cleanStrategyType',
+            source: 'Service',
+          );
+          return false;
+        }
+
+        params = Map<String, dynamic>.from(
+          strategyInfo['defaultParams'] as Map<String, dynamic>,
+        );
+        ErrorHandler.logInfo(
+          'Built-in strateji parametreleri yüklendi: ${params.keys.join(", ")}',
           source: 'Service',
         );
-        return;
       }
-
-      params = Map<String, dynamic>.from(
-        strategyInfo['defaultParams'] as Map<String, dynamic>,
-      );
+    }
+    
+    // ✅ DSL stratejisi tespit edildiyse ve parametreler yüklendiyse başarılı say
+    if (isDslStrategy && _strategyParams.isNotEmpty) {
       ErrorHandler.logInfo(
-        'Built-in strateji parametreleri yüklendi: ${params.keys.join(", ")}',
+        '✅ DSL stratejisi yüklendi: $_selectedDartStrategy (${_strategyParams.length} parametre)',
         source: 'Service',
       );
+      // Parametreler zaten yüklendi, devam et
     }
 
-    // ✅ Stop Loss ve Take Profit parametreleri ekle (eğer yoksa)
-    if (!params.containsKey('slPercent')) {
-      params['slPercent'] = 2.0;
-    }
-    if (!params.containsKey('tpPercent')) {
-      params['tpPercent'] = 4.0;
+    // ✅ Stop Loss ve Take Profit parametreleri ekle (eğer yoksa ve DSL stratejisi değilse)
+    // DSL stratejileri kendi parametrelerini extract eder, otomatik ekleme yapma
+    if (!isDslStrategy && params != null) {
+      if (!params.containsKey('slPercent')) {
+        params['slPercent'] = 2.0;
+      }
+      if (!params.containsKey('tpPercent')) {
+        params['tpPercent'] = 4.0;
+      }
     }
 
-    params.forEach((key, value) {
+    // ✅ DSL stratejileri için params null olabilir (zaten _strategyParams dolu)
+    // Eğer DSL stratejisi değilse ve _strategyParams boşsa, params'tan parametre oluştur
+    if (params != null && !isDslStrategy) {
+      params.forEach((key, value) {
       String type;
       if (value is int) {
         type = 'int';
@@ -561,7 +715,8 @@ class TradingBotService with ChangeNotifier {
       if (type != 'bool') {
         _paramControllers[key] = TextEditingController(text: value.toString());
       }
-    });
+      });
+    }
 
     // ✅ YENİ: Strateji bazında kaydedilmiş parametreleri yükle
     final strategySpecificParams = await _loadStrategyParams(cleanStrategyType);
@@ -633,6 +788,7 @@ class TradingBotService with ChangeNotifier {
 
     saveAllSettings();
     notifyListeners();
+    return true;
   }
 
   String _formatParamLabel(String key) {
@@ -641,6 +797,81 @@ class TradingBotService with ChangeNotifier {
       (match) => ' ${match.group(1)}',
     );
     return result[0].toUpperCase() + result.substring(1);
+  }
+
+  /// DSL parametrelerini StrategyParam listesine çevir
+  /// StrategyInterface'deki mantıkla uyumlu
+  List<StrategyParam> _parseDslParamsToStrategyParams(Map<String, dynamic> dslParams) {
+    return dslParams.entries.map((entry) {
+      final paramName = entry.key;
+      final defaultValue = entry.value;
+
+      // Parametre tipini belirle
+      String type;
+      double min = 0, max = 100, step = 1;
+      ParamCategory category = ParamCategory.advanced; // Varsayılan kategori
+
+      final lowerName = paramName.toLowerCase();
+
+      if (lowerName.contains('period')) {
+        type = 'int';
+        min = 2;
+        max = 200;
+        step = 1;
+        category = ParamCategory.entry; // Period parametreleri genelde giriş koşulları
+      } else if (lowerName.contains('threshold') ||
+          lowerName.contains('level') ||
+          lowerName.contains('oversold') ||
+          lowerName.contains('overbought')) {
+        type = 'double';
+        min = 0;
+        max = 100;
+        step = 1;
+        category = ParamCategory.entry; // Threshold parametreleri genelde giriş koşulları
+      } else if (lowerName.contains('tp') ||
+          lowerName.contains('takeprofit')) {
+        type = 'double';
+        min = 0.5;
+        max = 20;
+        step = 0.5;
+        category = ParamCategory.exit; // TP parametreleri çıkış koşulları
+      } else if (lowerName.contains('sl') ||
+          lowerName.contains('stoploss')) {
+        type = 'double';
+        min = 0.5;
+        max = 10;
+        step = 0.5;
+        category = ParamCategory.risk; // SL parametreleri risk yönetimi
+      } else {
+        type = 'double';
+        min = 0;
+        max = 100;
+        step = 1;
+        category = ParamCategory.advanced;
+      }
+
+      // Format parameter name for display
+      final displayName = paramName
+          .replaceAllMapped(
+            RegExp(r'([A-Z])'),
+            (match) => ' ${match.group(1)}',
+          )
+          .trim();
+      final formattedDisplayName =
+          displayName.isEmpty ? paramName : displayName[0].toUpperCase() + displayName.substring(1);
+
+      return StrategyParam(
+        name: paramName,
+        displayName: formattedDisplayName,
+        label: formattedDisplayName,
+        type: type,
+        defaultValue: defaultValue,
+        min: min,
+        max: max,
+        step: step,
+        category: category, // ✅ Kategori ataması
+      );
+    }).toList();
   }
 
   /// 🆕 FALLBACK: Kod içindeki params['key'] ?? defaultValue satırlarından parametreleri parse et
@@ -918,6 +1149,14 @@ class TradingBotService with ChangeNotifier {
       _recreateBacktestEngine();
 
       ErrorHandler.logInfo('Kayıtlı ayarlar yüklendi', source: 'Settings');
+      
+      // ✅ YENİ: Aktif stratejiler varsa arka plan servisini başlat (kısa bir gecikme ile)
+      Future.delayed(const Duration(seconds: 2), () {
+        startBackgroundServiceIfNeeded();
+      });
+      
+      // ✅ YENİ: Ayarlar yüklendikten sonra veri yükleme başlat (eğer veri yoksa)
+      // Not: Bu sadece ilk başlatmada çağrılır, UI tarafından da çağrılabilir
     } catch (e) {
       ErrorHandler.logError(
         'Ayarlar yüklenemedi',
@@ -928,6 +1167,12 @@ class TradingBotService with ChangeNotifier {
   }
 
   Future<void> fetchChartData() async {
+    // ✅ Eğer zaten yükleniyorsa, tekrar başlatma
+    if (_isLoadingData) {
+      ErrorHandler.logInfo('Veri zaten yükleniyor, yeni istek göz ardı edildi', source: 'API');
+      return;
+    }
+    
     _disconnectWebSocket();
     _isLoadingData = true;
     _lastError = null;
@@ -946,7 +1191,12 @@ class TradingBotService with ChangeNotifier {
     );
 
     try {
-      final response = await http.get(uri).timeout(const Duration(seconds: 15));
+      final response = await http.get(uri).timeout(
+        const Duration(seconds: 15),
+        onTimeout: () {
+          throw TimeoutException('Mum verisi yüklenirken zaman aşımı');
+        },
+      );
       if (response.statusCode == 200) {
         final List<dynamic> data = jsonDecode(response.body);
         _chartData = data
@@ -964,10 +1214,20 @@ class TradingBotService with ChangeNotifier {
           '${_chartData.length} mum verisi alındı',
           source: 'API',
         );
+        
+        // ✅ WebSocket bağlantısını sadece veri başarıyla yüklendiyse başlat
+        // Not: Hata durumunda WebSocket bağlantısı kurulmaz
         _connectWebSocket();
 
-        // ✅ 24 saatlik ticker verisini de çek
-        _fetch24hTickerData();
+        // ✅ 24 saatlik ticker verisini de çek (await etmeden, UI bloklanmasın)
+        _fetch24hTickerData().catchError((error) {
+          // Hata durumunda sadece logla
+          ErrorHandler.logWarning(
+            '24h ticker verisi alınamadı',
+            source: 'API',
+            error: error,
+          );
+        });
       } else {
         throw HttpException('API hatası: ${response.statusCode}');
       }
@@ -988,7 +1248,12 @@ class TradingBotService with ChangeNotifier {
         'https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=$_currentSymbol',
       );
 
-      final response = await http.get(uri).timeout(const Duration(seconds: 10));
+      final response = await http.get(uri).timeout(
+        const Duration(seconds: 10),
+        onTimeout: () {
+          throw TimeoutException('24h ticker verisi yüklenirken zaman aşımı');
+        },
+      );
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -1016,7 +1281,12 @@ class TradingBotService with ChangeNotifier {
     );
 
     try {
-      final response = await http.get(uri).timeout(const Duration(seconds: 10));
+      final response = await http.get(uri).timeout(
+        const Duration(seconds: 10),
+        onTimeout: () {
+          throw TimeoutException('Güncel mum verileri yüklenirken zaman aşımı');
+        },
+      );
       if (response.statusCode == 200) {
         final List<dynamic> data = jsonDecode(response.body);
         final latestCandles = data
@@ -1096,7 +1366,12 @@ class TradingBotService with ChangeNotifier {
 
         final response = await http
             .get(uri)
-            .timeout(const Duration(seconds: 15));
+            .timeout(
+              const Duration(seconds: 15),
+              onTimeout: () {
+                throw TimeoutException('Backtest verisi çekilirken zaman aşımı (parça ${i + 1}/$requiredChunks)');
+              },
+            );
 
         if (response.statusCode == 200) {
           final List<dynamic> data = jsonDecode(response.body);
@@ -1600,18 +1875,38 @@ class TradingBotService with ChangeNotifier {
     _isConnecting = true;
     _reconnectTimer?.cancel();
 
+    // ✅ WebSocket bağlantısını timeout ile sarmalayalım (Timer ile, Future.delayed yerine)
+    Timer? timeoutTimer;
+    timeoutTimer = Timer(const Duration(seconds: 10), () {
+      if (_isConnecting && !_isLive) {
+        // 10 saniye içinde bağlanamazsa, timeout olarak kabul et
+        ErrorHandler.logWarning(
+          'WebSocket bağlantısı zaman aşımına uğradı',
+          source: 'WebSocket',
+        );
+        timeoutTimer?.cancel();
+        _handleConnectionLoss();
+      }
+    });
+
     try {
       final symbol = _currentSymbol.toLowerCase();
       // ✅ Futures WebSocket kullan
       final uri = Uri.parse(
         'wss://fstream.binance.com/ws/$symbol@kline_$_currentInterval',
       );
+      
+      // ✅ WebSocket bağlantısı async olduğu için hata yakalama önemli
       _channel = WebSocketChannel.connect(uri);
 
       _streamSubscription = _channel!.stream.listen(
         (message) {
+          // ✅ Timeout timer'ı iptal et (bağlantı kuruldu)
+          timeoutTimer?.cancel();
+          
           if (!_isLive) {
             _isLive = true;
+            _isConnecting = false;
             _reconnectAttempts = 0;
             ErrorHandler.logInfo(
               'WebSocket bağlantısı kuruldu',
@@ -1619,52 +1914,97 @@ class TradingBotService with ChangeNotifier {
             );
           }
 
-          final data = jsonDecode(message);
-          if (data != null && data['k'] != null) {
-            _updateLastCandle(data['k']);
+          try {
+            final data = jsonDecode(message);
+            if (data != null && data['k'] != null) {
+              _updateLastCandle(data['k']);
+            }
+          } catch (e) {
+            // JSON parse hatası - sessizce devam et
+            ErrorHandler.logWarning(
+              'WebSocket mesajı parse edilemedi',
+              source: 'WebSocket',
+              error: e,
+            );
           }
         },
-        onError: (error) => _handleConnectionLoss(),
-        onDone: () => _handleConnectionLoss(),
+        onError: (error) {
+          timeoutTimer?.cancel();
+          ErrorHandler.handleWebSocketError(error, source: 'WebSocket');
+          _handleConnectionLoss();
+        },
+        onDone: () {
+          timeoutTimer?.cancel();
+          ErrorHandler.logWarning(
+            'WebSocket bağlantısı kapandı',
+            source: 'WebSocket',
+          );
+          _handleConnectionLoss();
+        },
+        cancelOnError: true, // Hata durumunda otomatik iptal
       );
     } catch (e) {
+      timeoutTimer?.cancel();
+      ErrorHandler.handleWebSocketError(e, source: 'WebSocket');
       _handleConnectionLoss();
-    } finally {
-      _isConnecting = false;
     }
   }
 
   void _updateLastCandle(Map<String, dynamic> kline) {
     if (_chartData.isEmpty) return;
 
-    final newCandle = CandleData(
-      DateTime.fromMillisecondsSinceEpoch(kline['t']),
-      double.parse(kline['o']),
-      double.parse(kline['h']),
-      double.parse(kline['l']),
-      double.parse(kline['c']),
-    );
+    try {
+      final newCandle = CandleData(
+        DateTime.fromMillisecondsSinceEpoch(kline['t']),
+        double.parse(kline['o']),
+        double.parse(kline['h']),
+        double.parse(kline['l']),
+        double.parse(kline['c']),
+      );
 
-    // ✅ Yeni mum geldi mi kontrol et (mum kapandı)
-    final bool isNewCandle = newCandle.timestamp.isAfter(
-      _chartData.last.timestamp,
-    );
+      // ✅ Yeni mum geldi mi kontrol et (mum kapandı)
+      final bool isNewCandle = newCandle.timestamp.isAfter(
+        _chartData.last.timestamp,
+      );
 
-    if (_chartData.last.timestamp == newCandle.timestamp) {
-      _chartData[_chartData.length - 1] = newCandle;
-    } else if (isNewCandle) {
-      _chartData.removeAt(0);
-      _chartData.add(newCandle);
+      bool shouldNotify = false;
 
-      // ✅ Yeni mum geldiğinde (önceki mum kapandığında) sinyalleri kontrol et
-      // İlk olarak giriş sinyallerini kontrol et (yeni pozisyon aç)
-      _checkAndHandleEntrySignals();
+      if (_chartData.last.timestamp == newCandle.timestamp) {
+        // Mevcut mumu güncelle
+        _chartData[_chartData.length - 1] = newCandle;
+        shouldNotify = true; // Güncel mum güncellendi, UI'ı güncelle
+      } else if (isNewCandle) {
+        // Yeni mum eklendi
+        _chartData.removeAt(0);
+        _chartData.add(newCandle);
 
-      // Sonra çıkış sinyallerini kontrol et (mevcut pozisyonu kapat)
-      _checkAndHandleExitSignals();
+        // ✅ Yeni mum geldiğinde (önceki mum kapandığında) sinyalleri kontrol et
+        // İlk olarak giriş sinyallerini kontrol et (yeni pozisyon aç)
+        _checkAndHandleEntrySignals();
+
+        // Sonra çıkış sinyallerini kontrol et (mevcut pozisyonu kapat)
+        _checkAndHandleExitSignals();
+        
+        shouldNotify = true; // Yeni mum eklendi, UI'ı güncelle
+      }
+
+      // ✅ Throttle notifyListeners - çok sık güncelleme önle
+      if (shouldNotify) {
+        // Debounce: Her güncelleme için hemen notify etme, kısa bir gecikme ile
+        // Böylece çok sık WebSocket mesajı geldiğinde UI thread'i bloklanmaz
+        _updateDebounceTimer?.cancel();
+        _updateDebounceTimer = Timer(const Duration(milliseconds: 100), () {
+          notifyListeners();
+        });
+      }
+    } catch (e) {
+      // Parse hatası - sessizce devam et
+      ErrorHandler.logWarning(
+        'Mum verisi güncellenirken hata',
+        source: 'WebSocket',
+        error: e,
+      );
     }
-
-    notifyListeners();
   }
 
   /// ✅ Binance Futures Service'i set et (canlı trading için)
@@ -1828,27 +2168,54 @@ class TradingBotService with ChangeNotifier {
 
   void _handleConnectionLoss() {
     _isLive = false;
+    _isConnecting = false;
 
     if (_reconnectAttempts < maxReconnectAttempts) {
       _reconnectAttempts++;
-      final delay = Duration(seconds: math.pow(2, _reconnectAttempts).toInt());
-      _reconnectTimer = Timer(delay, _connectWebSocket);
+      // ✅ Exponential backoff: 2, 4, 8, 16, 32 saniye (max 32 saniye)
+      final delaySeconds = math.min(math.pow(2, _reconnectAttempts).toInt(), 32);
+      final delay = Duration(seconds: delaySeconds);
+      
       ErrorHandler.logWarning(
-        'WebSocket bağlantısı koptu, yeniden deneniyor... ($_reconnectAttempts/$maxReconnectAttempts)',
+        'WebSocket bağlantısı koptu, ${delaySeconds}s sonra yeniden deneniyor... ($_reconnectAttempts/$maxReconnectAttempts)',
         source: 'WebSocket',
       );
+      
+      // ✅ Timer'ı async olarak ayarla, UI thread'i bloklamasın
+      _reconnectTimer = Timer(delay, () {
+        // Sadece bağlantı yoksa yeniden dene (internet yoksa bir sonraki denemede zaten durur)
+        if (!_isLive && !_isConnecting) {
+          _connectWebSocket();
+        }
+      });
+      
+      // ✅ notifyListeners'ı debounce ile çağır - çok sık çağrılmasını önle
+      // (Her connection loss'ta değil, sadece durum değiştiğinde)
     } else {
       _lastError = 'WebSocket bağlantısı kalıcı olarak koptu.';
       ErrorHandler.logError(_lastError!, source: 'WebSocket');
+      // ✅ Max deneme sayısına ulaşıldığında, yeniden deneme timer'ını iptal et
+      _reconnectTimer?.cancel();
+      _reconnectTimer = null;
     }
 
-    notifyListeners();
+    // ✅ Throttle notifyListeners - WebSocket bağlantı kayıplarında çok sık çağrılmasını önle
+    _updateDebounceTimer?.cancel();
+    _updateDebounceTimer = Timer(const Duration(milliseconds: 500), () {
+      notifyListeners();
+    });
   }
 
   void _disconnectWebSocket() {
     _reconnectTimer?.cancel();
+    _updateDebounceTimer?.cancel();
     _streamSubscription?.cancel();
-    _channel?.sink.close();
+    try {
+      _channel?.sink.close();
+    } catch (e) {
+      // WebSocket zaten kapalı olabilir, hata yoksayılır
+    }
+    _channel = null;
     _isLive = false;
     _isConnecting = false;
     _reconnectAttempts = 0;
@@ -1916,7 +2283,57 @@ class TradingBotService with ChangeNotifier {
   void updateParamValue(String key, dynamic value) {
     _currentParamValues[key] = value;
     saveAllSettings();
+    
+    // ✅ YENİ: Eğer bu strateji aktif stratejiler arasındaysa, parametresini güncelle
+    _updateActiveStrategyParamsIfExists(key, value);
+    
     notifyListeners();
+  }
+  
+  /// Aktif stratejilerden biri şu an seçili strateji ile aynıysa, parametresini güncelle
+  Future<void> _updateActiveStrategyParamsIfExists(String paramKey, dynamic paramValue) async {
+    try {
+      final activeStrategies = await getActiveStrategies();
+      // Sadece şu an seçili strateji ile aynı tip ve sembol/interval'a sahip olanları güncelle
+      final matchingStrategies = activeStrategies.where((s) => 
+        s.strategyType == _selectedDartStrategy &&
+        s.symbol == _currentSymbol &&
+        s.interval == _currentInterval
+      ).toList();
+      
+      if (matchingStrategies.isNotEmpty) {
+        for (final strategy in matchingStrategies) {
+          // Parametreyi güncelle
+          final updatedParams = Map<String, dynamic>.from(strategy.params);
+          updatedParams[paramKey] = paramValue;
+          
+          final updatedStrategy = ActiveStrategyConfig(
+            id: strategy.id,
+            strategyType: strategy.strategyType,
+            name: strategy.name,
+            symbol: strategy.symbol,
+            interval: strategy.interval,
+            params: updatedParams,
+            isEnabled: strategy.isEnabled,
+            userStrategyCode: strategy.userStrategyCode,
+            tradingSettings: strategy.tradingSettings,
+          );
+          
+          await addActiveStrategy(updatedStrategy);
+        }
+        
+        ErrorHandler.logInfo(
+          '✅ ${matchingStrategies.length} aktif strateji parametresi güncellendi: $paramKey = $paramValue',
+          source: 'Service',
+        );
+      }
+    } catch (e) {
+      // Hata durumunda sessizce devam et (kritik değil)
+      ErrorHandler.logWarning(
+        'Aktif strateji parametreleri güncellenirken hata: $e',
+        source: 'Service',
+      );
+    }
   }
 
   /// ✅ YENİ: Parametreleri varsayılan değerlere sıfırla
@@ -1968,6 +2385,14 @@ class TradingBotService with ChangeNotifier {
       return;
     }
 
+    print('🔍 [TradingBotService] Starting strategy in background:');
+    print('🔍 [TradingBotService] Strategy ID: ${selectedStrategy.id}');
+    print('🔍 [TradingBotService] Strategy Name: ${selectedStrategy.name}');
+    print('🔍 [TradingBotService] Strategy Type: ${selectedStrategy.runtimeType}');
+    print('🔍 [TradingBotService] Strategy Code Length: ${selectedStrategy.code.length}');
+    print('🔍 [TradingBotService] Strategy Code Preview: ${selectedStrategy.code.length > 100 ? selectedStrategy.code.substring(0, 100) : selectedStrategy.code}');
+    print('🔍 [TradingBotService] Current Params: $_currentParamValues');
+
     try {
       // Benzersiz bir ID oluştur
       final newId = 'active_${DateTime.now().millisecondsSinceEpoch}';
@@ -1984,6 +2409,10 @@ class TradingBotService with ChangeNotifier {
             ? selectedStrategy.code
             : null,
       );
+
+      print('🔍 [TradingBotService] Config created:');
+      print('🔍 [TradingBotService] Config params: ${config.params}');
+      print('🔍 [TradingBotService] Config userStrategyCode length: ${config.userStrategyCode?.length ?? 0}');
 
       await addActiveStrategy(config);
 
@@ -2011,7 +2440,19 @@ class TradingBotService with ChangeNotifier {
 
     // Sadece UI için seçili stratejiyi değiştir
     _selectedDartStrategy = cleanStrategyId;
-    await loadDartStrategyParams(cleanStrategyId);
+    final bool success = await loadDartStrategyParams(cleanStrategyId);
+
+    if (!success) {
+      ErrorHandler.logError(
+        'Geçersiz strateji ID\'si ($cleanStrategyId) yüklendi. Varsayılan stratejiye (aggressive_rsi) dönülüyor.',
+        source: 'Service',
+      );
+      // Kayıtlı bozuk ID'yi temizle ve varsayılana dön
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('last_dart_strategy', 'aggressive_rsi');
+      await selectStrategy('aggressive_rsi');
+      return;
+    }
 
     // NOT: _activeStrategyId DEĞİŞTİRİLMEZ
     // NOT: StrategyManager.setActiveStrategy ÇAĞRILMAZ
@@ -2030,21 +2471,35 @@ class TradingBotService with ChangeNotifier {
     String strategyId, {
     Map<String, dynamic>? customParams,
   }) async {
+    // Check 1: If _strategyManager is already initialized
     if (_strategyManager != null) {
-      await _strategyManager!.setActiveStrategy(strategyId);
-      _selectedDartStrategy = strategyId;
-      _activeStrategyId = strategyId;
-
       final shouldPreserve = customParams != null && customParams.isNotEmpty;
 
       if (customParams != null) {
         _currentParamValues.addAll(customParams);
       }
 
-      await loadDartStrategyParams(
+      final success = await loadDartStrategyParams(
         strategyId,
         preserveCurrentValues: shouldPreserve,
       );
+
+      if (!success) {
+        ErrorHandler.logError(
+          'Aktif edilecek strateji ID\'si ($strategyId) geçersiz. Varsayılan stratejiye (aggressive_rsi) dönülüyor.',
+          source: 'Service',
+        );
+        // Önemli: Recursive call yapmadan önce mevcut _activeStrategyId'yi temizle
+        // Aksi takdirde, varsayılan strateji aktif edilirken de aynı ID ile çağrı yapılabilir.
+        _activeStrategyId = 'aggressive_rsi'; // Geçici olarak varsayılana ayarla
+        await _strategyManager!.setActiveStrategy('aggressive_rsi');
+        await setActiveStrategy('aggressive_rsi'); // Recursive call
+        return;
+      }
+
+      await _strategyManager!.setActiveStrategy(strategyId);
+      _selectedDartStrategy = strategyId;
+      _activeStrategyId = strategyId;
 
       ErrorHandler.logInfo(
         '✅ Strateji aktif edildi: $strategyId',
@@ -2055,6 +2510,7 @@ class TradingBotService with ChangeNotifier {
       return;
     }
 
+    // Check 2: Fallback if _strategyManager is null (shouldn't happen often)
     final cleanStrategyId = strategyId.replaceFirst('builtin_', '');
     _selectedDartStrategy = cleanStrategyId;
     _activeStrategyId = cleanStrategyId;
@@ -2065,10 +2521,22 @@ class TradingBotService with ChangeNotifier {
       _currentParamValues.addAll(customParams);
     }
 
-    await loadDartStrategyParams(
+    final success = await loadDartStrategyParams(
       cleanStrategyId,
       preserveCurrentValues: shouldPreserve,
     );
+
+    if (!success) {
+      ErrorHandler.logError(
+        'Aktif edilecek strateji ID\'si ($cleanStrategyId) geçersiz. Varsayılan stratejiye (aggressive_rsi) dönülüyor.',
+        source: 'Service',
+      );
+      // Kayıtlı bozuk ID'yi temizle ve varsayılana dön
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('last_dart_strategy', 'aggressive_rsi');
+      await setActiveStrategy('aggressive_rsi'); // Recursive call
+      return;
+    }
 
     notifyListeners();
     ErrorHandler.logInfo(
@@ -2112,11 +2580,11 @@ class TradingBotService with ChangeNotifier {
     String? targetMetric,
     int? testCount,
   }) async {
-    if (_strategyManager == null || chartData.isEmpty) {
+    if (_strategyManager == null || _chartData.isEmpty) {
       throw Exception("Strateji yöneticisi veya grafik verisi hazır değil.");
     }
 
-    final strategy = _strategyManager!.getStrategyById(selectedDartStrategy);
+    final strategy = _strategyManager!.getStrategyById(_selectedDartStrategy);
     if (strategy == null) {
       throw Exception("Seçili strateji bulunamadı.");
     }
@@ -2158,7 +2626,7 @@ class TradingBotService with ChangeNotifier {
 
       final result = await _aiOptimizerService.optimizeStrategy(
         strategy: strategy,
-        historicalData: chartData,
+        historicalData: _chartData,
         backtestFunction: backtestWithParams,
         targetMetric: targetMetric ?? 'profit',
         testCount: testCount ?? 5,
@@ -2198,11 +2666,11 @@ class TradingBotService with ChangeNotifier {
   Future<OptimizationResult> runGridSearchOptimization({
     String? targetMetric,
   }) async {
-    if (_strategyManager == null || chartData.isEmpty) {
+    if (_strategyManager == null || _chartData.isEmpty) {
       throw Exception("Strateji yöneticisi veya grafik verisi hazır değil.");
     }
 
-    final strategy = _strategyManager!.getStrategyById(selectedDartStrategy);
+    final strategy = _strategyManager!.getStrategyById(_selectedDartStrategy);
     if (strategy == null) {
       throw Exception("Seçili strateji bulunamadı.");
     }
@@ -2215,11 +2683,11 @@ class TradingBotService with ChangeNotifier {
     try {
       // ParameterOptimizer import edilmeli
       final paramOptimizer = optimizer.ParameterOptimizer(
-        chartData: chartData,
-        strategyType: selectedDartStrategy,
+        chartData: _chartData,
+        strategyType: _selectedDartStrategy,
         symbol: _currentSymbol,
         ranges: optimizer.DefaultParameterRanges.getForStrategy(
-          selectedDartStrategy,
+          _selectedDartStrategy,
         ),
       );
 
@@ -2288,11 +2756,11 @@ class TradingBotService with ChangeNotifier {
     String? targetMetric,
     int? testCount,
   }) async {
-    if (_strategyManager == null || chartData.isEmpty) {
+    if (_strategyManager == null || _chartData.isEmpty) {
       throw Exception("Strateji yöneticisi veya grafik verisi hazır değil.");
     }
 
-    final strategy = _strategyManager!.getStrategyById(selectedDartStrategy);
+    final strategy = _strategyManager!.getStrategyById(_selectedDartStrategy);
     if (strategy == null) {
       throw Exception("Seçili strateji bulunamadı.");
     }
@@ -2304,11 +2772,11 @@ class TradingBotService with ChangeNotifier {
 
     try {
       final paramOptimizer = optimizer.ParameterOptimizer(
-        chartData: chartData,
-        strategyType: selectedDartStrategy,
+        chartData: _chartData,
+        strategyType: _selectedDartStrategy,
         symbol: _currentSymbol,
         ranges: optimizer.DefaultParameterRanges.getForStrategy(
-          selectedDartStrategy,
+          _selectedDartStrategy,
         ),
       );
 

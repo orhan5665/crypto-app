@@ -1,5 +1,6 @@
 import 'dart:developer' as developer;
 import 'package:flutter/foundation.dart';
+import 'services/error_log_service.dart';
 
 enum ErrorLevel { info, warning, error, critical }
 
@@ -28,46 +29,56 @@ class TradingError {
 class ErrorHandler {
   static final List<TradingError> _errorHistory = [];
   static const int maxHistoryLength = 1000;
+  
+  // ErrorLogService referansı (opsiyonel, eğer set edilirse loglama yapar)
+  static ErrorLogService? _errorLogService;
+  static void setErrorLogService(ErrorLogService service) {
+    _errorLogService = service;
+  }
 
   // Log metodları
-  static void logInfo(String message, {String? source}) {
-    _log(TradingError(
+  static void logInfo(String message, {String? source, Map<String, dynamic>? context}) {
+    final error = TradingError(
       message: message,
       level: ErrorLevel.info,
       source: source,
-    ));
+    );
+    _log(error, context: context);
   }
 
-  static void logWarning(String message, {String? source, dynamic error}) {
-    _log(TradingError(
+  static void logWarning(String message, {String? source, dynamic error, Map<String, dynamic>? context}) {
+    final tradingError = TradingError(
       message: message,
       level: ErrorLevel.warning,
       source: source,
       originalError: error,
-    ));
+    );
+    _log(tradingError, context: context);
   }
 
-  static void logError(String message, {String? source, dynamic error, StackTrace? stackTrace}) {
-    _log(TradingError(
+  static void logError(String message, {String? source, dynamic error, StackTrace? stackTrace, Map<String, dynamic>? context, bool notifyUser = true}) {
+    final tradingError = TradingError(
       message: message,
       level: ErrorLevel.error,
       source: source,
       originalError: error,
       stackTrace: stackTrace,
-    ));
+    );
+    _log(tradingError, context: context, notifyUser: notifyUser);
   }
 
-  static void logCritical(String message, {String? source, dynamic error, StackTrace? stackTrace}) {
-    _log(TradingError(
+  static void logCritical(String message, {String? source, dynamic error, StackTrace? stackTrace, Map<String, dynamic>? context, bool notifyUser = true}) {
+    final tradingError = TradingError(
       message: message,
       level: ErrorLevel.critical,
       source: source,
       originalError: error,
       stackTrace: stackTrace,
-    ));
+    );
+    _log(tradingError, context: context, notifyUser: notifyUser);
   }
 
-  static void _log(TradingError error) {
+  static void _log(TradingError error, {Map<String, dynamic>? context, bool notifyUser = true}) {
     // Konsola yazdır (debug modda)
     if (kDebugMode) {
       developer.log(
@@ -85,6 +96,19 @@ class ErrorHandler {
     // Maksimum uzunluğu kontrol et
     if (_errorHistory.length > maxHistoryLength) {
       _errorHistory.removeAt(0);
+    }
+
+    // ErrorLogService'e logla (eğer set edilmişse)
+    if (_errorLogService != null) {
+      _errorLogService!.logError(
+        error.message,
+        source: error.source,
+        error: error.originalError,
+        stackTrace: error.stackTrace,
+        level: error.level,
+        context: context,
+        notifyUser: notifyUser && (error.level == ErrorLevel.error || error.level == ErrorLevel.critical),
+      );
     }
   }
 

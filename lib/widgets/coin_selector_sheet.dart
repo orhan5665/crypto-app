@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import 'dart:async';
 
 /// Modern coin seçici bottom sheet with API integration
 class CoinSelectorSheet extends StatefulWidget {
@@ -63,12 +64,15 @@ class _CoinSelectorSheetState extends State<CoinSelectorSheet> {
 
   @override
   void dispose() {
+    _searchController.removeListener(_filterCoins);
     _searchController.dispose();
     super.dispose();
   }
 
   // Binance Futures API'den tüm USDT pair'lerini çek
   Future<void> _fetchAllCoinsFromAPI() async {
+    if (!mounted) return;
+
     setState(() {
       isLoading = true;
       errorMessage = null;
@@ -77,7 +81,14 @@ class _CoinSelectorSheetState extends State<CoinSelectorSheet> {
     try {
       final response = await http.get(
         Uri.parse('https://fapi.binance.com/fapi/v1/exchangeInfo'),
+      ).timeout(
+        const Duration(seconds: 15),
+        onTimeout: () {
+          throw TimeoutException('Coin listesi yüklenirken zaman aşımı');
+        },
       );
+
+      if (!mounted) return; // Check after async call
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
@@ -94,6 +105,8 @@ class _CoinSelectorSheetState extends State<CoinSelectorSheet> {
 
         usdtPairs.sort(); // Alfabetik sırala
 
+        if (!mounted) return; // Check before setState
+
         setState(() {
           allCoins = usdtPairs;
           filteredCoins = usdtPairs;
@@ -103,9 +116,18 @@ class _CoinSelectorSheetState extends State<CoinSelectorSheet> {
         throw Exception('API error: ${response.statusCode}');
       }
     } catch (e) {
+      if (!mounted) return; // Check before setState in catch block
+
       setState(() {
         isLoading = false;
-        errorMessage = 'Futures coinler yüklenemedi. Varsayılan liste kullanılıyor.';
+        // Network hatası için daha kullanıcı dostu mesaj
+        if (e.toString().contains('SocketException') || 
+            e.toString().contains('TimeoutException') ||
+            e.toString().contains('Unable to resolve host')) {
+          errorMessage = 'İnternet bağlantısı yok. Varsayılan liste kullanılıyor.';
+        } else {
+          errorMessage = 'Futures coinler yüklenemedi. Varsayılan liste kullanılıyor.';
+        }
         // Hata durumunda widget.coins kullan
         allCoins = widget.coins;
         filteredCoins = widget.coins;
@@ -114,6 +136,8 @@ class _CoinSelectorSheetState extends State<CoinSelectorSheet> {
   }
 
   void _filterCoins() {
+    if (!mounted) return;
+
     final query = _searchController.text.toLowerCase();
     setState(() {
       filteredCoins = allCoins.where((coin) {
@@ -126,6 +150,8 @@ class _CoinSelectorSheetState extends State<CoinSelectorSheet> {
   }
 
   void _selectLetter(String? letter) {
+    if (!mounted) return;
+
     setState(() {
       selectedLetter = letter;
       _filterCoins();

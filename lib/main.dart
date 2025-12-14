@@ -8,9 +8,10 @@ import 'package:provider/provider.dart';
 import 'package:crypto_app/services/auth_service.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:crypto_app/l10n/app_localizations.dart';
+// import 'package:crypto_app/l10n/app_localizations.dart'; // TODO: Generate with flutter gen-l10n
 import 'trading_bot_service.dart';
 import 'models.dart';
+import 'models/strategy_interface.dart';
 import 'advanced_notification_service.dart';
 import 'notification_service.dart';
 import 'order_book_service.dart';
@@ -22,6 +23,8 @@ import 'package:crypto_app/services/ai_optimizer_service.dart';
 import 'package:crypto_app/services/language_service.dart';
 import 'package:crypto_app/services/ad_service.dart';
 import 'package:crypto_app/services/purchase_service.dart';
+import 'package:crypto_app/services/error_log_service.dart';
+import 'package:crypto_app/error_handler.dart';
 import 'package:crypto_app/widgets/strategy_settings_sheet.dart';
 import 'package:crypto_app/screens/strategy_guide_screen.dart';
 import 'package:crypto_app/services/guide_service.dart';
@@ -55,6 +58,9 @@ final AdService adService = AdService();
 
 // ✅ YENİ: PurchaseService singleton
 final PurchaseService purchaseService = PurchaseService();
+
+// ✅ YENİ: ErrorLogService singleton
+final ErrorLogService errorLogService = ErrorLogService();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -101,6 +107,29 @@ void main() async {
     debugPrint('⚠️ AdService initialization error: $e');
   }
 
+  // Error Log Service
+  try {
+    await errorLogService.initialize();
+    // ErrorHandler'a ErrorLogService'i bağla
+    ErrorHandler.setErrorLogService(errorLogService);
+    // Notification callback'i ayarla
+    ErrorLogService.setNotificationCallback((log) async {
+      try {
+        // Kritik hatalar ve error'lar için bildirim gönder
+        await notificationService.showErrorNotification(
+          title: '${log.levelIcon} ${log.levelLabel}',
+          message: log.message,
+          details: log.details,
+        );
+      } catch (e) {
+        debugPrint('ErrorLogService: Notification callback hatası: $e');
+      }
+    });
+    debugPrint('✅ ErrorLogService initialized');
+  } catch (e) {
+    debugPrint('⚠️ ErrorLogService initialization error: $e');
+  }
+
   runApp(
     MultiProvider(
       providers: [
@@ -113,6 +142,7 @@ void main() async {
         ChangeNotifierProvider.value(value: languageService),
         ChangeNotifierProvider.value(value: adService),
         ChangeNotifierProvider.value(value: purchaseService),
+        ChangeNotifierProvider.value(value: errorLogService),
         ChangeNotifierProvider(create: (_) => AuthService()),
         Provider.value(value: orderBookService),
         Provider.value(value: aiOptimizerService),
@@ -134,7 +164,7 @@ class CryptoStrategyApp extends StatelessWidget {
           theme: buildAppTheme(),
           debugShowCheckedModeBanner: false,
           localizationsDelegates: const [
-            AppLocalizations.delegate,
+            // AppLocalizations.delegate, // TODO: Generate with flutter gen-l10n
             GlobalMaterialLocalizations.delegate,
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
@@ -208,19 +238,62 @@ class _StrategyHomePageState extends State<StrategyHomePage>
   }
 
   void _onTabChanged() {
-    if (_tabController.index == 1 && !_hasLoadedChartData) {
-      _loadChartData();
+    // ✅ Trading tab'ına geçildiğinde veri yükleme kontrolü
+    if (_tabController.index == 1) {
+      // Eğer veri yüklenmemişse veya hata varsa yükle
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          final botService = Provider.of<TradingBotService>(context, listen: false);
+          // Eğer veri yoksa veya yükleniyorsa bekle, yoksa yükle
+          if (!_hasLoadedChartData || (botService.chartData.isEmpty && !botService.isLoadingData)) {
+            _loadChartData();
+          }
+        }
+      });
     }
 
-    // YENİ: Tab değiştiğinde tutorial kontrol et
+    // YENİ: Tab değiştiğinde tutorial kontrol et (async işlemi await etmeden)
     final screenNames = ['trading', 'strategies', 'settings'];
     final currentScreen = screenNames[_tabController.index];
-    _showScreenTutorial(currentScreen);
+    // Async işlemi await etmeden başlat - tab değişimi blocklanmasın
+    _showScreenTutorial(currentScreen).catchError((error) {
+      debugPrint('Tutorial show error: $error');
+    });
   }
 
   void _loadChartData() {
-    if (_hasLoadedChartData) return;
-    _hasLoadedChartData = true;
+    // ✅ TradingBotService'i al ve veri yükleme işlemini başlat (await etmeden)
+    if (mounted) {
+      final botService = Provider.of<TradingBotService>(context, listen: false);
+      
+      // Eğer zaten yükleniyorsa, tekrar yükleme
+      if (botService.isLoadingData) {
+        debugPrint('Chart data is already loading, skipping...');
+        return;
+      }
+      
+      // Eğer veri varsa, tekrar yükleme
+      if (botService.chartData.isNotEmpty) {
+        debugPrint('Chart data already exists, skipping load...');
+        _hasLoadedChartData = true;
+        return;
+      }
+      
+      // Flag'i set et (ilk yükleme için)
+      if (!_hasLoadedChartData) {
+        _hasLoadedChartData = true;
+      }
+      
+      debugPrint('🔄 Starting chart data fetch...');
+      
+      // Async işlemi await etmeden başlat - UI blocklanmasın
+      botService.fetchChartData().catchError((error) {
+        // Hata durumunda sadece logla, UI'ı blocklama
+        debugPrint('Chart data fetch error: $error');
+        // Hata durumunda flag'i sıfırla, böylece tekrar deneyebilir
+        _hasLoadedChartData = false;
+      });
+    }
   }
 
   Future<void> _checkAndShowGuide() async {
@@ -266,9 +339,9 @@ class _StrategyHomePageState extends State<StrategyHomePage>
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Colors.blue.withOpacity(0.1),
+                color: Colors.blue.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.blue.withOpacity(0.3)),
+                border: Border.all(color: Colors.blue.withValues(alpha: 0.3)),
               ),
               child: const Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -292,18 +365,20 @@ class _StrategyHomePageState extends State<StrategyHomePage>
         actions: [
           TextButton(
             onPressed: () async {
+              final navigator = Navigator.of(context);
               await GuideService.markGuideAsViewed();
               if (mounted) {
-                Navigator.of(context).pop();
+                navigator.pop();
               }
             },
             child: const Text('Daha Sonra'),
           ),
           ElevatedButton.icon(
             onPressed: () async {
+              final navigator = Navigator.of(context);
               await GuideService.markGuideAsViewed();
               if (mounted) {
-                Navigator.of(context).pop();
+                navigator.pop();
                 _openGuide();
               }
             },
@@ -376,9 +451,10 @@ class _StrategyHomePageState extends State<StrategyHomePage>
         actions: [
           TextButton(
             onPressed: () async {
+              final navigator = Navigator.of(context);
               await TutorialService.markTutorialAsCompleted();
               if (mounted) {
-                Navigator.of(context).pop();
+                navigator.pop();
               }
             },
             child: const Text('Atla'),
@@ -430,29 +506,32 @@ class _StrategyHomePageState extends State<StrategyHomePage>
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (context) => TutorialDialog(
-        tutorial: tutorial!,
-        initialStep: 0,
-        onComplete: () async {
-          await TutorialService.markScreenTutorialAsCompleted(screenName);
-          if (mounted) {
-            Navigator.of(context).pop();
+      builder: (dialogContext) {
+        final navigator = Navigator.of(dialogContext);
+        return TutorialDialog(
+          tutorial: tutorial!,
+          initialStep: 0,
+          onComplete: () async {
+            await TutorialService.markScreenTutorialAsCompleted(screenName);
+            if (mounted) {
+              navigator.pop();
 
-            // Bir sonraki ekrana geç
-            if (screenName == 'trading') {
-              _tabController.animateTo(1); // Strategies'e geç
-            } else if (screenName == 'strategies') {
-              _tabController.animateTo(2); // Settings'e geç
+              // Bir sonraki ekrana geç
+              if (screenName == 'trading') {
+                _tabController.animateTo(1); // Strategies'e geç
+              } else if (screenName == 'strategies') {
+                _tabController.animateTo(2); // Settings'e geç
+              }
             }
-          }
-        },
-        onSkip: () async {
-          await TutorialService.markTutorialAsCompleted();
-          if (mounted) {
-            Navigator.of(context).pop();
-          }
-        },
-      ),
+          },
+          onSkip: () async {
+            await TutorialService.markTutorialAsCompleted();
+            if (mounted) {
+              navigator.pop();
+            }
+          },
+        );
+      },
     );
   }
 
@@ -584,11 +663,7 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        isRunning
-                            ? AppLocalizations.of(context)!.serviceStatusActive
-                            : AppLocalizations.of(
-                                context,
-                              )!.serviceStatusInactive,
+                        isRunning ? 'Aktif' : 'Pasif',
                         style: TextStyle(
                           fontSize: 11,
                           color: isRunning ? Colors.greenAccent : Colors.grey,
@@ -614,18 +689,18 @@ class _StrategyHomePageState extends State<StrategyHomePage>
           bottom: TabBar(
             controller: _tabController,
             isScrollable: true,
-            tabs: [
+            tabs: const [
               Tab(
-                icon: const Icon(Icons.show_chart),
-                text: AppLocalizations.of(context)!.trading,
+                icon: Icon(Icons.show_chart),
+                text: 'Trading',
               ),
               Tab(
-                icon: const Icon(Icons.code),
-                text: AppLocalizations.of(context)!.tabStrategy,
+                icon: Icon(Icons.code),
+                text: 'Stratejiler',
               ),
               Tab(
-                icon: const Icon(Icons.settings),
-                text: AppLocalizations.of(context)!.tabSettings,
+                icon: Icon(Icons.settings),
+                text: 'Ayarlar',
               ),
             ],
           ),
@@ -750,17 +825,27 @@ class _StrategyHomePageState extends State<StrategyHomePage>
 
                     if (confirmed == true && context.mounted) {
                       // Create active strategy config
+                      print('🔍 [Main] Creating ActiveStrategyConfig:');
+                      print('🔍 [Main] Strategy: ${strategy.name}');
+                      print('🔍 [Main] Strategy Type: ${strategy.runtimeType}');
+                      print('🔍 [Main] Strategy Code Length: ${strategy.code.length}');
+                      print('🔍 [Main] Current Params: ${botService.currentParamValues}');
+
                       final activeStrategy = ActiveStrategyConfig(
                         id: DateTime.now().millisecondsSinceEpoch.toString(),
                         strategyType: botService.selectedDartStrategy,
                         name: strategy.name,
                         symbol: botService.currentSymbol,
                         interval: botService.currentInterval,
-                        params: {}, // Params are already saved in botService
+                        params: Map<String, dynamic>.from(botService.currentParamValues), // ✅ FIX: Use actual params
                         isEnabled: true,
-                        userStrategyCode: null,
+                        userStrategyCode: strategy is DartStrategy ? strategy.code : null, // ✅ FIX: Save the code
                         tradingSettings: TradingSettings.defaults(),
                       );
+
+                      print('🔍 [Main] ActiveStrategyConfig created:');
+                      print('🔍 [Main] Params saved: ${activeStrategy.params}');
+                      print('🔍 [Main] Code length saved: ${activeStrategy.userStrategyCode?.length ?? 0}');
 
                       // Add to active strategies
                       await botService.addActiveStrategy(activeStrategy);

@@ -18,6 +18,8 @@ import 'package:crypto_app/background_task_handler.dart';
 import 'package:crypto_app/utils/responsive.dart';
 import 'package:crypto_app/widgets/backtest_history_bottom_sheet.dart';
 import 'package:crypto_app/services/tutorial_service.dart';
+import 'package:crypto_app/services/error_log_service.dart';
+import 'package:crypto_app/screens/error_logs_screen.dart';
 
 /// Settings Screen - Application Settings
 ///
@@ -36,12 +38,13 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
-    return Consumer5<
+    return Consumer6<
       TradingBotService,
       StrategyStorageService,
       AdService,
       PurchaseService,
-      AuthService
+      AuthService,
+      ErrorLogService
     >(
       builder:
           (
@@ -51,6 +54,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             adService,
             purchaseService,
             authService,
+            errorLogService,
             child,
           ) {
             return SingleChildScrollView(
@@ -73,6 +77,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
                   // 2. Backtest History Section
                   _buildBacktestHistorySection(context),
+
+                  SizedBox(height: ResponsiveSpacing.sectionSpacing(context)),
+
+                  // 2.5. Error Logs Section
+                  _buildErrorLogsSection(context),
 
                   SizedBox(height: ResponsiveSpacing.sectionSpacing(context)),
 
@@ -250,6 +259,100 @@ class _SettingsScreenState extends State<SettingsScreen> {
           BacktestHistoryBottomSheet.show(context);
         },
       ),
+    );
+  }
+
+  // ============================================
+  // ERROR LOGS SECTION
+  // ============================================
+
+  Widget _buildErrorLogsSection(BuildContext context) {
+    return Consumer<ErrorLogService>(
+      builder: (context, errorLogService, child) {
+        final unreadCount = errorLogService.unreadCount;
+        final todayErrorCount = errorLogService.todayErrorCount;
+
+        return Card(
+          child: ListTile(
+            leading: Stack(
+              children: [
+                const Icon(Icons.bug_report, color: Colors.red),
+                if (unreadCount > 0)
+                  Positioned(
+                    right: 0,
+                    top: 0,
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: const BoxDecoration(
+                        color: Colors.red,
+                        shape: BoxShape.circle,
+                      ),
+                      constraints: const BoxConstraints(
+                        minWidth: 16,
+                        minHeight: 16,
+                      ),
+                      child: Text(
+                        unreadCount > 99 ? '99+' : unreadCount.toString(),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            title: const Text('Hata Logları'),
+            subtitle: Text(
+              todayErrorCount > 0
+                  ? '$todayErrorCount hata bugün (${unreadCount} okunmamış)'
+                  : 'Sistem logları ve hata kayıtları',
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (todayErrorCount > 0)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.red.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: Colors.red.withOpacity(0.3),
+                      ),
+                    ),
+                    child: Text(
+                      '$todayErrorCount',
+                      style: const TextStyle(
+                        color: Colors.red,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                const SizedBox(width: 8),
+                const Icon(Icons.arrow_forward_ios),
+              ],
+            ),
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const ErrorLogsScreen(),
+                ),
+              ).then((_) {
+                // Ekrandan döndüğünde okunmamış sayısını güncelle
+                errorLogService.markAsRead();
+              });
+            },
+          ),
+        );
+      },
     );
   }
 

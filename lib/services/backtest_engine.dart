@@ -6,6 +6,7 @@ import 'package:crypto_app/performance_analyzer.dart';
 import 'package:crypto_app/technical_indicators.dart';
 import 'package:crypto_app/error_handler.dart';
 import 'package:crypto_app/strategy_engine.dart';
+import 'package:crypto_app/services/dsl_interpreter.dart';
 
 /// Backtest modları
 enum BacktestMode { Normal, LongShort }
@@ -51,21 +52,114 @@ class BacktestEngine {
       );
 
       // 1. Stratejiyi çalıştır ve sinyalleri al
-      final params = customParams ?? strategy.defaultParams;
+      // Merge default params with custom params
+      final params = <String, dynamic>{
+        ...strategy.defaultParams,
+        if (customParams != null) ...customParams,
+      };
 
       // Debug: Parametreleri yazdır
       if (customParams != null) {
-        print('🎯 BacktestEngine: Custom params kullanılıyor: $customParams');
+        print('🎯 BacktestEngine: Custom params merged with defaults');
+        print('   Defaults: ${strategy.defaultParams}');
+        print('   Custom: $customParams');
+        print('   Final: $params');
       } else {
-        print('⚪ BacktestEngine: Default params kullanılıyor');
+        print('⚪ BacktestEngine: Default params kullanılıyor: $params');
       }
 
-      final signals = strategy.execute(candles: candles, params: params);
+      // ✅ Dinamik stratejileri (user-defined DSL) tespit et
+      // DSL kontrolü kod içeriğine göre yapılmalı, ID'ye göre değil
+      final isDynamic = strategy.code.contains(' IF ') || strategy.code.startsWith('IF ');
 
-      ErrorHandler.logInfo(
-        '${signals.length} sinyal üretildi',
-        source: 'BacktestEngine',
-      );
+      List<StrategySignal> signals;
+      if (isDynamic) {
+        try {
+          // Dinamik stratejiler için HIZLI Yorumlayıcı Kullan (DSL Interpreter)
+          print('📊 Dinamik strateji (DSL Interpreter) ile çalıştırılıyor...');
+
+          // 1. DSL Kodunu Al ve parametreleri inject et
+          final rawDslCode = strategy.code;
+          final dslCode = DSLInterpreter.injectParameters(rawDslCode, params);
+
+          print('🔍 Parametreler: $params');
+          print('🔍 Injected DSL: ${dslCode.split('\n').take(2).join(' | ')}...');
+
+          // 2. Gerekli İndikatörleri Tespit Et ve Hesapla
+          final requiredIndicators = DSLInterpreter.getRequiredIndicators(
+            dslCode,
+          );
+          // Common indicatorlari da ekle (garanti olsun)
+          requiredIndicators.addAll({'RSI_14', 'EMA_20', 'SMA_20'});
+
+          print('🔍 Gerekli indicatorlar: $requiredIndicators');
+          _precalculateIndicators(candles, requiredIndicators);
+
+          // 3. Hızlı Execution (Batch Mode)
+          // Native Loop ile tüm mumları tek seferde işler (O(N))
+          signals = DSLInterpreter.executeAll(dslCode, candles);
+        } catch (e, stackTrace) {
+          // DSL çalıştırma hatası - detaylı logla
+          ErrorHandler.logError(
+            'DSL stratejisi çalıştırma hatası: ${strategy.name}',
+            source: 'BacktestEngine',
+            error: e,
+            stackTrace: stackTrace,
+            context: {
+              'strategyId': strategy.id,
+              'strategyName': strategy.name,
+              'symbol': symbol,
+              'params': params,
+            },
+          );
+          // Hata durumunda boş sinyal döndür
+          signals = [];
+        }
+
+        // 🔍 DEBUG: RSI value statistics
+        final rsiValues = candles
+            .skip(14)
+            .where((c) => c.indicators.containsKey('RSI_14'))
+            .map((c) => c.indicators['RSI_14'] as double)
+            .toList();
+        if (rsiValues.isNotEmpty) {
+          final minRsi = rsiValues.reduce((a, b) => a < b ? a : b);
+          final maxRsi = rsiValues.reduce((a, b) => a > b ? a : b);
+          final avgRsi = rsiValues.reduce((a, b) => a + b) / rsiValues.length;
+          print('🔍 RSI Stats: min=${minRsi.toStringAsFixed(2)}, max=${maxRsi.toStringAsFixed(2)}, avg=${avgRsi.toStringAsFixed(2)}');
+        }
+
+        ErrorHandler.logInfo(
+          '${signals.length} sinyal üretildi (DSL Interpreter, ${candles.length} mum)',
+          source: 'BacktestEngine',
+        );
+      } else {
+        try {
+          // Built-in stratejiler: Bir kez çağır
+          signals = strategy.execute(candles: candles, params: params);
+
+          ErrorHandler.logInfo(
+            '${signals.length} sinyal üretildi',
+            source: 'BacktestEngine',
+          );
+        } catch (e, stackTrace) {
+          // Strateji çalıştırma hatası - detaylı logla
+          ErrorHandler.logError(
+            'Strateji çalıştırma hatası: ${strategy.name}',
+            source: 'BacktestEngine',
+            error: e,
+            stackTrace: stackTrace,
+            context: {
+              'strategyId': strategy.id,
+              'strategyName': strategy.name,
+              'symbol': symbol,
+              'candleCount': candles.length,
+            },
+          );
+          // Hata durumunda boş sinyal döndür
+          signals = [];
+        }
+      }
 
       // 2. Sinyallerden trade simülasyonu yap
       final trades = _simulateTrades(
@@ -120,11 +214,19 @@ class BacktestEngine {
 
       return result;
     } catch (e, stackTrace) {
+      // Backtest genel hatası - detaylı logla
       ErrorHandler.logError(
-        'Backtest hatası',
+        'Backtest hatası: ${strategy.name}',
         source: 'BacktestEngine',
         error: e,
         stackTrace: stackTrace,
+        context: {
+          'strategyId': strategy.id,
+          'strategyName': strategy.name,
+          'symbol': symbol,
+          'mode': mode.name,
+          'candleCount': candles.length,
+        },
       );
       rethrow;
     }
@@ -140,6 +242,14 @@ class BacktestEngine {
     required BacktestMode mode,
     required String symbol,
   }) {
+    print('🔍 BACKTEST DEBUG: Total signals = ${signals.length}');
+    if (signals.isNotEmpty) {
+      final buyCount = signals.where((s) => s.type == 'buy').length;
+      final sellCount = signals.where((s) => s.type == 'sell').length;
+      print('   BUY signals: $buyCount, SELL signals: $sellCount');
+      print('   First 5 signals: ${signals.take(5).map((s) => '${s.type}@${s.timestamp}').join(", ")}');
+    }
+
     final trades = <PaperTrade>[];
     PaperPosition? position;
     double currentCapital = initialCapital;
@@ -241,6 +351,16 @@ class BacktestEngine {
       if (position == null && i > 0) {
         // Bir önceki mumun timestamp'ini kontrol et
         final prevCandle = candles[i - 1];
+
+        // 🔍 DEBUG: Check ALL signals for this timestamp
+        final matchingSignals = signals.where(
+          (s) => s.timestamp == prevCandle.timestamp.millisecondsSinceEpoch,
+        ).toList();
+
+        if (matchingSignals.length > 1) {
+          print('⚠️ Multiple signals on same candle (index ${i-1}): ${matchingSignals.map((s) => s.type).join(", ")}');
+        }
+
         final signal = signals.firstWhere(
           (s) => s.timestamp == prevCandle.timestamp.millisecondsSinceEpoch,
           orElse: () => StrategySignal(timestamp: 0, type: ''),
@@ -259,6 +379,19 @@ class BacktestEngine {
               positionSize,
             );
 
+            // Calculate absolute SL/TP from percentages
+            final isLong = signal.type == 'buy';
+            final stopLossPrice = signal.stopLoss != null
+                ? (isLong
+                    ? entryPrice * (1 - signal.stopLoss! / 100)
+                    : entryPrice * (1 + signal.stopLoss! / 100))
+                : null;
+            final takeProfitPrice = signal.takeProfit != null
+                ? (isLong
+                    ? entryPrice * (1 + signal.takeProfit! / 100)
+                    : entryPrice * (1 - signal.takeProfit! / 100))
+                : null;
+
             position = PaperPosition(
               id: 'pos_$i',
               symbol: symbol,
@@ -268,14 +401,15 @@ class BacktestEngine {
               entryTime: candle.timestamp, // Giriş zamanı bu mum
               currentPrice: entryPrice,
               lastUpdate: candle.timestamp,
-              stopLoss: signal.stopLoss,
-              takeProfit: signal.takeProfit,
+              stopLoss: stopLossPrice,
+              takeProfit: takeProfitPrice,
             );
 
-            ErrorHandler.logInfo(
-              '📊 Entry: ${signal.type.toUpperCase()} @ ${entryPrice.toStringAsFixed(2)} (Signal from prev candle)',
-              source: 'BacktestEngine',
+            print(
+              '📊 Entry: ${signal.type.toUpperCase()} @ ${entryPrice.toStringAsFixed(2)} | SL: ${stopLossPrice?.toStringAsFixed(2)}, TP: ${takeProfitPrice?.toStringAsFixed(2)} (from ${signal.stopLoss}%, ${signal.takeProfit}%)',
             );
+          } else {
+            print('⚠️ Position size = 0, no entry created');
           }
         }
       }
@@ -591,5 +725,93 @@ class BacktestEngine {
     }
 
     return signalData;
+  }
+
+  /// DSL kodundan kullanılan indicator'ları çıkar
+  Set<String> _extractIndicatorsFromCode(String code) {
+    final indicators = <String>{};
+
+    // RSI(14) -> {'RSI_14'}
+    final rsiRegex = RegExp(r'RSI\((\d+)\)');
+    for (var match in rsiRegex.allMatches(code)) {
+      indicators.add('RSI_${match.group(1)}');
+    }
+
+    // EMA(20) -> {'EMA_20'}
+    final emaRegex = RegExp(r'EMA\((\d+)\)');
+    for (var match in emaRegex.allMatches(code)) {
+      indicators.add('EMA_${match.group(1)}');
+    }
+
+    // SMA(50) -> {'SMA_50'}
+    final smaRegex = RegExp(r'SMA\((\d+)\)');
+    for (var match in smaRegex.allMatches(code)) {
+      indicators.add('SMA_${match.group(1)}');
+    }
+
+    // ATR(14) -> {'ATR_14'}
+    final atrRegex = RegExp(r'ATR\((\d+)\)');
+    for (var match in atrRegex.allMatches(code)) {
+      indicators.add('ATR_${match.group(1)}');
+    }
+
+    // WilliamsR(14) -> {'WilliamsR_14'}
+    final williamsRegex = RegExp(r'WilliamsR\((\d+)\)');
+    for (var match in williamsRegex.allMatches(code)) {
+      indicators.add('WilliamsR_${match.group(1)}');
+    }
+
+    return indicators;
+  }
+
+  /// Indicator'ları önceden hesapla ve candles'a ekle
+  void _precalculateIndicators(
+    List<CandleData> candles,
+    Set<String> indicators,
+  ) {
+    final closePrices = candles.map((c) => c.close).toList();
+
+    for (var indicator in indicators) {
+      final parts = indicator.split('_');
+      if (parts.length != 2) continue;
+
+      final type = parts[0];
+      final period = int.tryParse(parts[1]);
+      if (period == null) continue;
+
+      try {
+        if (type == 'RSI') {
+          final values = TechnicalIndicators.calculateRSI(
+            closePrices,
+            period: period,
+          );
+          _attachIndicatorToCandles(candles, indicator, values);
+        } else if (type == 'EMA') {
+          final values = TechnicalIndicators.calculateEMA(closePrices, period);
+          _attachIndicatorToCandles(candles, indicator, values);
+        } else if (type == 'SMA') {
+          final values = TechnicalIndicators.calculateSMA(closePrices, period);
+          _attachIndicatorToCandles(candles, indicator, values);
+        } else if (type == 'ATR') {
+          final values = TechnicalIndicators.calculateATR(
+            candles,
+            period: period,
+          );
+          _attachIndicatorToCandles(candles, indicator, values);
+        } else if (type == 'WilliamsR') {
+          final values = TechnicalIndicators.calculateWilliamsR(
+            candles,
+            period: period,
+          );
+          _attachIndicatorToCandles(candles, indicator, values);
+        }
+      } catch (e) {
+        ErrorHandler.logError(
+          'Indicator hesaplama hatasi: $indicator',
+          source: 'BacktestEngine',
+          error: e,
+        );
+      }
+    }
   }
 }

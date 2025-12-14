@@ -104,6 +104,52 @@ class NotificationService {
     }
   }
 
+  /// Hata bildirimi göster
+  Future<void> showErrorNotification({
+    required String title,
+    required String message,
+    String? details,
+  }) async {
+    if (!_isInitialized) {
+      print('[NotificationService] ⚠️ Not initialized, skipping error notification');
+      return;
+    }
+
+    try {
+      const AndroidNotificationDetails androidPlatformChannelSpecifics =
+          AndroidNotificationDetails(
+        'error_notifications_channel',
+        'Hata Bildirimleri',
+        channelDescription: 'Sistem hataları ve uyarıları',
+        importance: Importance.high,
+        priority: Priority.high,
+        showWhen: true,
+        playSound: true,
+        enableVibration: true,
+      );
+
+      const LinuxNotificationDetails linuxPlatformChannelSpecifics =
+          LinuxNotificationDetails();
+
+      const NotificationDetails platformChannelSpecifics = NotificationDetails(
+        android: androidPlatformChannelSpecifics,
+        linux: linuxPlatformChannelSpecifics,
+      );
+
+      await _flutterLocalNotificationsPlugin.show(
+        DateTime.now().millisecond + 3000,
+        title,
+        message,
+        platformChannelSpecifics,
+      );
+
+      print('[NotificationService] ✅ Error notification sent: $title - $message');
+    } catch (e, stackTrace) {
+      print('[NotificationService] ❌ Failed to show error notification: $e');
+      print(stackTrace);
+    }
+  }
+
 
   Future<void> initForBackground() async {
     try {

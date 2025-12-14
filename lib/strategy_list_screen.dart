@@ -4,6 +4,7 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'advanced_strategy_editor_screen.dart';
 import 'mobile_strategy_editor_screen.dart';
 import 'trading_bot_service.dart';
+import 'strategy_library_screen.dart';
 import 'package:crypto_app/services/strategy_manager.dart';
 import 'package:crypto_app/models/strategy_interface.dart';
 import 'package:crypto_app/models.dart';
@@ -21,6 +22,7 @@ class StrategyListScreen extends StatefulWidget {
 class _StrategyListScreenState extends State<StrategyListScreen> {
   String _selectedCategory = 'Tümü';
   String _searchQuery = '';
+  bool _isCreatingStrategy = false;
 
   // ✅ PERFORMANS: Filtreleme cache'i
   List<IStrategy>? _cachedStrategies;
@@ -134,12 +136,33 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
                 mainAxisAlignment:
                     MainAxisAlignment.end, // Butonları sağa hizala
                 children: [
+                  // Strateji Kütüphanesi butonu
+                  _buildCompactActionButton(
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const StrategyLibraryScreen(),
+                        ),
+                      );
+                    },
+                    icon: Icons.library_books,
+                    label: 'Kütüphane',
+                    subtitle: 'DSL Stratejiler',
+                    color: Colors.purple,
+                  ),
+                  const SizedBox(width: 8),
                   // Yeni Strateji butonu
                   _buildCompactActionButton(
-                    onPressed: () => _createNewStrategy(strategyManager),
-                    icon: Icons.add_circle_outline,
-                    label: 'Yeni Strateji',
-                    subtitle: 'Oluştur',
+                    onPressed: _isCreatingStrategy
+                        ? null
+                        : () => _createNewStrategy(strategyManager),
+                    icon: _isCreatingStrategy
+                        ? Icons.pending
+                        : Icons.add_circle_outline,
+                    label:
+                        _isCreatingStrategy ? 'Oluşturuluyor...' : 'Yeni Strateji',
+                    subtitle: _isCreatingStrategy ? '' : 'Oluştur',
                     color: Colors.blue,
                   ),
                 ],
@@ -153,7 +176,7 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
 
   /// Kompakt aksiyon butonu - Grafik tabı ile aynı stil
   Widget _buildCompactActionButton({
-    required VoidCallback onPressed,
+    required VoidCallback? onPressed,
     required IconData icon,
     required String label,
     required String subtitle,
@@ -204,6 +227,21 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
   Widget _buildFilterBar(StrategyManager strategyManager) {
     final categories = ['Tümü', ...strategyManager.getAllCategories()];
 
+    // Safety check: Ensure _selectedCategory is in the list of available categories
+    // This prevents a crash if the last strategy of a category was deleted
+    String effectiveCategory = _selectedCategory;
+    if (!categories.contains(effectiveCategory)) {
+      effectiveCategory = 'Tümü';
+      // Schedule a state update to sync the variable for the next frame
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _selectedCategory != 'Tümü') {
+          setState(() {
+            _selectedCategory = 'Tümü';
+          });
+        }
+      });
+    }
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: const BoxDecoration(
@@ -237,7 +275,7 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
           ),
           const SizedBox(width: 12),
           DropdownButton<String>(
-            value: _selectedCategory,
+            value: effectiveCategory,
             onChanged: (value) {
               setState(() {
                 _selectedCategory = value ?? 'Tümü';
@@ -760,16 +798,34 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
   }
 
   Future<void> _createNewStrategy(StrategyManager strategyManager) async {
-    final newStrategy = await strategyManager.createNewStrategy();
-    if (newStrategy != null && mounted) {
-      // TODO: Yeni stratejiyi düzenleme ekranına gönder
-      _editStrategy(newStrategy, strategyManager);
+    if (_isCreatingStrategy) return;
+
+    setState(() {
+      _isCreatingStrategy = true;
+    });
+
+    try {
+      final newStrategy = await strategyManager.createNewStrategy();
+      if (newStrategy != null && mounted) {
+        await _editStrategy(newStrategy, strategyManager);
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isCreatingStrategy = false;
+        });
+      }
     }
   }
 
-  void _editStrategy(IStrategy strategy, StrategyManager strategyManager) {
-    if (MediaQuery.of(context).size.width > 600) {
-      Navigator.push(
+  Future<void> _editStrategy(
+      IStrategy strategy, StrategyManager strategyManager) async {
+    if (!mounted) return;
+
+    final mediaQuery = MediaQuery.of(context);
+
+    if (mediaQuery.size.width > 600) {
+      await Navigator.push(
         context,
         MaterialPageRoute(
           builder: (context) => AdvancedStrategyEditorScreen(
@@ -781,7 +837,7 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
         ),
       );
     } else {
-      Navigator.push(
+      await Navigator.push(
         context,
         MaterialPageRoute(
           builder: (context) => MobileStrategyEditorScreen(
@@ -827,10 +883,10 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
 
     if (confirm == true) {
       await strategyManager.deleteStrategy(strategy.id);
-      setState(() {
-        _cachedStrategies = null; // Cache'i temizle
-      });
       if (mounted) {
+        setState(() {
+          _cachedStrategies = null; // Cache'i temizle
+        });
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text('${strategy.name} silindi.')));

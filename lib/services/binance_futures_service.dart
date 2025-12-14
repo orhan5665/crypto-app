@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:convert/convert.dart';
@@ -281,6 +282,11 @@ class BinanceFuturesService extends ChangeNotifier {
     final response = await http.get(
       Uri.parse(url),
       headers: {'X-MBX-APIKEY': _apiKey!, 'Content-Type': 'application/json'},
+    ).timeout(
+      const Duration(seconds: 15),
+      onTimeout: () {
+        throw TimeoutException('Binance API isteği zaman aşımına uğradı');
+      },
     );
 
     if (response.statusCode == 200) {
@@ -323,6 +329,11 @@ class BinanceFuturesService extends ChangeNotifier {
     final response = await http.post(
       Uri.parse(url),
       headers: {'X-MBX-APIKEY': _apiKey!, 'Content-Type': 'application/json'},
+    ).timeout(
+      const Duration(seconds: 15),
+      onTimeout: () {
+        throw TimeoutException('Binance API POST isteği zaman aşımına uğradı');
+      },
     );
 
     if (response.statusCode == 200) {
@@ -607,6 +618,11 @@ class BinanceFuturesService extends ChangeNotifier {
     try {
       final response = await http.get(
         Uri.parse('$_currentBaseUrl/fapi/v1/ticker/price?symbol=$symbol'),
+      ).timeout(
+        const Duration(seconds: 10),
+        onTimeout: () {
+          throw TimeoutException('Binance ticker API isteği zaman aşımına uğradı');
+        },
       );
 
       if (response.statusCode == 200) {

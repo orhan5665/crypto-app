@@ -549,6 +549,42 @@ class TradingScreen extends StatelessWidget {
     }
 
     if (botService.chartData.isEmpty) {
+      // ✅ Hata durumunu kontrol et
+      if (botService.lastError != null) {
+        return Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.error_outline, color: Colors.red, size: 48),
+              const SizedBox(height: 16),
+              const Text(
+                'Veri yüklenemedi',
+                style: TextStyle(color: Colors.white70, fontSize: 16),
+              ),
+              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 32),
+                child: Text(
+                  botService.lastError ?? 'Bilinmeyen hata',
+                  style: const TextStyle(color: Colors.white54, fontSize: 12),
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton.icon(
+                onPressed: () {
+                  botService.fetchChartData();
+                },
+                icon: const Icon(Icons.refresh),
+                label: const Text('Yeniden Dene'),
+              ),
+            ],
+          ),
+        );
+      }
+      
       return const Center(
         child: Text(
           'Veri yükleniyor...',

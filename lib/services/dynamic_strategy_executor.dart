@@ -5,6 +5,7 @@ import 'package:dart_eval/dart_eval.dart';
 import 'package:dart_eval/stdlib/core.dart';
 import 'dart:convert';
 import 'dart:typed_data';
+import 'dart:math' as math;
 
 class DynamicStrategyExecutor {
   static List<StrategySignal> execute(
@@ -12,6 +13,8 @@ class DynamicStrategyExecutor {
     Map<String, dynamic> params,
     String userCode,
   ) {
+    String sourceCode = '';
+
     try {
       // 1. Prepare Data (Serialize to JSON for safe transport to eval)
       final candlesJson = jsonEncode(
@@ -34,8 +37,6 @@ class DynamicStrategyExecutor {
       // 2. Identify and Extract Imports from User Code
       final importRegex = RegExp("^\\s*import\\s+['\"].*;", multiLine: true);
       final userImportsBuffer = StringBuffer();
-      String cleanedUserCode = userCode;
-
       // Find all imports
       final imports = importRegex.allMatches(userCode);
       for (final match in imports) {
@@ -43,7 +44,7 @@ class DynamicStrategyExecutor {
       }
 
       // Remove imports from user code to avoid "directives after declarations" error
-      cleanedUserCode = userCode.replaceAll(importRegex, '');
+      String cleanedUserCode = userCode.replaceAll(importRegex, '');
 
       // Clean up leading line numbers and whitespace that might come from copy-pasting
       cleanedUserCode = cleanedUserCode
@@ -57,25 +58,64 @@ class DynamicStrategyExecutor {
         (match) => 'candles[${match.group(1)}].timestamp',
       );
 
-      // 3. Identify the Entry Function Name
+      // 3. Identify the Entry Function Name or Wrap Code
       final entryFunctionRegex = RegExp(
         r'List\s*<\s*StrategySignal\s*>\s+([a-zA-Z0-9_]+)\s*\(',
       );
       final match = entryFunctionRegex.firstMatch(cleanedUserCode);
-      final functionName = match?.group(1) ?? 'strategy'; // Default fallback
+
+      String finalUserCode = cleanedUserCode;
+      String functionName = 'strategy';
+
+      if (match != null) {
+        functionName = match.group(1)!;
+      } else {
+        // No function definition found. This is likely DSL or raw script body.
+        // Wrap it in a default 'strategy' function.
+        // Check if the code already has a return statement
+        final hasReturn = cleanedUserCode.trim().contains(
+          RegExp(r'\breturn\b'),
+        );
+
+        if (hasReturn) {
+          // Code already returns, but add fallback return for unmet conditions
+          finalUserCode =
+              '''
+List<StrategySignal> strategy(List<CandleData> candles, Map<String, dynamic> params) {
+  $cleanedUserCode
+  return []; // Fallback if no conditions are met
+}
+''';
+        } else {
+          // Code doesn't return, add default empty return
+          finalUserCode =
+              '''
+List<StrategySignal> strategy(List<CandleData> candles, Map<String, dynamic> params) {
+  $cleanedUserCode
+  return []; // Default return in case no signal is triggered
+}
+''';
+        }
+      }
 
       // 4. Construct the Full Source Code
-      // Remove TechnicalIndicators class from preamble to avoid redefinition by user code
+      // Strip imports from preamble (e.g. import 'dart:math';) to avoid conflicts or placement issues
       final modifiedPreamble = dynamicStrategyPreamble.replaceAll(
-        RegExp(r'class TechnicalIndicators {[\s\S]*}', multiLine: true),
-        ''
+        RegExp(r'^\s*import.*$', multiLine: true),
+        '',
       );
 
-      final sourceCode =
+      sourceCode =
           '''
     import 'dart:convert';
+    import 'dart:math';
+    
+    // --- PREAMBLE (Models & Helpers) ---
     $modifiedPreamble
     
+    // --- Technical Indicators ---
+    // (Included in Preamble)
+
     // Entry point that dart_eval will call
     String entryPoint(String candlesJson, String paramsJson) {
       // 1. Decode input data
@@ -102,21 +142,12 @@ class DynamicStrategyExecutor {
     }
 
     // --- USER CODE START ---
-    $cleanedUserCode
+    $finalUserCode
     // --- USER CODE END ---
   ''';
 
       // 5. Compile and Run
-      // Debug: print generated source in chunks to avoid log truncation
-      print('--- DYNAMIC STRATEGY SOURCE START ---');
-      const int chunkSize = 1000;
-      for (int i = 0; i < sourceCode.length; i += chunkSize) {
-        final end = (i + chunkSize < sourceCode.length)
-            ? i + chunkSize
-            : sourceCode.length;
-        print(sourceCode.substring(i, end));
-      }
-      print('--- DYNAMIC STRATEGY SOURCE END ---');
+      try {} catch (e) {}
 
       final compiler = Compiler();
       final program = compiler.compile({
@@ -145,12 +176,110 @@ class DynamicStrategyExecutor {
               type: m['type'],
               stopLoss: (m['stopLoss'] as num?)?.toDouble(),
               takeProfit: (m['takeProfit'] as num?)?.toDouble(),
+              amount: (m['amount'] as num?)?.toDouble(),
             ),
           )
           .toList();
     } catch (e) {
       print('❌ Dynamic Execution Failed: $e');
+      print('--- SOURCE CODE ON FAILURE ---');
+      print(sourceCode); // Only print if failed
+      print('------------------------------');
       return [];
+    }
+  }
+
+  /// Validates the user's strategy code (Dart format) by attempting to compile it.
+  /// Returns null if valid, or the error message if invalid.
+  static String? validate(String userCode) {
+    String sourceCode = ''; // For debug access
+    try {
+      if (userCode.trim().isEmpty) return 'Code cannot be empty';
+
+      // 1. Identify Imports
+      final importRegex = RegExp("^\\s*import\\s+['\"].*;", multiLine: true);
+      String cleanedUserCode = userCode.replaceAll(importRegex, '');
+      cleanedUserCode = cleanedUserCode.trim();
+
+      // 2. Wrap Logic
+      // Check if the user code explicitly defines a function returning List<StrategySignal>
+      final entryFunctionRegex = RegExp(
+        r'List\s*<\s*StrategySignal\s*>\s+([a-zA-Z0-9_]+)\s*\(',
+      );
+      final hasEntryFunction = entryFunctionRegex.hasMatch(cleanedUserCode);
+
+      String finalUserCode = cleanedUserCode;
+
+      if (!hasEntryFunction) {
+        // If no function signature found, assume it is body code and wrap it
+        final hasReturn = cleanedUserCode.trim().contains(
+          RegExp(r'\breturn\b'),
+        );
+
+        if (hasReturn) {
+          // Code already returns, but add fallback return for unmet conditions
+          finalUserCode =
+              '''
+List<StrategySignal> strategy(List<CandleData> candles, Map<String, dynamic> params) {
+  $cleanedUserCode
+  return []; // Fallback if no conditions are met
+}
+''';
+        } else {
+          // Code doesn't return, add default empty return
+          finalUserCode =
+              '''
+List<StrategySignal> strategy(List<CandleData> candles, Map<String, dynamic> params) {
+  $cleanedUserCode
+  return [];
+}
+''';
+        }
+      }
+
+      // 3. Construct Source
+      // Use the full preamble (including TechnicalIndicators)
+      // Strip imports from preamble to avoid conflicts
+      final modifiedPreamble = dynamicStrategyPreamble.replaceAll(
+        RegExp(r'^\s*import.*$', multiLine: true),
+        '',
+      );
+
+      print('DEBUG: modifiedPreamble length = ${modifiedPreamble.length}');
+      print(
+        'DEBUG: dynamicStrategyPreamble length = ${dynamicStrategyPreamble.length}',
+      );
+
+      sourceCode = // Assign to existing variable
+          '''
+        import 'dart:convert';
+        import 'dart:math';
+        
+        // Preamble
+        $modifiedPreamble
+        
+        // Entry point stub
+        String entryPoint(String c, String p) {
+           return "";
+        }
+        
+        // USER CODE
+        $finalUserCode
+      ''';
+
+      final compiler = Compiler();
+      compiler.compile({
+        'crypto_strategy_validator': {'main.dart': sourceCode},
+      });
+
+      return null; // Success
+    } catch (e) {
+      // Print source for debugging
+      print('=== VALIDATION FAILED ===');
+      print(sourceCode);
+      print('=== END SOURCE ===');
+      // Return the actual compile error for debugging
+      return 'Compile Error: ${e.toString()}';
     }
   }
 }

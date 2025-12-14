@@ -6,6 +6,10 @@ import 'widgets/code_keyboard_toolbar.dart';
 import 'widgets/code_blocks_drawer.dart';
 import 'widgets/autocomplete_overlay.dart';
 import 'package:crypto_app/services/ai_strategy_assistant.dart';
+import 'package:crypto_app/services/dsl_interpreter.dart';
+import 'package:crypto_app/services/strategy_transpiler.dart';
+import 'package:crypto_app/services/dynamic_strategy_executor.dart';
+import 'package:crypto_app/services/strategy_code_generator.dart';
 
 /// Mobil uyumlu gelişmiş strateji editörü
 class MobileStrategyEditorScreen extends StatefulWidget {
@@ -97,28 +101,43 @@ class _MobileStrategyEditorScreenState
   }
 
   String _getDefaultTemplate() {
-    return '''// Strateji kodunuzu buraya yazın
-// Sol menüden kod blokları ekleyebilirsiniz
+    return '''// 🎯 DSL Strategy - Advanced Features
+// Write trading rules using simple IF-THEN logic
 
-final ema12 = ctx.ema(12);
-final ema26 = ctx.ema(26);
+// 📋 EXAMPLE 1: Parametreli RSI Stratejisi (Önerilen!)
+IF RSI({rsiPeriod}) < {oversold} THEN BUY 100% TP {takeProfit} SL {stopLoss}
+IF RSI({rsiPeriod}) > {overbought} THEN SELL 100%
 
-for (int i = 1; i < ctx.candles.length; i++) {
-  if (ema12[i] == null || ema26[i] == null) continue;
+// 📋 EXAMPLE 2: OR Logic - Çoklu Koşul
+// IF RSI(14) < 30 OR EMA(12) > EMA(26) THEN BUY 100%
 
-  // Golden Cross - Alış sinyali
-  if (ema12[i-1]! <= ema26[i-1]! && ema12[i]! > ema26[i]!) {
-    ctx.buy(i,
-      stopLoss: ctx.autoStopLoss(i, percent: 2.0),
-      takeProfit: ctx.autoTakeProfit(i, percent: 4.0),
-    );
-  }
+// 📋 EXAMPLE 3: AND + OR Kombinasyonu
+// IF (RSI(14) < 30 AND PRICE > 100) OR VOLUME > 1000000 THEN BUY 100%
 
-  // Death Cross - Satış sinyali
-  if (ema12[i-1]! >= ema26[i-1]! && ema12[i]! < ema26[i]!) {
-    ctx.sell(i);
-  }
-}
+// 📋 EXAMPLE 4: Matematik İşlemleri
+// IF PRICE * 1.05 > EMA(20) THEN BUY 100%
+// IF RSI(14) + 10 > 60 THEN BUY 50%
+// IF EMA(12) - EMA(26) > 5 THEN BUY 100%
+
+// 📋 EXAMPLE 5: Geçmiş Değerler
+// IF RSI(14)[1] < 30 THEN BUY 100%           // Bir önceki mum
+// IF EMA(12)[2] > EMA(26)[2] THEN BUY 50%    // İki önceki mum
+
+// 🔧 YENİ ÖZELLİKLER:
+// - OR mantığı: "OR" kelimesi ile
+// - Parantezler: (koşul1 AND koşul2) OR koşul3
+// - Matematik: +, -, *, / operatörleri
+// - Geçmiş: [offset] ile önceki mumlara erişim
+
+// 📊 Kullanılabilir İndikatörler:
+// RSI(period), EMA(period), SMA(period), MACD, ATR(period)
+// PRICE/CLOSE, OPEN, HIGH, LOW, VOL/VOLUME
+
+// ⚙️ Operatörler: <, >, <=, >=, ==
+// 📈 Aksiyonlar: BUY/SELL [yüzde]%
+// 🎯 Risk: TP (kar al %), SL (zarar kes %)
+
+// 💡 İPUCU: Detaylı kullanım için DSL_CAPABILITIES.md dosyasına bakın!
 ''';
   }
 
@@ -352,6 +371,50 @@ for (int i = 1; i < ctx.candles.length; i++) {
     });
   }
 
+  Future<void> _checkSyntax() async {
+    final code = _codeController.text;
+    if (code.trim().isEmpty) return;
+
+    // Use DSL Interpreter Validator
+    final error = DSLInterpreter.validate(code);
+
+    if (error == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('✅ Syntax Valid! DSL Strategy is ready.'),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } else {
+      if (!mounted) return;
+      showDialog(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.error, color: Colors.red),
+              SizedBox(width: 8),
+              Text("Syntax Error"),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: SelectableText(
+              error,
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text("OK"),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
   bool _isSaving = false;
 
   Future<void> _saveStrategy() async {
@@ -371,7 +434,24 @@ for (int i = 1; i < ctx.candles.length; i++) {
 
     try {
       if (widget.onSave != null) {
-        await widget.onSave!(_nameController.text, _codeController.text);
+        final code = _codeController.text;
+
+        // Validate DSL
+        final error = DSLInterpreter.validate(code);
+        if (error != null) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Syntax Error: $error. Cannot save.'),
+              backgroundColor: Colors.red,
+            ),
+          );
+          setState(() => _isSaving = false);
+          return;
+        }
+
+        // Save raw DSL code (no transpilation needed)
+        await widget.onSave!(_nameController.text, code);
       }
 
       if (!mounted) return;
@@ -391,6 +471,121 @@ for (int i = 1; i < ctx.candles.length; i++) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('❌ Kayıt hatası: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
+    }
+  }
+
+  /// Strateji dosyasını oluştur ve hot reload talep et
+  Future<void> _generateAndApply() async {
+    final code = _codeController.text;
+    if (code.trim().isEmpty) return;
+
+    // 1. Syntax Check
+    String dartCode = code;
+    try {
+      dartCode = StrategyTranspiler.transpile(code);
+      final error = DynamicStrategyExecutor.validate(dartCode);
+      if (error != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('⚠️ Önce syntax hatasını düzeltin: $error'),
+            backgroundColor: Colors.red,
+          ),
+        );
+        return;
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Transpilation Error: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    // 2. Generate File
+    setState(() => _isSaving = true);
+
+    try {
+      // ID oluştur (şimdilik timestamp)
+      final tempId = 'user_${DateTime.now().millisecondsSinceEpoch}';
+
+      await StrategyCodeGenerator.writeStrategyFile(
+        strategyId: tempId,
+        strategyName: _nameController.text.isEmpty
+            ? 'Generated Strategy'
+            : _nameController.text,
+        dslCode: code,
+        params: {}, // Parametreleri UI'dan alabiliriz
+      );
+
+      if (!mounted) return;
+
+      // 3. Kullanıcıya Hot Reload talimatı ver
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => AlertDialog(
+          backgroundColor: const Color(0xFF1e222d),
+          title: const Row(
+            children: [
+              Icon(Icons.bolt, color: Colors.amber),
+              SizedBox(width: 12),
+              Text(
+                'Hot Reload Gerekli',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Strateji dosyası oluşturuldu! 🔥',
+                style: TextStyle(color: Colors.white70, fontSize: 16),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.black26,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Text(
+                  'Strateji dosyası lib/strategies/generated/ klasörüne kaydedildi.\n\n'
+                  'Stratejinin aktif olması için lütfen uygulamayı yeniden başlatın (Hot Reload: r veya Restart: R)',
+                  style: TextStyle(color: Colors.white70, fontSize: 13),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(context);
+                setState(() => _isSaving = false);
+              },
+              child: const Text('Tamam'),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Generation Error: $e'),
           backgroundColor: Colors.red,
         ),
       );
@@ -646,6 +841,19 @@ for (int i = 1; i < ctx.candles.length; i++) {
                   child: Text('Optimize Et'),
                 ),
               ],
+            ),
+            IconButton(
+              icon: const Icon(Icons.bolt, color: Colors.amber),
+              onPressed: _generateAndApply,
+              tooltip: 'Generate & Apply',
+            ),
+            IconButton(
+              icon: const Icon(
+                Icons.check_circle_outline,
+                color: Colors.greenAccent,
+              ),
+              onPressed: _checkSyntax,
+              tooltip: 'Syntax Check',
             ),
             _isSaving
                 ? const Center(

@@ -20,6 +20,11 @@ class AdService extends ChangeNotifier {
   BannerAd? _settingsBanner;
   BannerAd? _strategyListBanner;
   BannerAd? _tradingBanner;
+  
+  // Banner ad loaded flags
+  bool _isSettingsBannerLoaded = false;
+  bool _isStrategyListBannerLoaded = false;
+  bool _isTradingBannerLoaded = false;
 
   // Interstitial ads
   InterstitialAd? _interstitialAd;
@@ -77,10 +82,17 @@ class AdService extends ChangeNotifier {
       size: AdSize.banner,
       request: const AdRequest(),
       listener: BannerAdListener(
-        onAdLoaded: (ad) => debugPrint('Settings banner loaded'),
+        onAdLoaded: (ad) {
+          _isSettingsBannerLoaded = true;
+          notifyListeners();
+          debugPrint('Settings banner loaded');
+        },
         onAdFailedToLoad: (ad, error) {
+          _isSettingsBannerLoaded = false;
+          notifyListeners();
           debugPrint('Settings banner failed to load: $error');
           ad.dispose();
+          _settingsBanner = null;
         },
       ),
     )..load();
@@ -91,10 +103,17 @@ class AdService extends ChangeNotifier {
       size: AdSize.banner,
       request: const AdRequest(),
       listener: BannerAdListener(
-        onAdLoaded: (ad) => debugPrint('Strategy list banner loaded'),
+        onAdLoaded: (ad) {
+          _isStrategyListBannerLoaded = true;
+          notifyListeners();
+          debugPrint('Strategy list banner loaded');
+        },
         onAdFailedToLoad: (ad, error) {
+          _isStrategyListBannerLoaded = false;
+          notifyListeners();
           debugPrint('Strategy list banner failed to load: $error');
           ad.dispose();
+          _strategyListBanner = null;
         },
       ),
     )..load();
@@ -105,10 +124,17 @@ class AdService extends ChangeNotifier {
       size: AdSize.banner,
       request: const AdRequest(),
       listener: BannerAdListener(
-        onAdLoaded: (ad) => debugPrint('Trading banner loaded'),
+        onAdLoaded: (ad) {
+          _isTradingBannerLoaded = true;
+          notifyListeners();
+          debugPrint('Trading banner loaded');
+        },
         onAdFailedToLoad: (ad, error) {
+          _isTradingBannerLoaded = false;
+          notifyListeners();
           debugPrint('Trading banner failed to load: $error');
           ad.dispose();
+          _tradingBanner = null;
         },
       ),
     )..load();

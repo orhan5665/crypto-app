@@ -12,7 +12,11 @@
       "Bash(flutter run:*)",
       "Bash(flutter devices:*)",
       "Bash(curl:*)",
-      "Bash(python3:*)"
+      "Bash(python3:*)",
+      "Bash(grep:*)",
+      "Bash(cat:*)",
+      "Bash(flutter test:*)",
+      "Bash(timeout 30 flutter analyze:*)"
     ],
     "deny": [],
     "ask": []

@@ -6,6 +6,8 @@ import '../models.dart';
 import '../trading_bot_service.dart';
 import '../performance_analyzer.dart';
 import '../services/backtest_engine.dart';
+import '../error_handler.dart';
+import '../screens/error_logs_screen.dart';
 
 /// ✅ Strateji Ayarları ve Backtest Bottom Sheet
 ///
@@ -159,6 +161,8 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
   Future<void> _runBacktest() async {
     if (_isRunningBacktest) return;
 
+    if (!mounted) return;
+
     setState(() {
       _isRunningBacktest = true;
       _backtestProgress = 0.0;
@@ -186,18 +190,22 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
           '✅ Cache\'den veri kullanıldı: $_selectedTimeRange (${candles.length} mum)',
         );
 
-        setState(() {
-          _backtestProgress = 0.5; // Cache'den hızlıca alındı
-        });
+        if (mounted) {
+          setState(() {
+            _backtestProgress = 0.5; // Cache'den hızlıca alındı
+          });
+        }
       } else {
         // Veriyi çek ve cache'e kaydet
         print('📥 Veri çekiliyor: $_selectedTimeRange...');
         candles = await botService.fetchChartDataForBacktest(
           _selectedTimeRange,
           onProgress: (progress) {
-            setState(() {
-              _backtestProgress = progress * 0.5; // İlk %50 veri çekme
-            });
+            if (mounted) {
+              setState(() {
+                _backtestProgress = progress * 0.5; // İlk %50 veri çekme
+              });
+            }
           },
         );
 
@@ -207,9 +215,11 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
           '💾 Cache\'e kaydedildi: $_selectedTimeRange (${candles.length} mum)',
         );
 
-        setState(() {
-          _backtestProgress = 0.5; // Veri çekme tamamlandı
-        });
+        if (mounted) {
+          setState(() {
+            _backtestProgress = 0.5; // Veri çekme tamamlandı
+          });
+        }
       }
 
       // 2. Stratejiyi al
@@ -221,9 +231,11 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
         throw Exception('Strateji bulunamadı');
       }
 
-      setState(() {
-        _backtestProgress = 0.6; // Strateji hazır
-      });
+      if (mounted) {
+        setState(() {
+          _backtestProgress = 0.6; // Strateji hazır
+        });
+      }
 
       // 3. Parametreleri hazırla (local controller'lardan)
       final params = <String, dynamic>{};
@@ -250,9 +262,11 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
         }
       }
 
-      setState(() {
-        _backtestProgress = 0.7; // Parametreler hazır
-      });
+      if (mounted) {
+        setState(() {
+          _backtestProgress = 0.7; // Parametreler hazır
+        });
+      }
 
       // 4. Backtest çalıştır
       final backtestEngine = BacktestEngine(
@@ -263,9 +277,11 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
         positionSizePercent: botService.positionSizePercent,
       );
 
-      setState(() {
-        _backtestProgress = 0.8; // Backtest başlıyor
-      });
+      if (mounted) {
+        setState(() {
+          _backtestProgress = 0.8; // Backtest başlıyor
+        });
+      }
 
       final result = await backtestEngine.runBacktest(
         strategy: strategy,
@@ -275,28 +291,62 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
         customParams: params,
       );
 
-      setState(() {
-        _backtestProgress = 1.0; // Tamamlandı
-        _testReport = result.performance;
-      });
+      if (mounted) {
+        setState(() {
+          _backtestProgress = 1.0; // Tamamlandı
+          _testReport = result.performance;
+        });
+      }
 
       // Kısa bir bekleme sonra progress bar'ı gizle
       await Future.delayed(const Duration(milliseconds: 500));
 
-      setState(() {
-        _isRunningBacktest = false;
-      });
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Backtest hatası: $e'),
-          backgroundColor: Colors.red,
-        ),
+      if (mounted) {
+        setState(() {
+          _isRunningBacktest = false;
+        });
+      }
+    } catch (e, stackTrace) {
+      // Backtest hatası - logla
+      final botService = Provider.of<TradingBotService>(context, listen: false);
+      ErrorHandler.logError(
+        'Backtest hatası: ${botService.selectedDartStrategy}',
+        source: 'StrategySettingsSheet',
+        error: e,
+        stackTrace: stackTrace,
+        context: {
+          'strategyId': botService.selectedDartStrategy,
+          'symbol': botService.currentSymbol,
+          'interval': botService.currentInterval,
+          'timeRange': _selectedTimeRange.label,
+        },
       );
+      
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Backtest hatası: $e'),
+            backgroundColor: Colors.red,
+            action: SnackBarAction(
+              label: 'Detaylar',
+              textColor: Colors.white,
+              onPressed: () {
+                // Hata logları ekranına yönlendir
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const ErrorLogsScreen(),
+                  ),
+                );
+              },
+            ),
+          ),
+        );
 
-      setState(() {
-        _isRunningBacktest = false;
-      });
+        setState(() {
+          _isRunningBacktest = false;
+        });
+      }
     }
   }
 
@@ -591,6 +641,8 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
                   color: Colors.transparent,
                   child: InkWell(
                     onTap: () {
+                      if (!mounted) return;
+
                       setState(() {
                         _selectedTimeRange = range;
                       });

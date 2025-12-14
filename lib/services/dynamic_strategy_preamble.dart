@@ -21,12 +21,14 @@ class StrategySignal {
   final String type; // 'buy' veya 'sell'
   final double? stopLoss;
   final double? takeProfit;
+  final double? amount;
 
   StrategySignal({
     required this.timestamp,
     required this.type,
     this.stopLoss,
     this.takeProfit,
+    this.amount,
   });
 
   Map<String, dynamic> toMap() {
@@ -35,76 +37,73 @@ class StrategySignal {
       'type': type,
       'stopLoss': stopLoss,
       'takeProfit': takeProfit,
+      'amount': amount,
     };
   }
 }
 
-// --- TEKNİK İNDİKATÖRLER (DOUBLE-LOOP MODE) ---
-// Not: dart_eval integer aritmetiğinde hata verdiği için
-// tüm döngüler double üzerinden çalıştırılıp index için int'e çevriliyor.
+// --- TEKNİK İNDİKATÖRLER (APPEND-ONLY MODE) ---
 
 class TechnicalIndicators {
   
   /// RSI Hesaplama
   static List<double> calculateRSI(List<double> prices, {int period = 14}) {
-    double p = period.toDouble(); 
-    double len = prices.length.toDouble();
+    final p = 1.0 * period; 
+    final len = 1.0 * prices.length;
 
-    if (prices.isEmpty || len < p) {
-      return List.filled(prices.length, 0.0);
+    if (prices.isEmpty || prices.length < period) {
+      List<double> empty = [];
+      for(int i=0; i<prices.length; i++) empty.add(0.0);
+      return empty;
     }
 
-    List<double> rsi = List.filled(prices.length, 0.0);
-    double gain = 0.0;
-    double loss = 0.0;
+    List<double> rsi = [];
+    var gain = 0.0;
+    var loss = 0.0;
     
-    // LOOP 1: İlk Ortalama (Double Loop)
-    // i'yi double olarak artırıyoruz: 1.0, 2.0, ...
-    for (double i = 1.0; i < p + 1.0; i = i + 1.0) {
-      int idx = i.toInt();
-      double diff = (prices[idx] - prices[idx - 1]).toDouble();
+    for (int i = 0; i < period; i++) {
+        rsi.add(0.0);
+    }
+    
+    for (int i = 1; i <= period; i++) {
+      final diff = prices[i] - prices[i - 1];
       if (diff > 0) {
-        gain = gain + diff;
+        gain += diff;
       } else {
-        loss = loss + diff.abs().toDouble();
+        loss += diff.abs() + 0.0;
       }
     }
 
-    double avgGain = gain / p;
-    double avgLoss = loss / p;
-
-    // Index erişimi için int'e çevir
-    int pInt = p.toInt();
+    var avgGain = gain / p;
+    var avgLoss = loss / p;
 
     if (avgLoss == 0.0) {
-      rsi[pInt] = 100.0; 
+      rsi.add(100.0);
     } else {
-      double rs = avgGain / avgLoss;
-      rsi[pInt] = 100.0 - (100.0 / (1.0 + rs));
+      final rs = avgGain / avgLoss;
+      rsi.add(100.0 - (100.0 / (1.0 + rs)));
     }
 
-    // LOOP 2: Smoothed (Double Loop)
-    for (double i = p + 1.0; i < len; i = i + 1.0) {
-      int idx = i.toInt();
-      double diff = (prices[idx] - prices[idx - 1]).toDouble();
+    for (int i = period + 1; i < prices.length; i++) {
+      final diff = prices[i] - prices[i - 1];
       
-      double currentGain = 0.0;
-      double currentLoss = 0.0;
+      var currentGain = 0.0;
+      var currentLoss = 0.0;
 
       if (diff > 0) {
         currentGain = diff;
       } else {
-        currentLoss = diff.abs().toDouble();
+        currentLoss = diff.abs() + 0.0;
       }
 
       avgGain = ((avgGain * (p - 1.0)) + currentGain) / p;
       avgLoss = ((avgLoss * (p - 1.0)) + currentLoss) / p;
 
       if (avgLoss == 0.0) {
-        rsi[idx] = 100.0;
+        rsi.add(100.0);
       } else {
-        double rs = avgGain / avgLoss;
-        rsi[idx] = 100.0 - (100.0 / (1.0 + rs));
+        final rs = avgGain / avgLoss;
+        rsi.add(100.0 - (100.0 / (1.0 + rs)));
       }
     }
 
@@ -113,89 +112,146 @@ class TechnicalIndicators {
 
   /// Bollinger Bantları Hesaplama
   static Map<String, List<double>> calculateBollingerBands(List<double> prices, {int period = 20, double multiplier = 2.0}) {
-    double p = period.toDouble();
-    double len = prices.length.toDouble();
-    
-    // SMA için int period lazım
+    final p = 1.0 * period;
     List<double> middle = calculateSMA(prices, period: period);
-    List<double> upper = List.filled(prices.length, 0.0);
-    List<double> lower = List.filled(prices.length, 0.0);
     
-    if (len < p) {
+    List<double> upper = [];
+    List<double> lower = [];
+    
+    if (prices.length < period) {
+         for(int i=0; i<prices.length; i++) {
+             upper.add(0.0);
+             lower.add(0.0);
+         }
          return {'upper': upper, 'lower': lower, 'middle': middle};
     }
 
-    // LOOP (Double Loop)
-    for (double i = p - 1.0; i < len; i = i + 1.0) {
-      int idx = i.toInt();
-      double sumSqDiff = 0.0;
+    for(int i=0; i < period - 1; i++) {
+      upper.add(0.0);
+      lower.add(0.0);
+    }
+
+    for (int i = period - 1; i < prices.length; i++) {
+      var sumSqDiff = 0.0;
       
-      // Inner Loop
-      for (double j = 0.0; j < p; j = j + 1.0) {
-        int jInt = j.toInt();
-        double diff = (prices[idx - jInt] - middle[idx]).toDouble();
-        sumSqDiff = sumSqDiff + (diff * diff);
+      for (int j = 0; j < period; j++) {
+        final diff = prices[i - j] - middle[i];
+        sumSqDiff += diff * diff;
       }
       
-      double variance = sumSqDiff / p;
-      double stdDev = sqrt(variance);
+      final variance = sumSqDiff / p;
+      final stdDev = sqrt(variance);
 
-      upper[idx] = middle[idx] + (stdDev * multiplier);
-      lower[idx] = middle[idx] - (stdDev * multiplier);
+      upper.add(middle[i] + (stdDev * multiplier));
+      lower.add(middle[i] - (stdDev * multiplier));
     }
 
     return {'upper': upper, 'lower': lower, 'middle': middle};
   }
 
-  /// ADX (Average Directional Index) Hesaplama
-  static Map<String, List<double>> calculateADX(List<CandleData> candles, {int period = 14}) {
-    double p = period.toDouble();
-    int lenInt = candles.length;
-    double len = lenInt.toDouble();
-
-    List<double> adx = List.filled(lenInt, 0.0);
-    List<double> pdi = List.filled(lenInt, 0.0); 
-    List<double> mdi = List.filled(lenInt, 0.0); 
-
-    if (len < p * 2.0) {
-        return {'adx': adx, 'pdi': pdi, 'mdi': mdi};
+  /// SMA (Append-Only)
+  static List<double> calculateSMA(List<double> prices, {int period = 14}) {
+    final p = 1.0 * period;
+    if (prices.length < period) {
+        List<double> empty = [];
+        for(int i=0; i<prices.length; i++) empty.add(0.0);
+        return empty;
+    }
+    
+    List<double> sma = [];
+    
+    for (int i = 0; i < period - 1; i++) {
+        sma.add(0.0);
     }
 
-    List<double> tr = List.filled(lenInt, 0.0);
-    List<double> dmPlus = List.filled(lenInt, 0.0);
-    List<double> dmMinus = List.filled(lenInt, 0.0);
+    for (int i = period - 1; i < prices.length; i++) {
+      var sum = 0.0;
+      for (int j = 0; j < period; j++) {
+        sum += prices[i - j];
+      }
+      sma.add(sum / p);
+    }
+    return sma;
+  }
 
-    // LOOP 1 (Double Loop)
-    for (double i = 1.0; i < len; i = i + 1.0) {
-      int idx = i.toInt();
-      double high = candles[idx].high;
-      double low = candles[idx].low;
-      double prevHigh = candles[idx - 1].high;
-      double prevLow = candles[idx - 1].low;
-      double prevClose = candles[idx - 1].close;
+  /// EMA (Append-Only)
+  static List<double> calculateEMA(List<double> prices, {int period = 14}) {
+    final p = 1.0 * period;
+    if (prices.length < period) {
+        List<double> empty = [];
+        for(int i=0; i<prices.length; i++) empty.add(0.0);
+        return empty;
+    }
 
-      double hl = (high - low).abs().toDouble();
-      double hpc = (high - prevClose).abs().toDouble();
-      double lpc = (low - prevClose).abs().toDouble();
+    List<double> ema = [];
+    final multiplier = 2.0 / (p + 1.0);
 
-      double trueRange = hl;
+    for(int i=0; i < period - 1; i++) {
+        ema.add(0.0);
+    }
+    
+    var sum = 0.0;
+    for (int i = 0; i < period; i++) {
+      sum += prices[i];
+    }
+    ema.add(sum / p);
+
+    for (int i = period; i < prices.length; i++) {
+      final prevEma = ema.last; 
+      final val = ((prices[i] - prevEma) * multiplier) + prevEma;
+      ema.add(val);
+    }
+    return ema;
+  }
+  
+  /// ADX (Append-Only)
+  static Map<String, List<double>> calculateADX(List<CandleData> candles, {int period = 14}) {
+    final p = 1.0 * period;
+    int len = candles.length;
+    
+    if (len < period * 2) {
+        List<double> empty = [];
+        for(int i=0; i<len; i++) empty.add(0.0);
+        return {'adx': List.from(empty), 'pdi': List.from(empty), 'mdi': List.from(empty)};
+    }
+
+    List<double> tr = [];
+    List<double> dmPlus = [];
+    List<double> dmMinus = [];
+
+    tr.add(0.0);
+    dmPlus.add(0.0);
+    dmMinus.add(0.0);
+
+    for (int i = 1; i < len; i++) {
+      final high = candles[i].high;
+      final low = candles[i].low;
+      final prevHigh = candles[i - 1].high;
+      final prevLow = candles[i - 1].low;
+      final prevClose = candles[i - 1].close;
+
+      final hl = (high - low).abs() + 0.0;
+      final hpc = (high - prevClose).abs() + 0.0;
+      final lpc = (low - prevClose).abs() + 0.0;
+
+      var trueRange = hl;
       if (hpc > trueRange) trueRange = hpc;
       if (lpc > trueRange) trueRange = lpc;
-      tr[idx] = trueRange;
+      tr.add(trueRange);
 
-      double upMove = (high - prevHigh).toDouble();
-      double downMove = (prevLow - low).toDouble();
+      final upMove = high - prevHigh;
+      final downMove = prevLow - low;
 
       if (upMove > downMove && upMove > 0) {
-        dmPlus[idx] = upMove;
+        dmPlus.add(upMove);
       } else {
-        dmPlus[idx] = 0.0;
+        dmPlus.add(0.0);
       }
 
       if (downMove > upMove && downMove > 0) {
-        dmMinus[idx] = downMove;
+        dmMinus.add(downMove);
       } else {
-        dmMinus[idx] = 0.0;
+        dmMinus.add(0.0);
       }
     }
 
@@ -203,127 +259,89 @@ class TechnicalIndicators {
     List<double> dmPlusSmooth = _wilderSmooth(dmPlus, period);
     List<double> dmMinusSmooth = _wilderSmooth(dmMinus, period);
 
-    List<double> dx = List.filled(lenInt, 0.0);
+    List<double> dx = [];
     
-    // LOOP 2 (Double Loop)
-    for (double i = p; i < len; i = i + 1.0) {
-      int idx = i.toInt();
-      if (trSmooth[idx] != 0.0) {
-        double plusDI = (dmPlusSmooth[idx] / trSmooth[idx]) * 100.0;
-        double minusDI = (dmMinusSmooth[idx] / trSmooth[idx]) * 100.0;
+    for (int i = 0; i < len; i++) {
+      if (trSmooth[i] != 0.0) {
+        final plusDI = (dmPlusSmooth[i] / trSmooth[i]) * 100.0;
+        final minusDI = (dmMinusSmooth[i] / trSmooth[i]) * 100.0;
         
-        pdi[idx] = plusDI;
-        mdi[idx] = minusDI;
-
-        double diSum = plusDI + minusDI;
-        double diDiff = (plusDI - minusDI).abs().toDouble();
+        final diSum = plusDI + minusDI;
+        final diDiff = (plusDI - minusDI).abs() + 0.0;
 
         if (diSum != 0.0) {
-          dx[idx] = (diDiff / diSum) * 100.0;
+          dx.add((diDiff / diSum) * 100.0);
+        } else {
+          dx.add(0.0);
         }
+      } else {
+          dx.add(0.0);
       }
     }
+    
+    List<double> pdi = [];
+    List<double> mdi = [];
+    for(int i=0; i<len; i++) {
+        if (trSmooth[i] != 0.0) {
+            pdi.add( (dmPlusSmooth[i] / trSmooth[i]) * 100.0 );
+            mdi.add( (dmMinusSmooth[i] / trSmooth[i]) * 100.0 );
+        } else {
+            pdi.add(0.0);
+            mdi.add(0.0);
+        }
+    }
 
-    double sumDx = 0.0;
-    // LOOP 3 (Double Loop)
-    for (double i = p; i < p * 2.0; i = i + 1.0) {
-        int idx = i.toInt();
-        sumDx = sumDx + dx[idx];
+    List<double> adx = [];
+    
+    int startIdx = period * 2 - 1;
+    for(int i=0; i < startIdx; i++) {
+        adx.add(0.0);
     }
     
-    int p2Int = (p * 2.0).toInt();
-    if (p2Int > 0) {
-       adx[p2Int - 1] = sumDx / p;
-    }
-
-    // LOOP 4 (Double Loop)
-    for (double i = p * 2.0; i < len; i = i + 1.0) {
-      int idx = i.toInt();
-      adx[idx] = ((adx[idx - 1] * (p - 1.0)) + dx[idx]) / p;
+    if (len > startIdx) {
+        var sumDx = 0.0;
+        for (int j = period; j < period * 2; j++) {
+            sumDx += dx[j];
+        }
+        adx.add(sumDx / p);
+        
+        for (int i = startIdx + 1; i < len; i++) {
+            final prevAdx = adx.last;
+            final val = ((prevAdx * (period - 1)) + dx[i]) / p;
+            adx.add(val);
+        }
+    } else {
+         while(adx.length < len) adx.add(0.0);
     }
 
     return {'adx': adx, 'pdi': pdi, 'mdi': mdi};
   }
 
-  // Yardımcı Fonksiyon: Wilder's Smoothing
+  // Helper: Wilder's Smoothing (Append-Only)
   static List<double> _wilderSmooth(List<double> source, int period) {
-    double p = period.toDouble();
-    int lenInt = source.length;
-    double len = lenInt.toDouble();
+    final p = 1.0 * period;
+    int len = source.length;
+    List<double> smoothed = [];
     
-    List<double> smoothed = List.filled(lenInt, 0.0);
-    double sum = 0.0;
-    
-    // LOOP 1
-    for (double i = 1.0; i < p + 1.0; i = i + 1.0) {
-      int idx = i.toInt();
-      sum = sum + source[idx];
+    if (len < period) {
+         for(int i=0; i<len; i++) smoothed.add(0.0);
+         return smoothed;
     }
-    int pInt = p.toInt();
-    smoothed[pInt] = sum;
+    
+    for(int i=0; i < period; i++) smoothed.add(0.0);
+    
+    var sum = 0.0;
+    for (int i = 1; i <= period; i++) {
+      sum += source[i];
+    }
+    smoothed.add(sum);
 
-    // LOOP 2
-    for (double i = p + 1.0; i < len; i = i + 1.0) {
-      int idx = i.toInt();
-      smoothed[idx] = smoothed[idx - 1] - (smoothed[idx - 1] / p) + source[idx];
+    for (int i = period + 1; i < len; i++) {
+      final prev = smoothed.last;
+      final val = prev - (prev / p) + source[i];
+      smoothed.add(val);
     }
     return smoothed;
-  }
-
-  /// SMA
-  static List<double> calculateSMA(List<double> prices, {int period = 14}) {
-    double p = period.toDouble();
-    int lenInt = prices.length;
-    double len = lenInt.toDouble();
-
-    if (len < p) {
-        return List.filled(lenInt, 0.0);
-    }
-    
-    List<double> sma = List.filled(lenInt, 0.0);
-
-    // LOOP (Double Loop)
-    for (double i = p - 1.0; i < len; i = i + 1.0) {
-      int idx = i.toInt();
-      double sum = 0.0;
-      for (double j = 0.0; j < p; j = j + 1.0) {
-        int jInt = j.toInt();
-        sum = sum + prices[idx - jInt];
-      }
-      sma[idx] = sum / p;
-    }
-    return sma;
-  }
-
-  /// EMA
-  static List<double> calculateEMA(List<double> prices, {int period = 14}) {
-    double p = period.toDouble();
-    int lenInt = prices.length;
-    double len = lenInt.toDouble();
-
-    if (len < p) {
-        return List.filled(lenInt, 0.0);
-    }
-
-    List<double> ema = List.filled(lenInt, 0.0);
-    double multiplier = 2.0 / (p + 1.0);
-
-    double sum = 0.0;
-    // LOOP 1
-    for (double i = 0.0; i < p; i = i + 1.0) {
-      int idx = i.toInt();
-      sum = sum + prices[idx];
-    }
-    int pInt = p.toInt();
-    ema[pInt - 1] = sum / p;
-
-    // LOOP 2
-    for (double i = p; i < len; i = i + 1.0) {
-      int idx = i.toInt();
-      double prevEma = ema[idx - 1];
-      ema[idx] = ((prices[idx] - prevEma) * multiplier) + prevEma;
-    }
-    return ema;
   }
 }
 ''';

@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'notification_service.dart';
 import 'models.dart';
 import 'strategy_engine.dart';
+import 'error_handler.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
@@ -140,9 +141,20 @@ class BackgroundTaskHandler extends TaskHandler {
             }
 
             // Stratejiyi çalıştır
+            print('[Background] 🔍 Strategy Type: ${strategyConfig.strategyType}');
+            print('[Background] 🔍 Parameters: ${strategyConfig.params}');
+            print('[Background] 🔍 User Code Length: ${strategyConfig.userStrategyCode?.length ?? 0}');
+            if (strategyConfig.userStrategyCode != null) {
+              final codePreview = strategyConfig.userStrategyCode!.length > 100
+                ? strategyConfig.userStrategyCode!.substring(0, 100) + '...'
+                : strategyConfig.userStrategyCode!;
+              print('[Background] 🔍 User Code Preview: $codePreview');
+            }
+
             final config = StrategyConfig(
               strategyType: strategyConfig.strategyType,
               params: strategyConfig.params,
+              customCode: strategyConfig.userStrategyCode, // 🔥 DSL kodunu ekle
             );
 
             // 🔧 FIX: Strateji tipine göre gerekli veri miktarını belirle
@@ -181,11 +193,32 @@ class BackgroundTaskHandler extends TaskHandler {
               '[BackgroundTask] 📊 Strategy: ${strategyConfig.strategyType}, Total candles: ${chartData.length}, Start index: $startIndex, Processing: ${chartData.length - startIndex} candles',
             );
 
-            final signals = StrategyEngine.runStrategy(
-              chartData,
-              config,
-              startIndex: startIndex,
-            );
+            List<StrategySignal> signals = [];
+            try {
+              signals = StrategyEngine.runStrategy(
+                chartData,
+                config,
+                startIndex: startIndex,
+              );
+            } catch (e, stackTrace) {
+              // Strateji çalıştırma hatası - logla
+              ErrorHandler.logError(
+                'Arkaplan strateji çalıştırma hatası: ${strategyConfig.name}',
+                source: 'BackgroundTask',
+                error: e,
+                stackTrace: stackTrace,
+                context: {
+                  'strategyId': strategyConfig.id,
+                  'strategyName': strategyConfig.name,
+                  'strategyType': strategyConfig.strategyType,
+                  'symbol': strategyConfig.symbol,
+                  'interval': strategyConfig.interval,
+                  'hasUserCode': strategyConfig.userStrategyCode != null,
+                },
+              );
+              // Hata durumunda boş sinyal listesi ile devam et
+              signals = [];
+            }
 
             if (signals.isNotEmpty) {
               final lastSignal = signals.last;
@@ -209,15 +242,32 @@ class BackgroundTaskHandler extends TaskHandler {
                   print(
                     '[BackgroundTask] 💰 Trading enabled, executing order...',
                   );
-                  await _executeBinanceSignal(
-                    signalType,
-                    strategyConfig.symbol,
-                    price,
-                    strategyConfig:
-                        strategyConfig, // 🆕 Strateji config'i gönder
-                    stopLoss: lastSignal.stopLoss,
-                    takeProfit: lastSignal.takeProfit,
-                  );
+                  try {
+                    await _executeBinanceSignal(
+                      signalType,
+                      strategyConfig.symbol,
+                      price,
+                      strategyConfig:
+                          strategyConfig, // 🆕 Strateji config'i gönder
+                      stopLoss: lastSignal.stopLoss,
+                      takeProfit: lastSignal.takeProfit,
+                    );
+                  } catch (e, stackTrace) {
+                    // Trading hatası - logla
+                    ErrorHandler.logError(
+                      'Binance işlem hatası: $signalType ${strategyConfig.symbol}',
+                      source: 'BackgroundTask',
+                      error: e,
+                      stackTrace: stackTrace,
+                      context: {
+                        'strategyId': strategyConfig.id,
+                        'strategyName': strategyConfig.name,
+                        'signalType': signalType,
+                        'symbol': strategyConfig.symbol,
+                        'price': price.toString(),
+                      },
+                    );
+                  }
                 }
 
                 await _notificationService!.showSignalNotification(
@@ -253,16 +303,71 @@ class BackgroundTaskHandler extends TaskHandler {
           // Her döngü sonunda genel durumu kaydet
           await _saveStatusInfo();
         } catch (e, stackTrace) {
+          // Genel döngü hatası - kritik olarak logla
+          ErrorHandler.logCritical(
+            'Arkaplan servisi döngü hatası',
+            source: 'BackgroundTask',
+            error: e,
+            stackTrace: stackTrace,
+          );
           print('[BackgroundTask] ❌ Loop Error: $e');
           print(stackTrace);
+          
+          // ✅ Network hatası ise, servisi durdurma - bir sonraki döngüde tekrar deneyecek
+          // Network hataları geçicidir ve UI'ı bloklamaz
+          if (e.toString().contains('SocketException') ||
+              e.toString().contains('TimeoutException') ||
+              e.toString().contains('Unable to resolve host')) {
+            print('[BackgroundTask] ⚠️ Network hatası tespit edildi, bir sonraki döngüde tekrar denenecek');
+            // Kritik network hatası değil, servisi çalışır durumda tut
+            // Kullanıcıya bildirim gönderme - çok fazla bildirim olmasın
+          } else {
+            // Diğer kritik hatalar - servisi durdurma ama logla
+            print('[BackgroundTask] ⚠️ Kritik hata, ancak servis çalışmaya devam edecek');
+            // Kritik hatalar için kullanıcıyı bilgilendir (sadece ilk sefer)
+            try {
+              await _notificationService?.showErrorNotification(
+                title: '⚠️ Arkaplan Servisi Hatası',
+                message: 'Bir hata oluştu ancak servis çalışmaya devam ediyor.',
+                details: 'Lütfen hata loglarına bakın.',
+              );
+            } catch (_) {
+              // Notification gönderilemezse devam et
+            }
+          }
         }
       });
 
       print('[BackgroundTask] ✅ Timer started (30s interval)');
     } catch (e, stackTrace) {
+      // Kritik başlangıç hatası - logla
+      // Not: ErrorHandler burada çalışmayabilir (henüz initialize olmamış olabilir)
       print('[BackgroundTask] 💥 FATAL START ERROR: $e');
       print(stackTrace);
       _isInitialized = false;
+      
+      // ErrorHandler kullanmaya çalış (eğer initialize olmuşsa)
+      try {
+        ErrorHandler.logCritical(
+          'Arkaplan servisi başlatma hatası',
+          source: 'BackgroundTask',
+          error: e,
+          stackTrace: stackTrace,
+        );
+        
+        // Kullanıcıyı bilgilendir (notification service varsa)
+        try {
+          await _notificationService?.showErrorNotification(
+            title: '🚨 Arkaplan Servisi Hatası',
+            message: 'Arkaplan servisi başlatılamadı: ${e.toString().split('\n').first}',
+            details: 'Servis yeniden başlatılmayı deneyecek.',
+          );
+        } catch (_) {
+          // Notification gönderilemezse devam et
+        }
+      } catch (_) {
+        // ErrorHandler çalışmıyorsa devam et
+      }
     }
   }
 
@@ -369,7 +474,19 @@ class BackgroundTaskHandler extends TaskHandler {
           '[BackgroundTask] ✅ Initial data for $dataKey: ${_chartDataMap[dataKey]?.length} candles',
         );
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
+      // İlk veri çekme hatası - logla
+      ErrorHandler.logError(
+        'İlk mum verisi çekme hatası: $dataKey',
+        source: 'BackgroundTask',
+        error: e,
+        stackTrace: stackTrace,
+        context: {
+          'symbol': symbol,
+          'interval': interval,
+          'dataKey': dataKey,
+        },
+      );
       print('[BackgroundTask] ❌ Failed to fetch chart data for $dataKey: $e');
     }
   }
@@ -420,7 +537,17 @@ class BackgroundTaskHandler extends TaskHandler {
           _chartDataMap[dataKey] = currentData;
         }
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
+      // Güncel veri çekme hatası - logla (network hataları yaygın olabilir, warning)
+      ErrorHandler.handleNetworkError(
+        e,
+        source: 'BackgroundTask',
+      );
+      ErrorHandler.logWarning(
+        'Güncel mum verisi çekme hatası: $dataKey',
+        source: 'BackgroundTask',
+        error: e,
+      );
       print(
         '[BackgroundTask] ⚠️ Failed to fetch latest candles for $dataKey: $e',
       );
