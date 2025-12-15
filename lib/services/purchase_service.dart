@@ -7,6 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Handles "Remove Ads" product purchase and restoration
 class PurchaseService extends ChangeNotifier {
   static const String _purchaseKey = 'remove_ads_purchased';
+  // TODO: Verify this product ID matches the one created in Google Play Console
+  // Create product in: Google Play Console → Monetize → Products → In-app products
   static const String removeAdsProductId = 'remove_ads_lifetime';
 
   final InAppPurchase _iap = InAppPurchase.instance;

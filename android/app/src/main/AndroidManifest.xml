@@ -54,7 +54,10 @@
             android:name="flutterEmbedding"
             android:value="2" />
         
-        <!-- AdMob App ID (Test ID for development) -->
+        <!-- AdMob App ID -->
+        <!-- TODO: Replace with real AdMob App ID before production release -->
+        <!-- Test ID: ca-app-pub-3940256099942544~3347511713 -->
+        <!-- Real ID: Get from https://apps.admob.com/ -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
             android:value="ca-app-pub-3940256099942544~3347511713"/>

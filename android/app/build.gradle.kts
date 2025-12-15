@@ -33,10 +33,35 @@ android {
         versionName = flutter.versionName
     }
 
+    // ⚠️ SIGNING CONFIGURATION - READY FOR PRODUCTION
+    // TODO: Before production release:
+    // 1. Create keystore: keytool -genkey -v -keystore ~/crypto-app-release-key.jks ...
+    // 2. Copy android/key.properties.example to android/key.properties
+    // 3. Fill in keystore credentials in key.properties
+    // 4. Uncomment the signing configuration below
+    // 5. Remove debug signing config from release buildType
+    
+    // val keystorePropertiesFile = rootProject.file("key.properties")
+    // val keystoreProperties = java.util.Properties()
+    // if (keystorePropertiesFile.exists()) {
+    //     keystoreProperties.load(java.io.FileInputStream(keystorePropertiesFile))
+    // }
+    
+    // signingConfigs {
+    //     create("release") {
+    //         keyAlias = keystoreProperties["keyAlias"] as String
+    //         keyPassword = keystoreProperties["keyPassword"] as String
+    //         storeFile = file(keystoreProperties["storeFile"] as String)
+    //         storePassword = keystoreProperties["storePassword"] as String
+    //     }
+    // }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
+            // ⚠️ WARNING: Currently using debug keys for release builds
+            // Replace with release signing config before production release
+            // TODO: Uncomment after setting up keystore:
+            // signingConfig = signingConfigs.getByName("release")
             signingConfig = signingConfigs.getByName("debug")
         }
     }

@@ -30,14 +30,24 @@ class AdService extends ChangeNotifier {
   InterstitialAd? _interstitialAd;
   bool _isInterstitialReady = false;
 
-  // Test ad units (replace with real ones in production)
+  // Production ad units (replace with real IDs from AdMob Console)
+  // TODO: Replace with real AdMob IDs before production release
   static final String _testBannerAdUnitId = Platform.isAndroid
-      ? 'ca-app-pub-3940256099942544/6300978111' // Android test banner
-      : 'ca-app-pub-3940256099942544/2934735716'; // iOS test banner
+      ? 'ca-app-pub-3940256099942544/6300978111' // Android test banner - REPLACE WITH REAL ID
+      : 'ca-app-pub-3940256099942544/2934735716'; // iOS test banner - REPLACE WITH REAL ID
 
   static final String _testInterstitialAdUnitId = Platform.isAndroid
-      ? 'ca-app-pub-3940256099942544/1033173712' // Android test interstitial
-      : 'ca-app-pub-3940256099942544/4411468910'; // iOS test interstitial
+      ? 'ca-app-pub-3940256099942544/1033173712' // Android test interstitial - REPLACE WITH REAL ID
+      : 'ca-app-pub-3940256099942544/4411468910'; // iOS test interstitial - REPLACE WITH REAL ID
+  
+  // Production ad unit IDs (uncomment and replace when ready)
+  // static final String _productionBannerAdUnitId = Platform.isAndroid
+  //     ? 'ca-app-pub-XXXXXXXXXXXXXXXX/YYYYYYYYYY' // TODO: Replace with real Android banner ID
+  //     : 'ca-app-pub-XXXXXXXXXXXXXXXX/YYYYYYYYYY'; // TODO: Replace with real iOS banner ID
+  // 
+  // static final String _productionInterstitialAdUnitId = Platform.isAndroid
+  //     ? 'ca-app-pub-XXXXXXXXXXXXXXXX/YYYYYYYYYY' // TODO: Replace with real Android interstitial ID
+  //     : 'ca-app-pub-XXXXXXXXXXXXXXXX/YYYYYYYYYY'; // TODO: Replace with real iOS interstitial ID
 
   // Getters
   bool get adsRemoved => _adsRemoved;

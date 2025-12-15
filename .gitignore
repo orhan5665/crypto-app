@@ -92,6 +92,7 @@ firebase_options.dart
 # Local configuration
 local.properties
 key.properties
+RELEASE_CONFIG.md
 
 # User-specific files
 *.suo
