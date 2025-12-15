@@ -81,57 +81,67 @@ class StrategyEngine {
     StrategyConfig config, {
     int startIndex = 0,
   }) {
-    // Veriyi başlangıç indeksine göre ayarla
-    final processingCandles = startIndex > 0 && startIndex < candles.length
-        ? candles.sublist(startIndex)
-        : candles;
+    // ⚠️ ÖNEMLİ: İndikatör hesaplamaları için tüm veri setine ihtiyaç var.
+    // Bu yüzden strateji fonksiyonlarına tüm candles dizisini gönderiyoruz.
+    // Ama sinyal üretimini startIndex'ten sonra başlatmak için,
+    // strateji fonksiyonlarının startIndex'i kullanmasını sağlıyoruz.
+    // Eğer strateji fonksiyonu startIndex kullanmıyorsa, filtreleme arkaplan servisinde yapılıyor.
+    final processingCandles = candles;
 
     // 1. ✅ YENİ: Eğer customCode varsa, dinamik çalıştır
+    // Ama built-in strateji işaretçisi varsa (sadece yorum satırı) atla
     if (config.customCode != null && config.customCode!.isNotEmpty) {
-      try {
-        final code = config.customCode!.trim();
+      final code = config.customCode!.trim();
+      
+      // Built-in strateji işaretçisi varsa (// Built-in strategy: xxx), switch'e git
+      if (code.startsWith('// Built-in strategy:') || code.startsWith('//Built-in strategy:')) {
+        print('🔍 [runStrategy] Detected built-in strategy marker, skipping customCode, going to switch statement');
+        // Switch statement'a git (aşağıda), customCode'u görmezden gel
+      } else {
+        // Gerçek custom code var, çalıştır
+        try {
+          // DSL mı yoksa Dart kodu mu kontrol et
+          final isDSL = code.toUpperCase().startsWith('IF ') ||
+                        code.contains(RegExp(r'IF\s+.*\s+THEN\s+', caseSensitive: false));
 
-        // DSL mı yoksa Dart kodu mu kontrol et
-        final isDSL = code.toUpperCase().startsWith('IF ') ||
-                      code.contains(RegExp(r'IF\s+.*\s+THEN\s+', caseSensitive: false));
+          if (isDSL) {
+            // DSL Interpreter kullan
+            print('🚀 Executing DSL Strategy Code (Live)');
+            print('🔍 [StrategyEngine] DSL Parameters: ${config.params}');
+            print('🔍 [StrategyEngine] Original DSL Code: ${code.length > 100 ? code.substring(0, 100) + '...' : code}');
 
-        if (isDSL) {
-          // DSL Interpreter kullan
-          print('🚀 Executing DSL Strategy Code (Live)');
-          print('🔍 [StrategyEngine] DSL Parameters: ${config.params}');
-          print('🔍 [StrategyEngine] Original DSL Code: ${code.length > 100 ? code.substring(0, 100) + '...' : code}');
+            // Parametreleri inject et
+            final injectedCode = DSLInterpreter.injectParameters(code, config.params);
+            print('🔍 [StrategyEngine] Injected DSL Code: ${injectedCode.length > 150 ? injectedCode.substring(0, 150) + '...' : injectedCode}');
 
-          // Parametreleri inject et
-          final injectedCode = DSLInterpreter.injectParameters(code, config.params);
-          print('🔍 [StrategyEngine] Injected DSL Code: ${injectedCode.length > 150 ? injectedCode.substring(0, 150) + '...' : injectedCode}');
+            // Gerekli indikatörleri hesapla
+            final requiredIndicators = DSLInterpreter.getRequiredIndicators(injectedCode);
+            print('🔍 [StrategyEngine] Required Indicators: $requiredIndicators');
+            _precalculateIndicators(processingCandles, requiredIndicators);
 
-          // Gerekli indikatörleri hesapla
-          final requiredIndicators = DSLInterpreter.getRequiredIndicators(injectedCode);
-          print('🔍 [StrategyEngine] Required Indicators: $requiredIndicators');
-          _precalculateIndicators(processingCandles, requiredIndicators);
-
-          // DSL'i çalıştır
-          final signals = DSLInterpreter.executeAll(injectedCode, processingCandles);
-          print('🔍 [StrategyEngine] DSL Signals Generated: ${signals.length}');
-          return signals;
-        } else {
-          // Dart kodu - dart_eval kullan
-          print('🚀 Executing Dart Strategy Code');
-          return DynamicStrategyExecutor.execute(
-            processingCandles,
-            config.params,
-            code,
+            // DSL'i çalıştır
+            final signals = DSLInterpreter.executeAll(injectedCode, processingCandles);
+            print('🔍 [StrategyEngine] DSL Signals Generated: ${signals.length}');
+            return signals;
+          } else {
+            // Dart kodu - dart_eval kullan
+            print('🚀 Executing Dart Strategy Code');
+            return DynamicStrategyExecutor.execute(
+              processingCandles,
+              config.params,
+              code,
+            );
+          }
+        } catch (e) {
+          ErrorHandler.logError(
+            'Dinamik strateji hatası',
+            source: 'StrategyEngine',
+            error: e,
           );
+          print('❌ Custom code execution failed: $e');
+          // Hata durumunda boş döndür
+          return [];
         }
-      } catch (e) {
-        ErrorHandler.logError(
-          'Dinamik strateji hatası',
-          source: 'StrategyEngine',
-          error: e,
-        );
-        print('❌ Custom code execution failed: $e');
-        // Hata durumunda boş döndür
-        return [];
       }
     }
 
@@ -166,13 +176,16 @@ class StrategyEngine {
       case 'test_every_candle':
         return _testEveryCandleStrategy(processingCandles, config.params);
       case 'test_super_fast_ema':
-        return _testSuperFastEmaStrategy(processingCandles, config.params);
+        print('🔍 [runStrategy] Case matched: test_super_fast_ema');
+        return _testSuperFastEmaStrategy(processingCandles, config.params, startIndex: startIndex);
       case 'test_rsi_extreme':
         return _testRsiExtremeStrategy(processingCandles, config.params);
       case 'test_price_change':
-        return _testPriceChangeStrategy(processingCandles, config.params);
+        print('🔍 [runStrategy] Case matched: test_price_change');
+        return _testPriceChangeStrategy(processingCandles, config.params, startIndex: startIndex);
       case 'debug_frequent':
-        return _debugFrequentStrategy(processingCandles, config.params);
+        print('🔍 [runStrategy] Case matched: debug_frequent');
+        return _debugFrequentStrategy(processingCandles, config.params, startIndex: startIndex);
       case 'supertrend':
         return _superTrendStrategy(processingCandles, config.params);
       case 'rsi_divergence':
@@ -209,8 +222,10 @@ class StrategyEngine {
       case 'scalping_master': // 🎯 1m Scalping Master Strategy
         return _scalpingMasterStrategy(processingCandles, config.params);
       case 'smart_adaptive': // 🧠 Smart Adaptive Multi-Regime Strategy
-        return _smartAdaptiveStrategy(processingCandles, config.params);
+        print('🔍 [runStrategy] Case matched: smart_adaptive');
+        return _smartAdaptiveStrategy(processingCandles, config.params, startIndex: startIndex);
       default:
+        print('🔍 [runStrategy] No case matched, returning empty list. strategyType was: "$strategyType"');
         return [];
     }
   }
@@ -295,19 +310,29 @@ class StrategyEngine {
   /// 🚀 Süper hızlı EMA crossover (3/7)
   static List<StrategySignal> _testSuperFastEmaStrategy(
     List<CandleData> candles,
-    Map<String, dynamic> params,
-  ) {
+    Map<String, dynamic> params, {
+    int startIndex = 0,
+  }) {
     final signals = <StrategySignal>[];
     final shortPeriod = params['shortPeriod'] as int? ?? 3;
     final longPeriod = params['longPeriod'] as int? ?? 7;
     final slPercent = params['slPercent'] as double? ?? 1.0;
     final tpPercent = params['tpPercent'] as double? ?? 2.0;
 
+    print('🔍 [_testSuperFastEmaStrategy] Called with startIndex: $startIndex, candles.length: ${candles.length}');
+    print('🔍 [_testSuperFastEmaStrategy] shortPeriod: $shortPeriod, longPeriod: $longPeriod');
+
     final closePrices = candles.map((c) => c.close).toList();
     final emaShort = TechnicalIndicators.calculateEMA(closePrices, shortPeriod);
     final emaLong = TechnicalIndicators.calculateEMA(closePrices, longPeriod);
 
-    for (int i = longPeriod + 1; i < candles.length; i++) {
+    // startIndex'i kullan, ama minimum longPeriod + 1 olmalı (indikatör hesaplaması için)
+    final effectiveStartIndex = startIndex > longPeriod + 1 ? startIndex : longPeriod + 1;
+    print('🔍 [_testSuperFastEmaStrategy] effectiveStartIndex: $effectiveStartIndex, will process ${candles.length - effectiveStartIndex} candles');
+    
+    int processedCount = 0;
+    for (int i = effectiveStartIndex; i < candles.length; i++) {
+      processedCount++;
       if (emaShort[i] == null ||
           emaShort[i - 1] == null ||
           emaLong[i] == null ||
@@ -341,6 +366,11 @@ class StrategyEngine {
         );
       }
     }
+    
+    print('🔍 [_testSuperFastEmaStrategy] Processed $processedCount candles, generated ${signals.length} signals');
+    if (signals.isNotEmpty) {
+      print('🔍 [_testSuperFastEmaStrategy] First signal: ${signals.first.type} @ ${signals.first.timestamp}, Last: ${signals.last.type} @ ${signals.last.timestamp}');
+    }
 
     return signals;
   }
@@ -348,14 +378,24 @@ class StrategyEngine {
   /// ⚡ Fiyat değişimi üzerine sinyal
   static List<StrategySignal> _testPriceChangeStrategy(
     List<CandleData> candles,
-    Map<String, dynamic> params,
-  ) {
+    Map<String, dynamic> params, {
+    int startIndex = 0,
+  }) {
     final signals = <StrategySignal>[];
     final changePercent = params['changePercent'] as double? ?? 0.5;
     final slPercent = params['slPercent'] as double? ?? 1.5;
     final tpPercent = params['tpPercent'] as double? ?? 2.0;
 
-    for (int i = 1; i < candles.length; i++) {
+    print('🔍 [_testPriceChangeStrategy] Called with startIndex: $startIndex, candles.length: ${candles.length}');
+    print('🔍 [_testPriceChangeStrategy] changePercent: $changePercent');
+
+    // startIndex'i kullan, ama minimum 1 olmalı (önceki mumla karşılaştırma için)
+    final effectiveStartIndex = startIndex > 1 ? startIndex : 1;
+    print('🔍 [_testPriceChangeStrategy] effectiveStartIndex: $effectiveStartIndex, will process ${candles.length - effectiveStartIndex} candles');
+    
+    int processedCount = 0;
+    for (int i = effectiveStartIndex; i < candles.length; i++) {
+      processedCount++;
       final candle = candles[i];
       final prevCandle = candles[i - 1];
 
@@ -384,6 +424,11 @@ class StrategyEngine {
           ),
         );
       }
+    }
+    
+    print('🔍 [_testPriceChangeStrategy] Processed $processedCount candles, generated ${signals.length} signals');
+    if (signals.isNotEmpty) {
+      print('🔍 [_testPriceChangeStrategy] First signal: ${signals.first.type} @ ${signals.first.timestamp}, Last: ${signals.last.type} @ ${signals.last.timestamp}');
     }
 
     return signals;
@@ -727,17 +772,27 @@ class StrategyEngine {
   /// ⚠️ DEBUG: Her Mumda Sinyal
   static List<StrategySignal> _debugFrequentStrategy(
     List<CandleData> candles,
-    Map<String, dynamic> params,
-  ) {
+    Map<String, dynamic> params, {
+    int startIndex = 0,
+  }) {
     final signals = <StrategySignal>[];
     final interval = params['signalInterval'] as int? ?? 1;
     final slPercent = params['slPercent'] as double? ?? 1.0;
     final tpPercent = params['tpPercent'] as double? ?? 2.0;
 
-    // Son 30 mumu işle
-    final startIdx = candles.length > 30 ? candles.length - 30 : 0;
+    print('🔍 [_debugFrequentStrategy] Called with startIndex: $startIndex, candles.length: ${candles.length}');
+    print('🔍 [_debugFrequentStrategy] interval: $interval');
 
-    for (int i = startIdx; i < candles.length; i += interval) {
+    // startIndex kullan, eğer 0 ise son 30 mumu işle (backtest uyumluluğu için)
+    final effectiveStartIndex = startIndex > 0 
+        ? startIndex 
+        : (candles.length > 30 ? candles.length - 30 : 0);
+    
+    print('🔍 [_debugFrequentStrategy] effectiveStartIndex: $effectiveStartIndex, will process candles from $effectiveStartIndex to ${candles.length} with interval $interval');
+    
+    int processedCount = 0;
+    for (int i = effectiveStartIndex; i < candles.length; i += interval) {
+      processedCount++;
       final candle = candles[i];
 
       // Tek indeks = ALIM, Çift = SATIM
@@ -760,6 +815,11 @@ class StrategyEngine {
           ),
         );
       }
+    }
+    
+    print('🔍 [_debugFrequentStrategy] Processed $processedCount candles, generated ${signals.length} signals');
+    if (signals.isNotEmpty) {
+      print('🔍 [_debugFrequentStrategy] First signal: ${signals.first.type} @ ${signals.first.timestamp}, Last: ${signals.last.type} @ ${signals.last.timestamp}');
     }
 
     return signals;
@@ -3550,8 +3610,9 @@ class StrategyEngine {
   /// - Dinamik risk yönetimi
   static List<StrategySignal> _smartAdaptiveStrategy(
     List<CandleData> candles,
-    Map<String, dynamic> params,
-  ) {
+    Map<String, dynamic> params, {
+    int startIndex = 0,
+  }) {
     final signals = <StrategySignal>[];
 
     // Parameters
@@ -3628,7 +3689,14 @@ class StrategyEngine {
     final fibLevels = _calculateFibonacciLevels(candles, fibLookback);
 
     // Generate signals
-    for (int i = 50; i < processedCandles.length; i++) {
+    // Minimum lookback period for indicator calculations (50 candles)
+    final minLookback = 50;
+    final effectiveStartIndex = startIndex > minLookback ? startIndex : minLookback;
+    
+    print('🔍 [_smartAdaptiveStrategy] Called with startIndex: $startIndex, candles.length: ${candles.length}');
+    print('🔍 [_smartAdaptiveStrategy] effectiveStartIndex: $effectiveStartIndex, will process ${candles.length - effectiveStartIndex} candles');
+    
+    for (int i = effectiveStartIndex; i < processedCandles.length; i++) {
       // 🆕 Multi-timeframe trend detection
       final htfTrend = _detectHigherTimeframeTrend(
         candles,
@@ -3743,7 +3811,12 @@ class StrategyEngine {
         }
       }
     }
-
+    
+    print('🔍 [_smartAdaptiveStrategy] Processed ${candles.length - effectiveStartIndex} candles, generated ${signals.length} signals');
+    if (signals.isNotEmpty) {
+      print('🔍 [_smartAdaptiveStrategy] First signal: ${signals.first.type} @ ${signals.first.timestamp}, Last: ${signals.last.type} @ ${signals.last.timestamp}');
+    }
+    
     return signals;
   }
 

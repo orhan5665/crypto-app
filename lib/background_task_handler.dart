@@ -159,7 +159,7 @@ class BackgroundTaskHandler extends TaskHandler {
 
             // 🔧 FIX: Strateji tipine göre gerekli veri miktarını belirle
             // Karmaşık stratejiler (smart_adaptive, adaptive_trend) daha fazla veri gerektirir
-            int requiredDataPoints = 100; // Varsayılan
+            int requiredDataPoints = 200; // Varsayılan (indikatör hesaplamaları için yeterli buffer)
 
             if (strategyConfig.strategyType == 'smart_adaptive' ||
                 strategyConfig.strategyType == 'adaptive_trend' ||
@@ -170,6 +170,12 @@ class BackgroundTaskHandler extends TaskHandler {
                 strategyConfig.strategyType == 'triple_ema' ||
                 strategyConfig.strategyType == 'ema_ribbon') {
               requiredDataPoints = 200; // Orta seviye karmaşıklık
+            } else if (strategyConfig.strategyType == 'test_super_fast_ema' ||
+                strategyConfig.strategyType == 'test_price_change' ||
+                strategyConfig.strategyType == 'test_every_candle') {
+              // Test stratejileri için minimum veri (EMA için longPeriod + buffer)
+              final longPeriod = (strategyConfig.params['longPeriod'] as int?) ?? 7;
+              requiredDataPoints = (longPeriod * 3).clamp(50, 200); // EMA hesaplaması için yeterli
             }
 
             int startIndex = 0;
@@ -183,9 +189,18 @@ class BackgroundTaskHandler extends TaskHandler {
               );
               if (lastIndex != -1) {
                 // Yeterli veri noktası bırak (indikatör hesaplamaları için)
+                // Son işlenen mumdan önceki requiredDataPoints kadar veriyi tut
                 startIndex = lastIndex > requiredDataPoints
                     ? lastIndex - requiredDataPoints
                     : 0;
+              }
+            } else {
+              // İlk çalıştırma: İndikatör hesaplamaları için yeterli veri bırak
+              // Ama çok fazla eski sinyal de bildirmemek için reasonable bir değer kullan
+              if (chartData.length > requiredDataPoints) {
+                startIndex = chartData.length - requiredDataPoints;
+              } else {
+                startIndex = 0; // Eğer veri azsa, tümünü kullan
               }
             }
 
@@ -195,11 +210,16 @@ class BackgroundTaskHandler extends TaskHandler {
 
             List<StrategySignal> signals = [];
             try {
+              print('[BackgroundTask] 🔧 Calling StrategyEngine.runStrategy with startIndex: $startIndex');
               signals = StrategyEngine.runStrategy(
                 chartData,
                 config,
                 startIndex: startIndex,
               );
+              print('[BackgroundTask] 🔧 StrategyEngine.runStrategy returned ${signals.length} signals');
+              if (signals.isNotEmpty) {
+                print('[BackgroundTask] 🔧 First signal: ${signals.first.type} @ ${signals.first.timestamp}, Last: ${signals.last.type} @ ${signals.last.timestamp}');
+              }
             } catch (e, stackTrace) {
               // Strateji çalıştırma hatası - logla
               ErrorHandler.logError(
@@ -242,19 +262,72 @@ class BackgroundTaskHandler extends TaskHandler {
             }
 
             if (signals.isNotEmpty) {
-              final lastSignal = signals.last;
-              final lastCandleTimestamp =
-                  chartData.last.timestamp.millisecondsSinceEpoch;
+              // Son işlenen mumdan sonra gelen sinyalleri filtrele
+              final lastProcessedTimestamp =
+                  _lastProcessedCandleTimestamps[strategyConfig.id];
               final lastNotificationTimestamp =
                   _lastNotificationTimestamps[strategyConfig.id];
 
-              if (lastSignal.timestamp == lastCandleTimestamp &&
-                  lastSignal.timestamp != lastNotificationTimestamp) {
+              // Yeni sinyaller: Son işlenen mumdan sonra gelen sinyalleri filtrele
+              // İlk çalıştırmada (lastProcessedTimestamp == null) startIndex'ten sonra gelen sinyalleri kabul et
+              // Sonraki çalıştırmalarda son işlenen mumdan sonra gelen sinyalleri kabul et
+              final startCandleTimestamp = startIndex < chartData.length
+                  ? chartData[startIndex].timestamp.millisecondsSinceEpoch
+                  : null;
+              
+              // Son mumun timestamp'ini de al (sadece en yeni mumlardan sinyal kabul etmek için)
+              final lastCandleTimestamp = chartData.isNotEmpty
+                  ? chartData.last.timestamp.millisecondsSinceEpoch
+                  : null;
+              
+              print('[BackgroundTask] 🔍 Filtering signals: startCandleTimestamp=$startCandleTimestamp, lastProcessedTimestamp=$lastProcessedTimestamp, lastCandleTimestamp=$lastCandleTimestamp, total signals=${signals.length}');
+              
+              final newSignals = signals.where((signal) {
+                if (lastProcessedTimestamp == null) {
+                  // İlk çalıştırma: Sadece son 3 mumdan gelen sinyalleri kabul et
+                  // Bu, çok eski sinyalleri tamamen filtreler
+                  if (lastCandleTimestamp != null && chartData.length >= 3) {
+                    // Son 3 mumun başlangıç timestamp'ini al
+                    final recentStartIndex = chartData.length > 3 ? chartData.length - 3 : 0;
+                    final recentStartTimestamp = chartData[recentStartIndex].timestamp.millisecondsSinceEpoch;
+                    // Sadece son 3 mumdan sinyal kabul et
+                    return signal.timestamp >= recentStartTimestamp && signal.timestamp <= lastCandleTimestamp;
+                  } else if (lastCandleTimestamp != null) {
+                    // Eğer 3'ten az mum varsa, son mumdan sinyal kabul et
+                    return signal.timestamp == lastCandleTimestamp;
+                  }
+                  return false; // Güvenli fallback: hiç sinyal kabul etme
+                }
+                // Sonraki çalıştırmalar: Son işlenen mumdan sonra gelen sinyalleri kabul et
+                return signal.timestamp > lastProcessedTimestamp;
+              }).toList();
+              
+              print('[BackgroundTask] 🔍 After filtering: ${newSignals.length} new signals (filtered ${signals.length - newSignals.length} old signals)');
+
+              // Yeni sinyaller içinden, bildirim gönderilmemiş olanları filtrele
+              final unprocessedSignals = newSignals.where((signal) {
+                return signal.timestamp != lastNotificationTimestamp;
+              }).toList();
+
+              if (unprocessedSignals.isNotEmpty) {
+                // En son sinyali kullan
+                final lastSignal = unprocessedSignals.last;
+                
+                // Sinyalin ait olduğu mumu bul
+                final signalCandleIndex = chartData.indexWhere(
+                  (c) => c.timestamp.millisecondsSinceEpoch == lastSignal.timestamp,
+                );
+                
+                // Eğer sinyalin mumu bulunamazsa, son mumu kullan
+                final signalCandle = signalCandleIndex != -1
+                    ? chartData[signalCandleIndex]
+                    : chartData.last;
+                
                 final signalType = lastSignal.type.toUpperCase();
-                final price = chartData.last.close;
+                final price = signalCandle.close;
 
                 print(
-                  '[BackgroundTask] 🚨 NEW SIGNAL: $signalType ${strategyConfig.symbol} @ \$${price.toStringAsFixed(2)} (${strategyConfig.name})',
+                  '[BackgroundTask] 🚨 NEW SIGNAL: $signalType ${strategyConfig.symbol} @ \$${price.toStringAsFixed(2)} (${strategyConfig.name}) - Timestamp: ${lastSignal.timestamp}, Last processed: $lastProcessedTimestamp',
                 );
 
                 if (_isTradingEnabled &&
@@ -308,10 +381,23 @@ class BackgroundTaskHandler extends TaskHandler {
 
                 _lastNotificationTimestamps[strategyConfig.id] =
                     lastSignal.timestamp;
+              } else {
+                print(
+                  '[BackgroundTask] ⚠️ ${signals.length} signal(s) found but all already processed for ${strategyConfig.name}',
+                );
+                if (newSignals.isNotEmpty && unprocessedSignals.isEmpty) {
+                  print(
+                    '[BackgroundTask] ℹ️ All new signals were already notified (notification timestamp: $lastNotificationTimestamp)',
+                  );
+                } else if (newSignals.isEmpty) {
+                  print(
+                    '[BackgroundTask] ℹ️ No signals after last processed timestamp ($lastProcessedTimestamp)',
+                  );
+                }
               }
             } else {
               print(
-                '[BackgroundTask] ✓ No new signals for ${strategyConfig.name}',
+                '[BackgroundTask] ✓ No signals generated for ${strategyConfig.name}',
               );
             }
 
