@@ -220,6 +220,27 @@ class BackgroundTaskHandler extends TaskHandler {
               signals = [];
             }
 
+            // 🚑 Fallback: test_every_candle sinyal üretmediyse son mum için BUY ekle
+            if (signals.isEmpty &&
+                strategyConfig.strategyType == 'test_every_candle' &&
+                chartData.isNotEmpty) {
+              final lastCandle = chartData.last;
+              final slPercent =
+                  (strategyConfig.params['slPercent'] as double?) ?? 1.0;
+              final tpPercent =
+                  (strategyConfig.params['tpPercent'] as double?) ?? 2.0;
+              signals = [
+                StrategySignal(
+                  timestamp: lastCandle.timestamp.millisecondsSinceEpoch,
+                  type: 'buy',
+                  stopLoss: slPercent,
+                  takeProfit: tpPercent,
+                )
+              ];
+              print(
+                  '[BackgroundTask] ⚙️ Fallback sinyal eklendi (test_every_candle)');
+            }
+
             if (signals.isNotEmpty) {
               final lastSignal = signals.last;
               final lastCandleTimestamp =
@@ -789,11 +810,36 @@ class BackgroundTaskHandler extends TaskHandler {
 
       // 🆕 SL/TP varsa onları da koy
       if (stopLoss != null || takeProfit != null) {
+        // DSL'den gelen SL/TP değerleri yüzde olarak geliyor; borsa emri için fiyat hesapla
+        double? slPrice;
+        double? tpPrice;
+
+        if (stopLoss != null) {
+          final slPercent = stopLoss;
+          slPrice = positionSide == 'LONG'
+              ? price * (1 - slPercent / 100)
+              : price * (1 + slPercent / 100);
+          if (slPrice <= 0) {
+            slPrice = price * 0.99; // Güvenlik için minimum pozitif değer
+          }
+        }
+
+        if (takeProfit != null) {
+          final tpPercent = takeProfit;
+          tpPrice = positionSide == 'LONG'
+              ? price * (1 + tpPercent / 100)
+              : price * (1 - tpPercent / 100);
+          if (tpPrice <= 0) {
+            tpPrice = price * 1.01; // Güvenlik için minimum pozitif değer
+          }
+        }
+
         await _placeStopLossTakeProfit(
           symbol: symbol,
           positionSide: positionSide,
-          stopLoss: stopLoss,
-          takeProfit: takeProfit,
+          stopLoss: slPrice,
+          takeProfit: tpPrice,
+          isHedgeMode: tradingMode == 'both',
         );
       }
 
@@ -1116,38 +1162,66 @@ class BackgroundTaskHandler extends TaskHandler {
     required String positionSide,
     double? stopLoss,
     double? takeProfit,
+    bool isHedgeMode = false,
   }) async {
     try {
       final baseUrl = _isTestnet
           ? 'https://testnet.binancefuture.com'
           : 'https://fapi.binance.com';
 
-      // Stop Loss koy (STOP_MARKET)
-      if (stopLoss != null) {
+      // Mevcut pozisyon miktarını al (hedge/both mode için side'a göre)
+      final positions = await _getCurrentPositions(symbol);
+      final positionQty = positionSide == 'LONG'
+          ? (positions['long'] ?? 0).abs()
+          : (positions['short'] ?? 0).abs();
+
+      if (positionQty <= 0) {
         print(
-          '[BackgroundTask] 🛡️ Stop Loss koyuluyor: \$${stopLoss.toStringAsFixed(2)}',
+          '[BackgroundTask] ⚠️ SL/TP koyulmadı: pozisyon bulunamadı (${positionSide})',
+        );
+        return;
+      }
+
+      // Quantity'yi string formatla (Binance LOT kurallarına uygun olmalı)
+      final symbolInfo = await _getSymbolInfo(symbol, baseUrl);
+      if (symbolInfo == null) {
+        throw Exception('Symbol info bulunamadı: $symbol');
+      }
+      final qtyStr = _formatQuantity(positionQty, symbolInfo);
+
+      // Stop Loss koy (Algo Conditional STOP_MARKET)
+      if (stopLoss != null) {
+        // Fiyat precision'a göre formatla (triggerPrice)
+        final pricePrecision = symbolInfo['pricePrecision'] as int;
+        final triggerPriceStr = stopLoss.toStringAsFixed(pricePrecision);
+
+        print(
+          '[BackgroundTask] 🛡️ Stop Loss koyuluyor: \$$triggerPriceStr',
         );
 
         // Long pozisyon için SELL, Short için BUY
         final slSide = positionSide == 'LONG' ? 'SELL' : 'BUY';
 
         final slParams = <String, String>{
+          'algoType': 'CONDITIONAL',
           'symbol': symbol,
           'side': slSide,
-          'type': 'STOP_MARKET',
-          'stopPrice': stopLoss.toStringAsFixed(2),
-          'closePosition': 'true', // Tüm pozisyonu kapat
-          'positionSide': positionSide,
+          'type': 'STOP_MARKET', // Market order when triggerPrice is hit
+          'triggerPrice': triggerPriceStr,
+          'workingType': 'MARK_PRICE',
+          'quantity': qtyStr,
           'timestamp': DateTime.now().millisecondsSinceEpoch.toString(),
           'recvWindow': '5000',
         };
+        if (isHedgeMode) {
+          slParams['positionSide'] = positionSide;
+        }
 
-        final slQueryString = slParams.entries
-            .map((e) => '${e.key}=${e.value}')
-            .join('&');
+        final slQueryString =
+            slParams.entries.map((e) => '${e.key}=${e.value}').join('&');
         final slSignature = _generateSignature(slQueryString);
         final slUrl =
-            '$baseUrl/fapi/v1/order?$slQueryString&signature=$slSignature';
+            '$baseUrl/fapi/v1/algoOrder?$slQueryString&signature=$slSignature';
 
         final slResponse = await http
             .post(
@@ -1170,32 +1244,39 @@ class BackgroundTaskHandler extends TaskHandler {
         }
       }
 
-      // Take Profit koy (TAKE_PROFIT_MARKET)
+      // Take Profit koy (Algo Conditional TAKE_PROFIT_MARKET)
       if (takeProfit != null) {
+        // Fiyat precision'a göre formatla (triggerPrice)
+        final pricePrecision = symbolInfo['pricePrecision'] as int;
+        final triggerPriceStr = takeProfit.toStringAsFixed(pricePrecision);
+
         print(
-          '[BackgroundTask] 🎯 Take Profit koyuluyor: \$${takeProfit.toStringAsFixed(2)}',
+          '[BackgroundTask] 🎯 Take Profit koyuluyor: \$$triggerPriceStr',
         );
 
         // Long pozisyon için SELL, Short için BUY
         final tpSide = positionSide == 'LONG' ? 'SELL' : 'BUY';
 
         final tpParams = <String, String>{
+          'algoType': 'CONDITIONAL',
           'symbol': symbol,
           'side': tpSide,
-          'type': 'TAKE_PROFIT_MARKET',
-          'stopPrice': takeProfit.toStringAsFixed(2),
-          'closePosition': 'true', // Tüm pozisyonu kapat
-          'positionSide': positionSide,
+          'type': 'TAKE_PROFIT_MARKET', // Market order when triggerPrice is hit
+          'triggerPrice': triggerPriceStr,
+          'workingType': 'MARK_PRICE',
+          'quantity': qtyStr,
           'timestamp': DateTime.now().millisecondsSinceEpoch.toString(),
           'recvWindow': '5000',
         };
+        if (isHedgeMode) {
+          tpParams['positionSide'] = positionSide;
+        }
 
-        final tpQueryString = tpParams.entries
-            .map((e) => '${e.key}=${e.value}')
-            .join('&');
+        final tpQueryString =
+            tpParams.entries.map((e) => '${e.key}=${e.value}').join('&');
         final tpSignature = _generateSignature(tpQueryString);
         final tpUrl =
-            '$baseUrl/fapi/v1/order?$tpQueryString&signature=$tpSignature';
+            '$baseUrl/fapi/v1/algoOrder?$tpQueryString&signature=$tpSignature';
 
         final tpResponse = await http
             .post(

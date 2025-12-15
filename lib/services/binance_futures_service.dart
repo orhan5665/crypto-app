@@ -215,6 +215,7 @@ class BinanceFuturesService extends ChangeNotifier {
   }
 
   /// Al-sat durumunu değiştir
+  /// Not: Risk sözleşmesi kontrolü UI tarafında (Settings) yapılmalı
   Future<void> setTradingEnabled(bool enabled) async {
     _isTradingEnabled = enabled;
 

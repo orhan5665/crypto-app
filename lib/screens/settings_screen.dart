@@ -20,6 +20,9 @@ import 'package:crypto_app/widgets/backtest_history_bottom_sheet.dart';
 import 'package:crypto_app/services/tutorial_service.dart';
 import 'package:crypto_app/services/error_log_service.dart';
 import 'package:crypto_app/screens/error_logs_screen.dart';
+import 'package:crypto_app/screens/strategy_guide_screen.dart';
+import 'package:crypto_app/services/risk_agreement_service.dart';
+import 'package:crypto_app/main.dart' as main_app;
 
 /// Settings Screen - Application Settings
 ///
@@ -92,6 +95,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
                   // 2.6. Language Settings Section
                   _buildLanguageSection(context),
+
+                  SizedBox(height: ResponsiveSpacing.sectionSpacing(context)),
+
+                  // 2.7. Guide Section
+                  _buildGuideSection(context),
 
                   SizedBox(height: ResponsiveSpacing.sectionSpacing(context)),
 
@@ -508,6 +516,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   // ============================================
+  // GUIDE SECTION
+  // ============================================
+
+  Widget _buildGuideSection(BuildContext context) {
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.menu_book, color: Colors.blue),
+        title: const Text('📚 Uygulama Rehberi'),
+        subtitle: const Text(
+          'DSL stratejileri, built-in stratejiler ve kullanım kılavuzu',
+        ),
+        trailing: const Icon(Icons.arrow_forward_ios),
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => const StrategyGuideScreen(),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  // ============================================
   // REMOVE ADS SECTION
   // ============================================
 
@@ -875,6 +908,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 value: binanceService.isTradingEnabled,
                                 onChanged: binanceService.isConfigured
                                     ? (value) async {
+                                        // Açılmaya çalışıldığında risk sözleşmesi kontrolü
+                                        if (value) {
+                                          final hasAccepted = await main_app.riskAgreementService.hasAcceptedRisk();
+                                          if (!hasAccepted) {
+                                            // Risk sözleşmesi kabul edilmemiş, dialog göster
+                                            final accepted = await _showRiskAgreementDialog(context);
+                                            if (accepted != true) {
+                                              // Kullanıcı kabul etmedi, toggle'ı değiştirme
+                                              return;
+                                            }
+                                          }
+                                        }
+                                        
+                                        // Risk kontrolü geçildiyse veya kapatılıyorsa devam et
                                         await binanceService.setTradingEnabled(
                                           value,
                                         );
@@ -1080,5 +1127,116 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     await FlutterForegroundTask.stopService();
     setState(() {});
+  }
+
+  /// Risk sözleşmesi dialog'unu göster
+  Future<bool?> _showRiskAgreementDialog(BuildContext context) async {
+    return showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        final navigator = Navigator.of(dialogContext);
+        return AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 32),
+              SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  '⚠️ Risk Uyarısı',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Kripto Para Ticaretinde Riskler',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Trading özelliğini aktif etmek için risk sözleşmesini kabul etmelisiniz:',
+                  style: TextStyle(fontSize: 14),
+                ),
+                const SizedBox(height: 12),
+                _buildRiskItem('💰 Finansal Risk: Tüm paranızı kaybedebilirsiniz.'),
+                _buildRiskItem('📉 Piyasa Volatilitesi: Fiyatlar çok hızlı değişebilir.'),
+                _buildRiskItem('🔐 Güvenlik Riski: API anahtarlarınızın güvenliğinden siz sorumlusunuz.'),
+                _buildRiskItem('⚡ Teknik Hata: Sistem hataları, bağlantı sorunları oluşabilir.'),
+                _buildRiskItem('📊 Leverage Riski: Kaldıraç kullanımı kayıpları artırabilir.'),
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.red.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.red.withValues(alpha: 0.3)),
+                  ),
+                  child: const Text(
+                    '⚠️ UYARI: Bu uygulamanın kullanımından doğabilecek tüm zararlardan kullanıcı sorumludur. '
+                    'Uygulama geliştiricileri ve dağıtıcıları hiçbir sorumluluk kabul etmemektedir.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.red,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                navigator.pop(false); // Reddet
+              },
+              child: const Text('Reddet'),
+            ),
+            ElevatedButton.icon(
+              onPressed: () async {
+                // Kullanıcı kabul etti
+                await main_app.riskAgreementService.acceptRiskAgreement();
+                if (context.mounted) {
+                  navigator.pop(true); // Kabul et
+                }
+              },
+              icon: const Icon(Icons.check_circle),
+              label: const Text('Kabul Ediyorum'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.green,
+                foregroundColor: Colors.white,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildRiskItem(String text) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.arrow_right, size: 18, color: Colors.orange),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(fontSize: 13),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

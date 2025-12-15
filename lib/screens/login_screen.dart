@@ -39,7 +39,7 @@ class LoginScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 32),
                 const Text(
-                  'Pluse Trade Bot',
+                  'Plus Trade Bot',
                   style: TextStyle(
                     fontSize: 32,
                     fontWeight: FontWeight.bold,
@@ -127,7 +127,7 @@ class LoginScreen extends StatelessWidget {
                 ),
                 const Spacer(),
                 const Text(
-                  '© 2025 Pluse Trade Bot. All rights reserved.',
+                  '© 2025 Plus Trade Bot. All rights reserved.',
                   style: TextStyle(color: Colors.white24, fontSize: 12),
                 ),
               ],

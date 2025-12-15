@@ -200,6 +200,7 @@ class _ActiveStrategiesScreenState extends State<ActiveStrategiesScreen> {
                           );
 
                           if (confirmed == true) {
+                            if (!mounted) return;
                             // ScaffoldMessenger'ı await'ten önce al
                             final scaffoldMessenger = ScaffoldMessenger.of(
                               context,

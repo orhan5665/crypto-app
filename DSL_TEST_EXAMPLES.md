@@ -95,3 +95,4 @@ Bu kod:
 3. Kaydedin
 4. Backtest çalıştırın
 5. Sonuçta tüm mumlarda sinyal görmelisiniz
+

@@ -209,8 +209,20 @@ class TradingBotService with ChangeNotifier {
         source: 'Service',
       );
 
-      // ✅ YENİ: Arka plan servisini yeniden başlat (değişiklikleri uygula)
-      await _restartBackgroundServiceIfRunning();
+      // ✅ YENİ: Arka plan servisini başlat/güncelle
+      // Önce çalışıyor mu kontrol et
+      bool isRunning = false;
+      if (Platform.isAndroid || Platform.isIOS) {
+        isRunning = await FlutterForegroundTask.isRunningService;
+      }
+
+      if (isRunning) {
+        // Servis çalışıyorsa yeniden başlat (değişiklikleri uygula)
+        await _restartBackgroundServiceIfRunning();
+      } else {
+        // Servis kapalıysa başlat
+        await startBackgroundServiceIfNeeded();
+      }
 
       notifyListeners();
     } catch (e) {

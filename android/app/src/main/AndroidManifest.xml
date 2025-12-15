@@ -8,7 +8,7 @@
     <!--  Cihaz yeniden başladığında hizmeti başlatmak için (opsiyonel ama önerilir)  -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <application
-        android:label="Pluse Trade Bot"
+        android:label="Plus Trade Bot"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

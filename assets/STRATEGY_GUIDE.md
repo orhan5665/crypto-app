@@ -1,397 +1,502 @@
 # 📊 Strateji Rehberi
 
-Bu rehber, **Smart Adaptive Multi-Regime Strategy** ve diğer trading stratejilerini kullanmanız için kapsamlı bir kılavuzdur.
+Bu rehber, **DSL (Domain-Specific Language) stratejileri** ve **built-in stratejileri** kullanmanız için kapsamlı bir kılavuzdur.
 
 ---
 
 ## 📑 İçindekiler
 
-- [Smart Adaptive Multi-Regime Strategy](#smart-adaptive-multi-regime-strategy)
-- [Piyasa Rejimleri](#piyasa-rejimleri)
-- [Gelişmiş Özellikler](#gelişmiş-özellikler)
-- [Parametreler](#parametreler)
-- [Kullanım Senaryoları](#kullanım-senaryoları)
-- [Performans İpuçları](#performans-ipuçları)
+- [DSL Stratejileri](#dsl-stratejileri)
+- [Built-in Stratejiler](#built-in-stratejiler)
+- [DSL Sözdizimi](#dsl-sözdizimi)
+- [Örnek Stratejiler](#örnek-stratejiler)
+- [Risk Yönetimi](#risk-yönetimi)
 - [Sık Sorulan Sorular](#sık-sorulan-sorular)
 
 ---
 
-## 🧠 Smart Adaptive Multi-Regime Strategy
+## 🎯 DSL Stratejileri
 
 ### Genel Bakış
 
-Smart Adaptive Multi-Regime Strategy, piyasa koşullarını otomatik olarak tespit eden ve her koşula uygun strateji uygulayan gelişmiş bir trading sistemidir.
+DSL (Domain-Specific Language) stratejileri, kod yazmadan basit bir IF-THEN formatında trading kuralları oluşturmanızı sağlar.
 
 **Ana Özellikler:**
-- ✅ 4 farklı piyasa rejimini otomatik tespit
-- ✅ Her rejim için özelleştirilmiş strateji
-- ✅ Multi-timeframe trend analizi
-- ✅ Fibonacci retracement seviyeleri
-- ✅ Order flow analizi
-- ✅ Dinamik risk yönetimi
-- ✅ Heikin Ashi noise filtreleme
+- ✅ Kod yazmadan strateji oluşturma
+- ✅ Parametre desteği (UI'dan düzenlenebilir)
+- ✅ Otomatik TP/SL hesaplama
+- ✅ Çoklu koşul desteği (AND, OR)
+- ✅ Geçmiş değerlere erişim
+- ✅ Tüm popüler indikatörler (RSI, EMA, MACD, vb.)
 
-**Zorluk Seviyesi:** Expert
+**Zorluk Seviyesi:** Başlangıç - Orta
+**Önerilen Timeframe:** Tüm timeframe'ler (1m - 1d)
+**Kullanım:** Strateji Editörü → DSL sekmesi
+
+---
+
+## 🧠 Built-in Stratejiler
+
+Uygulama içinde önceden hazırlanmış, optimize edilmiş stratejilerdir.
+
+### 1. EMA Crossover
+**Açıklama:** Hızlı ve yavaş EMA kesişimlerine göre alım/satım sinyalleri üretir.
+
+**Parametreler:**
+- `shortPeriod` (varsayılan: 12) - Kısa EMA periyodu
+- `longPeriod` (varsayılan: 26) - Uzun EMA periyodu
+- `stopLoss` (varsayılan: %2) - Stop loss yüzdesi
+- `takeProfit` (varsayılan: %4) - Take profit yüzdesi
+
+**Sinyal Mantığı:**
+- BUY: Kısa EMA > Uzun EMA (Golden Cross)
+- SELL: Kısa EMA < Uzun EMA (Death Cross)
+
 **Önerilen Timeframe:** 15m, 1h, 4h
-**Önerilen Coinler:** BTC, ETH, SOL, MATIC, AVAX
 
 ---
 
-## 📊 Piyasa Rejimleri
+### 2. RSI Oversold/Overbought
+**Açıklama:** RSI indikatörüne göre aşırı alım/satım seviyelerinde sinyal üretir.
 
-Strateji, her mumda piyasa durumunu analiz eder ve 5 farklı rejimden birini tespit eder:
+**Parametreler:**
+- `rsiPeriod` (varsayılan: 14) - RSI hesaplama periyodu
+- `oversold` (varsayılan: 30) - Aşırı satım seviyesi
+- `overbought` (varsayılan: 70) - Aşırı alım seviyesi
 
-### 1. STRONG_UPTREND (Güçlü Yükseliş Trendi)
+**Sinyal Mantığı:**
+- BUY: RSI < oversold (aşırı satım)
+- SELL: RSI > overbought (aşırı alım)
 
-**Tespit Kriterleri:**
-- ADX > 25 (güçlü trend)
-- EMA20 > EMA50 (yükseliş yönü)
-- Fiyat EMA50 üstünde
-
-**Uygulanan Strateji:**
-- EMA9/21 crossover
-- MACD histogram konfirmasyonu
-- EMA50 üzerinde kalma zorunluluğu
-
-**Risk Parametreleri:**
-- Stop Loss: %1.5
-- Take Profit: %4.0
+**Önerilen Timeframe:** 5m, 15m, 1h
 
 ---
 
-### 2. STRONG_DOWNTREND (Güçlü Düşüş Trendi)
+### 3. Smart Adaptive Multi-Regime
+**Açıklama:** Piyasa koşullarını otomatik tespit eden ve her koşula uygun strateji uygulayan gelişmiş sistem.
 
-**Tespit Kriterleri:**
-- ADX > 25 (güçlü trend)
-- EMA20 < EMA50 (düşüş yönü)
-- Fiyat EMA50 altında
+**Piyasa Rejimleri:**
+- STRONG_UPTREND (Güçlü yükseliş)
+- STRONG_DOWNTREND (Güçlü düşüş)
+- SIDEWAYS (Yatay)
+- VOLATILE (Yüksek volatilite)
+- WEAK_TREND (Zayıf trend)
 
-**Uygulanan Strateji:**
-- EMA9/21 crossover (ters yönde)
-- MACD histogram konfirmasyonu
-- EMA50 altında kalma zorunluluğu
-
-**Risk Parametreleri:**
-- Stop Loss: %1.5
-- Take Profit: %4.0
+**Önerilen Timeframe:** 15m, 1h, 4h
 
 ---
 
-### 3. SIDEWAYS (Yatay/Konsolidasyon)
+## 📝 DSL Sözdizimi
 
-**Tespit Kriterleri:**
-- ADX < 20 (zayıf/trendsiz)
-- Bollinger Bands daralmış (width < 0.04)
-- Düşük volatilite
+### Temel Format
 
-**Uygulanan Strateji:**
-- RSI oversold/overbought (30/70)
-- Stochastic konfirmasyonu (20/80)
-- Bollinger Bands yakınlık kontrolü
-
-**Risk Parametreleri:**
-- Stop Loss: %2.0
-- Take Profit: %3.0
-
----
-
-### 4. VOLATILE (Yüksek Volatilite)
-
-**Tespit Kriterleri:**
-- ATR ortalamanın 1.5x üstünde
-- Bollinger Bands genişlemiş (width > 0.08)
-- Ani fiyat hareketleri
-
-**Uygulanan Strateji:**
-- Donchian Channel breakout
-- Williams %R konfirmasyonu (-80/-20)
-- ATR bazlı dinamik SL/TP
-
-**Risk Parametreleri:**
-- Stop Loss: ATR × 2 (dinamik)
-- Take Profit: ATR × 4 (dinamik)
-
----
-
-### 5. WEAK_TREND (Zayıf Trend)
-
-**Tespit Kriterleri:**
-- ADX 20-25 arası
-- Belirsiz trend yönü
-- Orta seviye volatilite
-
-**Uygulanan Strateji:**
-- MACD crossover
-- RSI 40-60 aralığında (muhafazakar)
-- Dikkatli giriş stratejisi
-
-**Risk Parametreleri:**
-- Stop Loss: %2.5
-- Take Profit: %3.5
-
----
-
-## ⚡ Gelişmiş Özellikler
-
-### 1. Multi-Timeframe Analysis (HTF Filter)
-
-**Açıklama:**
-Daha büyük timeframe'in trendini analiz ederek, küçük timeframe'deki sinyalleri filtreler.
-
-**Nasıl Çalışır:**
 ```
-15m timeframe kullanıyorsanız → 45m trend (15m × 3)
-1h timeframe kullanıyorsanız → 3h trend (1h × 3)
-4h timeframe kullanıyorsanız → 12h trend (4h × 3)
+IF [Koşul] THEN [Aksiyon]
 ```
 
-**Sinyal Filtreleme Kuralları:**
-- **BUY Sinyali:** HTF trend UPTREND veya NEUTRAL olmalı
-- **SELL Sinyali:** HTF trend DOWNTREND veya NEUTRAL olmalı
+### Koşul Operatörleri
 
-**Avantajları:**
-- ✅ Büyük trend tersine sinyalleri engeller
-- ✅ Win rate %10-15 artar
-- ✅ Whipsaw (yanlış kesişim) koruması
+| Operatör | Açıklama | Örnek |
+|----------|----------|-------|
+| `>` | Büyüktür | `IF RSI(14) > 70 THEN SELL 100%` |
+| `<` | Küçüktür | `IF RSI(14) < 30 THEN BUY 100%` |
+| `>=` | Büyük eşit | `IF PRICE >= 100 THEN BUY 50%` |
+| `<=` | Küçük eşit | `IF PRICE <= 50 THEN SELL 100%` |
+| `==` | Eşittir | `IF RSI(14) == 50 THEN BUY 25%` |
 
-**Parametre:**
-`htfMultiplier`: 3 (varsayılan, 2-5 arası önerilir)
+### Mantıksal Operatörler
 
----
+#### AND (VE)
+Tüm koşulların sağlanması gerekir.
 
-### 2. Fibonacci Retracement Levels
-
-**Açıklama:**
-Son swing high/low arasında Fibonacci seviyelerini hesaplar.
-
-**Fibonacci Seviyeleri:**
-- **0%** - Swing High
-- **23.6%** - İlk destek
-- **38.2%** - Önemli destek ✓
-- **50.0%** - Orta nokta
-- **61.8%** - Altın oran (en güçlü destek) ✓✓
-- **78.6%** - Derin düzeltme
-- **100%** - Swing Low
-
-**Sinyal Doğrulama:**
-- **BUY:** Fiyat 61.8%-38.2% support zone'unda mı?
-- **SELL:** Fiyat 38.2%-61.8% resistance zone'unda mı?
-
-**Parametre:**
-`fibLookback`: 50 (varsayılan, 30-100 arası önerilir)
-
----
-
-### 3. Order Flow Analysis
-
-**Açıklama:**
-Son N mumdaki alım/satım hacmini analiz ederek piyasadaki baskın gücü tespit eder.
-
-**Hesaplanan Metrikler:**
-- **Volume Delta:** Toplam alım hacmi - Toplam satım hacmi
-- **Buy Pressure:** Alım hacmi
-- **Sell Pressure:** Satım hacmi
-- **Imbalance:** -1 (tam satış) ile +1 (tam alım) arası
-
-**Sinyal Doğrulama:**
-- **BUY:** Imbalance > -0.3 (aşırı satış baskısı yok)
-- **SELL:** Imbalance < 0.3 (aşırı alım baskısı yok)
-
-**Parametre:**
-`orderFlowLookback`: 10 (varsayılan, 5-20 arası önerilir)
-
----
-
-## ⚙️ Parametreler
-
-### Temel Parametreler
-
-| Parametre | Varsayılan | Açıklama | Önerilen Aralık |
-|-----------|-----------|----------|-----------------|
-| `adxPeriod` | 14 | ADX hesaplama periyodu | 10-20 |
-| `atrPeriod` | 14 | ATR hesaplama periyodu | 10-20 |
-| `rsiPeriod` | 14 | RSI hesaplama periyodu | 7-21 |
-| `bbPeriod` | 20 | Bollinger Bands periyodu | 15-30 |
-| `donchianPeriod` | 20 | Donchian Channel periyodu | 15-30 |
-| `useHeikinAshi` | true | Heikin Ashi kullan | true/false |
-| `volumeLookback` | 50 | Volume profil analiz periyodu | 30-100 |
-
-### Gelişmiş Parametreler
-
-| Parametre | Varsayılan | Açıklama | Önerilen Aralık |
-|-----------|-----------|----------|-----------------|
-| `fibLookback` | 50 | Fibonacci hesaplama periyodu | 30-100 |
-| `htfMultiplier` | 3 | Higher timeframe çarpanı | 2-5 |
-| `orderFlowLookback` | 10 | Order flow analiz periyodu | 5-20 |
-| `useEnhancedValidation` | true | 3-tier validation aktif/pasif | true/false |
-
----
-
-## 🎯 Kullanım Senaryoları
-
-### Senaryo 1: Conservative (Güvenli) Trading
-
-**Hedef:** Yüksek win rate, düşük risk
-
-**Önerilen Ayarlar:**
-```dart
-{
-  'useHeikinAshi': true,           // ✅ Noise filtreleme
-  'useEnhancedValidation': true,   // ✅ Katı doğrulama
-  'htfMultiplier': 4,              // Daha büyük HTF
-  'fibLookback': 100,              // Uzun Fibonacci
-  'adxPeriod': 20,                 // Daha az hassas ADX
-}
+```
+IF RSI(14) < 30 AND PRICE > 100 THEN BUY 100%
+IF EMA(12) > EMA(26) AND VOLUME > 1000000 THEN BUY 50%
 ```
 
-**Beklenen Sonuç:**
-- Win Rate: %65-75
-- Sinyal Sayısı: Düşük (günde 2-5)
-- Drawdown: Düşük
-- Uygun: Swing traders, düşük risk toleransı
+#### OR (VEYA)
+Koşullardan en az biri sağlanmalı.
 
----
-
-### Senaryo 2: Aggressive (Agresif) Trading
-
-**Hedef:** Yüksek sinyal sayısı, aktif trading
-
-**Önerilen Ayarlar:**
-```dart
-{
-  'useHeikinAshi': false,          // ❌ Raw candles
-  'useEnhancedValidation': false,  // ❌ Validation kapalı
-  'htfMultiplier': 2,              // Kısa HTF
-  'fibLookback': 30,               // Kısa Fibonacci
-  'adxPeriod': 10,                 // Daha hassas ADX
-  'rsiPeriod': 7,                  // Hızlı RSI
-}
+```
+IF RSI(14) < 30 OR MACD > 0 THEN BUY 100%
 ```
 
-**Beklenen Sonuç:**
-- Win Rate: %50-60
-- Sinyal Sayısı: Yüksek (günde 10-20)
-- Drawdown: Orta-Yüksek
-- Uygun: Scalpers, aktif day traders
-
----
-
-### Senaryo 3: Balanced (Dengeli) - ✓ ÖNERİLEN
-
-**Hedef:** Optimal denge, her trader için uygun
-
-**Önerilen Ayarlar:**
-```dart
-{
-  'useHeikinAshi': true,           // ✅ Noise filtreleme
-  'useEnhancedValidation': true,   // ✅ Doğrulama aktif
-  'htfMultiplier': 3,              // Dengeli HTF
-  'fibLookback': 50,               // Orta Fibonacci
-  'orderFlowLookback': 10,         // Standart
-  // Diğer parametreler varsayılan
-}
+#### Parantezli Kompleks Mantık
+```
+IF (RSI(14) < 30 AND PRICE > 100) OR EMA(12) > 110 THEN BUY 100%
 ```
 
-**Beklenen Sonuç:**
-- Win Rate: %60-70
-- Sinyal Sayısı: Orta (günde 5-10)
-- Drawdown: Orta
-- Uygun: Çoğu trader için ideal
+### İndikatörler
+
+#### Periyot ile Kullanılan İndikatörler
+
+| İndikatör | Sözdizimi | Örnek |
+|-----------|-----------|-------|
+| **RSI** | `RSI(periyot)` | `RSI(14)` |
+| **EMA** | `EMA(periyot)` | `EMA(12)` |
+| **SMA** | `SMA(periyot)` | `SMA(20)` |
+| **MACD** | `MACD(fast,slow,signal)` | `MACD(12,26,9)` |
+| **ATR** | `ATR(periyot)` | `ATR(14)` |
+| **BB** | `BB(periyot,std)` | `BB(20,2)` |
+| **STOCH** | `STOCH(k,d,smooth)` | `STOCH(14,3,3)` |
+
+#### Anahtar Kelimeler (Periyotsuz)
+
+| Anahtar | Açıklama |
+|---------|----------|
+| `PRICE` veya `CLOSE` | Kapanış fiyatı |
+| `OPEN` | Açılış fiyatı |
+| `HIGH` | En yüksek fiyat |
+| `LOW` | En düşük fiyat |
+| `VOL` veya `VOLUME` | İşlem hacmi |
+| `MACD` | MACD değeri (periyotsuz) |
+
+#### Agregasyon Fonksiyonları
+
+| Fonksiyon | Sözdizimi | Açıklama |
+|-----------|-----------|----------|
+| **AVG_VOL** | `AVG_VOL(N)` | Son N mumun ortalama hacmi |
+| **AVG_PRICE** | `AVG_PRICE(N)` | Son N mumun ortalama fiyatı |
+| **MAX_VOL** | `MAX_VOL(N)` | Son N mumun maksimum hacmi |
+| **MIN_VOL** | `MIN_VOL(N)` | Son N mumun minimum hacmi |
+| **MAX_PRICE** | `MAX_PRICE(N)` | Son N mumun maksimum fiyatı |
+| **MIN_PRICE** | `MIN_PRICE(N)` | Son N mumun minimum fiyatı |
+
+**Örnek:**
+```
+IF VOL > AVG_VOL(20) * 2 THEN BUY 100%
+IF PRICE > MAX_PRICE(20)[1] THEN BUY 100% TP 5 SL 2
+```
+
+### Geçmiş Değerlere Erişim
+
+`[offset]` sözdizimi ile önceki mumlara erişebilirsiniz:
+
+```
+IF RSI(14)[1] < 30 THEN BUY 100%          // Bir önceki mum
+IF EMA(12)[2] > EMA(26)[2] THEN BUY 50%   // İki önceki mum
+IF PRICE[3] < PRICE[0] THEN SELL 100%     // 3 önceki vs şimdiki fiyat
+```
+
+**Offset Sistemi:**
+- `[0]` veya offset yok = Şimdiki mum (varsayılan)
+- `[1]` = Bir önceki mum
+- `[2]` = İki önceki mum
+- vb...
+
+### Aksiyonlar
+
+#### BUY (Alış)
+```
+BUY 100%         // Portföyün %100'ü ile al
+BUY 50%          // Portföyün %50'si ile al
+BUY 25%          // Portföyün %25'i ile al
+```
+
+#### SELL (Satış)
+```
+SELL 100%        // Pozisyonun %100'ünü sat
+SELL 50%         // Pozisyonun %50'sini sat
+```
+
+#### Take Profit ve Stop Loss
+```
+BUY 100% TP 3 SL 1.5        // %3 kar al, %1.5 zarar kes
+SELL 100% TP 2 SL 1         // %2 kar al, %1 zarar kes
+```
+
+### Parametreler
+
+Strateji parametrelerini `{parameterName}` formatında tanımlayabilirsiniz:
+
+```
+IF RSI({rsiPeriod}) < {oversold} THEN BUY 100% TP {takeProfit} SL {stopLoss}
+IF RSI({rsiPeriod}) > {overbought} THEN SELL 100%
+```
+
+**Default Değerler:**
+- `{...period}` → 14
+- `{...oversold/overbought/threshold/level}` → 50.0
+- `{...tp/takeProfit}` → 3.0
+- `{...sl/stopLoss}` → 1.5
+- Diğer → 0.0
+
+**Kullanıcı Özelleştirme:**
+Parametreler Strategy Settings ekranında düzenlenebilir ve farklı değerlerle backtest/arkaplan yürütme yapılabilir.
 
 ---
 
-## 💡 Performans İpuçları
+## 💡 Örnek Stratejiler
 
-### Timeframe Seçimi
+### 1. Basit RSI Stratejisi
+```
+IF RSI(14) < 30 THEN BUY 100% TP 3 SL 1.5
+IF RSI(14) > 70 THEN SELL 100%
+```
 
-| Timeframe | Uygun Trading Stili | Win Rate Beklentisi | Günlük Sinyal |
-|-----------|---------------------|---------------------|---------------|
-| 1m | Scalping | %50-60 | 50-100+ |
-| 5m | Day Trading | %55-65 | 20-40 |
-| 15m | Day/Swing | %60-70 | 5-15 |
-| 1h | Swing Trading | %65-75 | 2-8 |
-| 4h | Position Trading | %70-80 | 0-3 |
+**Açıklama:** RSI 30'un altındayken al, 70'in üstündeyken sat.
+
+---
+
+### 2. EMA Crossover
+```
+IF EMA(12) > EMA(26) THEN BUY 100% TP 4 SL 2
+IF EMA(12) < EMA(26) THEN SELL 100%
+```
+
+**Açıklama:** Kısa EMA uzun EMA'yı yukarı kestiğinde al, aşağı kestiğinde sat.
+
+---
+
+### 3. Parametreli EMA Crossover
+```
+IF EMA({fastEma}) > EMA({slowEma}) THEN BUY 100% TP {tpPercent} SL {slPercent}
+IF EMA({fastEma}) < EMA({slowEma}) THEN SELL 100% TP {tpPercent} SL {slPercent}
+```
+
+**Parametreler:**
+- `fastEma`: 12 (varsayılan)
+- `slowEma`: 26 (varsayılan)
+- `tpPercent`: 3.0 (varsayılan)
+- `slPercent`: 1.5 (varsayılan)
+
+---
+
+### 4. Hacim Filtreli RSI
+```
+IF RSI(14) < 30 AND VOLUME > AVG_VOL(20) * 1.5 THEN BUY 100% TP 3 SL 1.5
+IF RSI(14) > 70 AND VOLUME > AVG_VOL(20) * 1.5 THEN SELL 100%
+```
+
+**Açıklama:** RSI aşırı seviyelerdeyken ve hacim ortalamanın 1.5 katından fazlaysa işlem yap.
+
+---
+
+### 5. Bollinger Bands Bounce
+```
+IF PRICE < BB_LOWER(20, 2) AND RSI(14) < 30 THEN BUY 100% TP 3 SL 1.5
+IF PRICE > BB_UPPER(20, 2) AND RSI(14) > 70 THEN SELL 100%
+```
+
+**Açıklama:** Fiyat Bollinger alt bandına yaklaştığında ve RSI düşükse al; üst banda yaklaştığında ve RSI yüksekse sat.
+
+---
+
+### 6. Kırılım Tespiti
+```
+IF PRICE > MAX_PRICE(20)[1] AND VOL > AVG_VOL(10) * 1.5 THEN BUY 100% TP 5 SL 2
+IF PRICE < MIN_PRICE(20)[1] AND VOL > AVG_VOL(10) * 1.5 THEN SELL 100%
+```
+
+**Açıklama:** Fiyat son 20 mumun maksimumunu kırdığında ve hacim yüksekse al; minimumunu kırdığında ve hacim yüksekse sat.
+
+---
+
+### 7. Momentum Stratejisi
+```
+IF RSI(14) + 10 > 60 AND VOLUME > 500000 THEN BUY 100% TP 4 SL 2
+IF RSI(14) - 10 < 40 THEN SELL 100%
+```
+
+**Açıklama:** RSI yükseliş eğilimindeyken ve hacim yeterliyse al.
+
+---
+
+### 8. Kompleks Trend Takip
+```
+IF (EMA(12) > EMA(26) AND RSI(14) < 70) OR (PRICE[1] < PRICE[0] AND VOLUME > AVG_VOL(20)) THEN BUY 100% TP 4 SL 2
+IF (EMA(12) < EMA(26) AND RSI(14) > 30) OR (PRICE[1] > PRICE[0] AND VOLUME > AVG_VOL(20)) THEN SELL 100%
+```
+
+**Açıklama:** EMA trendi ve RSI filtresi veya fiyat momentumu + hacim kontrolü ile işlem yap.
+
+---
+
+## 📊 Risk Yönetimi
+
+### Stop Loss ve Take Profit
+
+Her DSL stratejisinde mutlaka TP ve SL kullanın:
+
+```
+✅ İyi: IF RSI(14) < 30 THEN BUY 100% TP 3 SL 1.5
+❌ Kötü: IF RSI(14) < 30 THEN BUY 100%
+```
+
+**Önerilen Risk/Reward Oranları:**
+- **Conservative:** 1:3 (TP 3%, SL 1%)
+- **Balanced:** 1:2 (TP 4%, SL 2%)
+- **Aggressive:** 1:1.5 (TP 3%, SL 2%)
+
+### Position Sizing
+
+DSL stratejilerinde pozisyon büyüklüğü yüzde ile belirlenir:
+
+```
+BUY 100%    // Tüm mevcut sermaye ile
+BUY 50%     // Sermayenin yarısı ile
+BUY 25%     // Sermayenin çeyreği ile
+```
 
 **Öneriler:**
-- Yeni başlayanlar: **1h** veya **4h**
-- Deneyimli traders: **15m** veya **1h**
-- Scalpers: **5m** (aggressive ayarlarla)
+- Yeni stratejiler için: **25-50%**
+- Test edilmiş stratejiler: **50-100%**
+- Çoklu strateji: Her strateji için **33%** (3 strateji aktif)
 
 ---
 
-### Risk Yönetimi
+## ⚙️ Strateji Oluşturma ve Düzenleme
 
-**Position Sizing:**
-```
-Position Size = (Account Size × Risk %) / Stop Loss Distance
+### DSL Stratejisi Oluşturma
 
-Örnek:
-Account: $10,000
-Risk: 2%
-Stop Loss: 1.5%
-→ Position Size = ($10,000 × 0.02) / 0.015 = $13,333 (leverage 1.3x)
-```
+1. **Strateji Listesi** → **"Yeni Strateji"** butonuna tıklayın
+2. **DSL** sekmesini seçin
+3. Strateji kodunu yazın:
+   ```
+   IF EMA({fastEma}) > EMA({slowEma}) THEN BUY 100% TP {tpPercent} SL {slPercent}
+   IF EMA({fastEma}) < EMA({slowEma}) THEN SELL 100% TP {tpPercent} SL {slPercent}
+   ```
+4. **"Test Et"** ile backtest yapın
+5. Sonuçlar iyiyse **"Kaydet"**
 
-**Daily Loss Limit:**
-- Günlük max kayıp: Account'un %5'i
-- 3 ardışık kayıp: O gün trading durdur
-- Haftalık max kayıp: Account'un %10'u
+### Parametreleri Düzenleme
+
+Strateji kaydedildikten sonra:
+
+1. Strateji listesinden stratejinizi seçin
+2. **Strategy Settings** ekranı açılır
+3. Parametreler otomatik olarak algılanır ve input alanları gösterilir
+4. Değerleri değiştirin
+5. Değişiklikler otomatik kaydedilir
+
+**Not:** Parametre değerleri backtest ve arkaplan yürütmede kullanılır.
+
+---
+
+## 🎯 Backtest ve Arkaplan Yürütme
+
+### Backtest Yapma
+
+1. Strateji seçin
+2. Parametreleri ayarlayın (isteğe bağlı)
+3. **"Backtest Başlat"** butonuna tıklayın
+4. Sonuçları inceleyin:
+   - Win Rate > %50 olmalı
+   - Profit Factor > 1.5 olmalı
+   - Max Drawdown < %20 olmalı
+
+### Arkaplan Yürütme
+
+1. Stratejiyi **Aktif Stratejiler** ekranına ekleyin
+2. Trading ayarlarını yapılandırın:
+   - Trade Amount (USDT)
+   - Leverage
+   - Trading Mode (long_only, short_only, both)
+3. Arkaplan servisi otomatik olarak her 30 saniyede stratejiyi çalıştırır
+4. Sinyaller bildirim olarak gelir
+5. Binance API yapılandırıldıysa otomatik emirler verilir
 
 ---
 
 ## ❓ Sık Sorulan Sorular
 
-### Q1: Hangi timeframe'de en iyi çalışır?
+### Q1: DSL stratejileri built-in stratejilerden farklı mı?
 
-**A:** 15m, 1h ve 4h timeframe'lerde optimize edilmiştir. Yeni başlayanlar için **1h** önerilir.
+**A:** Evet. DSL stratejileri kullanıcı tarafından yazılır ve IF-THEN formatında olmalıdır. Built-in stratejiler önceden hazırlanmış Dart kodlarıdır.
 
 ---
 
-### Q2: useEnhancedValidation ne zaman kapatılmalı?
+### Q2: Parametreler nasıl çalışır?
+
+**A:** DSL kodunda `{parametreAdi}` formatında tanımladığınız parametreler otomatik algılanır ve Strategy Settings ekranında düzenlenebilir hale gelir. Backtest ve arkaplan yürütmede bu değerler kullanılır.
+
+---
+
+### Q3: Kaç satır DSL kodu yazabilirim?
+
+**A:** Sınırsız. Birden fazla IF-THEN satırı yazabilirsiniz:
+
+```
+IF RSI(14) < 30 THEN BUY 100% TP 3 SL 1.5
+IF RSI(14) > 70 THEN SELL 100%
+IF EMA(12) > EMA(26) AND RSI(14) < 70 THEN BUY 50%
+```
+
+---
+
+### Q4: Hangi indikatörler destekleniyor?
+
+**A:** 
+- RSI, EMA, SMA, MACD, ATR
+- Bollinger Bands (BB, BB_UPPER, BB_LOWER)
+- Stochastic (STOCH)
+- Volume agregasyon fonksiyonları (AVG_VOL, MAX_VOL, MIN_VOL)
+- Price agregasyon fonksiyonları (AVG_PRICE, MAX_PRICE, MIN_PRICE)
+
+---
+
+### Q5: DSL stratejisi hata veriyor, ne yapmalıyım?
 
 **A:**
-- Çok az sinyal alıyorsanız
-- Aggressive trading yapıyorsanız
-- 1m-5m gibi kısa timeframe'lerde çalışıyorsanız
-
-Ama dikkat: False signal riski artar!
+1. Syntax'ı kontrol edin (IF ... THEN ... formatı)
+2. İndikatör adlarını kontrol edin (büyük/küçük harf önemli)
+3. Parametreleri kontrol edin (`{param}` formatında olmalı)
+4. Backtest loglarını inceleyin
 
 ---
 
-### Q3: Strateji kaç farklı rejim tespit eder?
+### Q6: Arkaplan yürütmede DSL stratejisi sinyal üretmiyor
 
-**A:** 5 farklı rejim:
-1. STRONG_UPTREND
-2. STRONG_DOWNTREND
-3. SIDEWAYS
-4. VOLATILE
-5. WEAK_TREND
+**A:**
+- Yeterli mum verisi olduğundan emin olun (en az 51 mum)
+- Parametrelerin uygun değerlerde olduğunu kontrol edin
+- Strateji koşullarının mevcut piyasa durumuna uygun olduğunu kontrol edin
 
-Her biri için farklı strateji uygulanır.
+---
+
+## 🎯 Best Practices
+
+### 1. Basit Başlayın
+```
+✅ İyi: IF RSI(14) < 30 THEN BUY 100% TP 3 SL 1.5
+❌ Kötü: IF ((RSI(14) + EMA(12) * 2) / PRICE[1]) > ((SMA(20) - SMA(50)) * 1.5) THEN BUY 100%
+```
+
+### 2. Mutlaka TP ve SL Kullanın
+```
+✅ İyi: BUY 100% TP 3 SL 1.5
+❌ Kötü: BUY 100%
+```
+
+### 3. Volume Filtresi Ekleyin
+```
+✅ İyi: IF RSI(14) < 30 AND VOLUME > AVG_VOL(20) THEN BUY 100%
+❌ Kötü: IF RSI(14) < 30 THEN BUY 100%
+```
+
+### 4. Parametrize Edin
+```
+✅ İyi: IF RSI({rsiPeriod}) < {oversold} THEN BUY 100%
+❌ Kötü: IF RSI(14) < 30 THEN BUY 100%
+```
+
+### 5. Backtest Yapın
+Canlıya almadan önce mutlaka backtest yapın ve farklı parametrelerle optimize edin.
 
 ---
 
 ## 📈 Beklenen Performans
 
-### Genel Metrikler (1h timeframe, BTC/ETH)
+### Genel Metrikler (DSL Stratejileri, 1h timeframe)
 
 | Metrik | Conservative | Balanced | Aggressive |
 |--------|-------------|----------|------------|
-| Win Rate | %65-75 | %60-70 | %50-60 |
-| Profit Factor | 1.8-2.5 | 1.5-2.0 | 1.2-1.5 |
-| Max Drawdown | %5-10 | %10-15 | %15-25 |
+| Win Rate | %60-70 | %55-65 | %50-60 |
+| Profit Factor | 1.5-2.0 | 1.3-1.8 | 1.2-1.5 |
+| Max Drawdown | %10-15 | %15-20 | %20-30 |
 | Günlük Sinyal | 2-5 | 5-10 | 10-20 |
-
-### Gelişmiş Özellikler İyileştirmesi
-
-| Özellik | Win Rate İyileşmesi | Profit Factor İyileştirmesi |
-|---------|---------------------|--------------------------|
-| HTF Filter | +10-15% | +0.2-0.3 |
-| Fibonacci | +5-10% | +0.1-0.2 |
-| Order Flow | +5-10% | +0.1-0.15 |
-| **TOPLAM** | **+20-35%** | **+0.4-0.65** |
 
 ---
 
-**Son Güncelleme:** Kasım 2025
-**Rehber Versiyonu:** 1.0.0
+**Son Güncelleme:** Aralık 2025  
+**Rehber Versiyonu:** 2.0.0 (DSL Güncellemesi)

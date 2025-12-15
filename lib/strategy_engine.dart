@@ -400,34 +400,49 @@ class StrategyEngine {
     final slPercent = params['slPercent'] as double? ?? 1.0;
     final tpPercent = params['tpPercent'] as double? ?? 2.0;
 
-    // Son 50 mumu işle
-    final startIdx = candles.length > 50 ? candles.length - 50 : 10;
+    // Son 50 mumu işle (yoksa mevcutların tümü)
+    final startIdx = candles.length > 50 ? candles.length - 50 : 0;
 
+    // Relative index kullan: her mum için deterministik sinyal üret
     for (int i = startIdx; i < candles.length; i++) {
       final candle = candles[i];
+      final relativeIdx = i - startIdx; // 0..N arası
 
       // Her buyInterval mumda bir ALIM
-      if (i % buyInterval == 0) {
+      if (relativeIdx % buyInterval == 0) {
         signals.add(
           StrategySignal(
             timestamp: candle.timestamp.millisecondsSinceEpoch,
             type: 'buy',
-            stopLoss: slPercent, // ✅ FIX: Return percentage, not price
-            takeProfit: tpPercent, // ✅ FIX: Return percentage, not price
+            stopLoss: slPercent, // yüzdelik
+            takeProfit: tpPercent, // yüzdelik
           ),
         );
       }
       // Her sellInterval mumda bir SATIM
-      else if (i % sellInterval == 1) {
+      else if (relativeIdx % sellInterval == 1) {
         signals.add(
           StrategySignal(
             timestamp: candle.timestamp.millisecondsSinceEpoch,
             type: 'sell',
-            stopLoss: slPercent, // ✅ FIX: Return percentage, not price
-            takeProfit: tpPercent, // ✅ FIX: Return percentage, not price
+            stopLoss: slPercent, // yüzdelik
+            takeProfit: tpPercent, // yüzdelik
           ),
         );
       }
+    }
+
+    // Arka plan yürütmede son mumun sinyali kontrol ediliyor; garanti et
+    if (signals.isEmpty ||
+        signals.last.timestamp != candles.last.timestamp.millisecondsSinceEpoch) {
+      signals.add(
+        StrategySignal(
+          timestamp: candles.last.timestamp.millisecondsSinceEpoch,
+          type: 'buy',
+          stopLoss: slPercent,
+          takeProfit: tpPercent,
+        ),
+      );
     }
 
     return signals;

@@ -481,3 +481,4 @@ class _ErrorLogsScreenState extends State<ErrorLogsScreen> {
     }
   }
 }
+

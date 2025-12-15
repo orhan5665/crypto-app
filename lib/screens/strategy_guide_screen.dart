@@ -65,12 +65,14 @@ class _StrategyGuideScreenState extends State<StrategyGuideScreen>
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final colorScheme = theme.colorScheme;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('📚 Rehber'),
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
+        backgroundColor: colorScheme.surfaceContainerHighest,
         bottom: TabBar(
           controller: _tabController,
           tabs: const [
@@ -97,8 +99,8 @@ class _StrategyGuideScreenState extends State<StrategyGuideScreen>
       body: TabBarView(
         controller: _tabController,
         children: [
-          _buildGuideTab('app', _appScrollController, isDark),
-          _buildGuideTab('strategy', _strategyScrollController, isDark),
+          _buildGuideTab('app', _appScrollController, isDark, colorScheme),
+          _buildGuideTab('strategy', _strategyScrollController, isDark, colorScheme),
         ],
       ),
       floatingActionButton: FloatingActionButton(
@@ -124,6 +126,7 @@ class _StrategyGuideScreenState extends State<StrategyGuideScreen>
     String guideType,
     ScrollController scrollController,
     bool isDark,
+    ColorScheme colorScheme,
   ) {
     if (_isLoading[guideType] == true) {
       return const Center(
@@ -178,75 +181,75 @@ class _StrategyGuideScreenState extends State<StrategyGuideScreen>
         h1: TextStyle(
           fontSize: 32,
           fontWeight: FontWeight.bold,
-          color: isDark ? Colors.blue[300] : Colors.blue[700],
+          color: colorScheme.primary,
         ),
         h2: TextStyle(
           fontSize: 28,
           fontWeight: FontWeight.bold,
-          color: isDark ? Colors.blue[400] : Colors.blueAccent,
+          color: colorScheme.primary,
         ),
         h3: TextStyle(
           fontSize: 24,
           fontWeight: FontWeight.w600,
-          color: isDark ? Colors.blue[300] : Colors.blue,
+          color: colorScheme.secondary,
         ),
         h4: TextStyle(
           fontSize: 20,
           fontWeight: FontWeight.w600,
-          color: isDark ? Colors.grey[300] : Colors.black87,
+          color: colorScheme.onSurface,
         ),
         p: TextStyle(
           fontSize: 16,
           height: 1.6,
-          color: isDark ? Colors.grey[200] : Colors.black87,
+          color: colorScheme.onSurface,
         ),
         code: TextStyle(
-          backgroundColor: isDark ? Colors.grey[800] : Colors.grey[200],
-          color: isDark ? Colors.greenAccent[400] : Colors.green[800],
+          backgroundColor: colorScheme.surfaceContainerHighest,
+          color: colorScheme.primary,
           fontFamily: 'monospace',
           fontSize: 14,
         ),
         codeblockDecoration: BoxDecoration(
-          color: isDark ? Colors.grey[900] : Colors.grey[100],
+          color: colorScheme.surfaceContainerHigh,
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
-            color: isDark ? Colors.grey[700]! : Colors.grey[300]!,
+            color: colorScheme.outline.withValues(alpha: 0.5),
           ),
         ),
         codeblockPadding: const EdgeInsets.all(16),
         blockquote: TextStyle(
           fontStyle: FontStyle.italic,
-          color: isDark ? Colors.grey[400] : Colors.grey[600],
+          color: colorScheme.onSurfaceVariant,
         ),
         blockquoteDecoration: BoxDecoration(
-          color: isDark ? Colors.grey[850] : Colors.grey[50],
+          color: colorScheme.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(4),
           border: Border(
             left: BorderSide(
-              color: isDark ? Colors.blue[400]! : Colors.blue,
+              color: colorScheme.primary,
               width: 4,
             ),
           ),
         ),
         tableHead: TextStyle(
           fontWeight: FontWeight.bold,
-          color: isDark ? Colors.blue[300] : Colors.blue[900],
+          color: colorScheme.primary,
         ),
-        tableBody: TextStyle(color: isDark ? Colors.grey[300] : Colors.black87),
+        tableBody: TextStyle(color: colorScheme.onSurface),
         tableBorder: TableBorder.all(
-          color: isDark ? Colors.grey[700]! : Colors.grey[400]!,
+          color: colorScheme.outline.withValues(alpha: 0.3),
           width: 1,
         ),
         tableCellsPadding: const EdgeInsets.all(8),
         listBullet: TextStyle(
           fontSize: 16,
-          color: isDark ? Colors.blue[300] : Colors.blue,
+          color: colorScheme.primary,
         ),
-        checkbox: TextStyle(color: isDark ? Colors.green[300] : Colors.green),
+        checkbox: TextStyle(color: colorScheme.primary),
         horizontalRuleDecoration: BoxDecoration(
           border: Border(
             top: BorderSide(
-              color: isDark ? Colors.grey[700]! : Colors.grey[300]!,
+              color: colorScheme.outline.withValues(alpha: 0.3),
               width: 1,
             ),
           ),

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:crypto_app/watchlist_service.dart';
 import 'package:crypto_app/paper_trading_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:provider/provider.dart';
 import 'package:crypto_app/services/auth_service.dart';
@@ -36,6 +37,7 @@ import 'active_strategies_screen.dart';
 import 'package:crypto_app/services/tutorial_service.dart';
 import 'package:crypto_app/services/tutorial_content.dart';
 import 'package:crypto_app/widgets/tutorial_dialog.dart';
+import 'package:crypto_app/services/risk_agreement_service.dart';
 
 final NotificationService notificationService = NotificationService();
 final WatchlistService watchlistService = WatchlistService();
@@ -61,6 +63,9 @@ final PurchaseService purchaseService = PurchaseService();
 
 // ✅ YENİ: ErrorLogService singleton
 final ErrorLogService errorLogService = ErrorLogService();
+
+// ✅ YENİ: RiskAgreementService singleton
+final RiskAgreementService riskAgreementService = RiskAgreementService();
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -218,8 +223,8 @@ class _StrategyHomePageState extends State<StrategyHomePage>
   void initState() {
     super.initState();
 
-    _checkAndShowGuide();
-    _checkAndShowTutorial(); // YENİ: Tutorial kontrolü
+    _checkAndShowTutorial(); // Tutorial kontrolü
+    _checkAndShowRiskAgreement(); // Risk sözleşmesi kontrolü
     WidgetsBinding.instance.addObserver(this);
     _tabController = TabController(length: 3, vsync: this);
 
@@ -235,6 +240,7 @@ class _StrategyHomePageState extends State<StrategyHomePage>
 
     _initForegroundTask();
     _startChartUpdateTimer();
+    _startBackgroundServiceIfNeeded(); // Arkaplan servisi otomatik başlat
   }
 
   void _onTabChanged() {
@@ -243,9 +249,13 @@ class _StrategyHomePageState extends State<StrategyHomePage>
       // Eğer veri yüklenmemişse veya hata varsa yükle
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
-          final botService = Provider.of<TradingBotService>(context, listen: false);
+          final botService = Provider.of<TradingBotService>(
+            context,
+            listen: false,
+          );
           // Eğer veri yoksa veya yükleniyorsa bekle, yoksa yükle
-          if (!_hasLoadedChartData || (botService.chartData.isEmpty && !botService.isLoadingData)) {
+          if (!_hasLoadedChartData ||
+              (botService.chartData.isEmpty && !botService.isLoadingData)) {
             _loadChartData();
           }
         }
@@ -265,27 +275,27 @@ class _StrategyHomePageState extends State<StrategyHomePage>
     // ✅ TradingBotService'i al ve veri yükleme işlemini başlat (await etmeden)
     if (mounted) {
       final botService = Provider.of<TradingBotService>(context, listen: false);
-      
+
       // Eğer zaten yükleniyorsa, tekrar yükleme
       if (botService.isLoadingData) {
         debugPrint('Chart data is already loading, skipping...');
         return;
       }
-      
+
       // Eğer veri varsa, tekrar yükleme
       if (botService.chartData.isNotEmpty) {
         debugPrint('Chart data already exists, skipping load...');
         _hasLoadedChartData = true;
         return;
       }
-      
+
       // Flag'i set et (ilk yükleme için)
       if (!_hasLoadedChartData) {
         _hasLoadedChartData = true;
       }
-      
+
       debugPrint('🔄 Starting chart data fetch...');
-      
+
       // Async işlemi await etmeden başlat - UI blocklanmasın
       botService.fetchChartData().catchError((error) {
         // Hata durumunda sadece logla, UI'ı blocklama
@@ -296,97 +306,159 @@ class _StrategyHomePageState extends State<StrategyHomePage>
     }
   }
 
-  Future<void> _checkAndShowGuide() async {
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      final hasViewed = await GuideService.hasViewedGuide();
-      final isFirstLaunch = await GuideService.isFirstLaunch();
 
-      if (!hasViewed || isFirstLaunch) {
-        await Future.delayed(const Duration(seconds: 1));
+  // ============================================
+  // RISK AGREEMENT METHODS
+  // ============================================
+
+  Future<void> _checkAndShowRiskAgreement() async {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final isFirstLaunch = await riskAgreementService.isFirstLaunch();
+      final hasAccepted = await riskAgreementService.hasAcceptedRisk();
+
+      // İlk açılış veya risk kabul edilmemişse dialog göster
+      if (isFirstLaunch || !hasAccepted) {
+        await Future.delayed(const Duration(milliseconds: 500));
         if (mounted) {
-          _showGuideDialog();
+          _showRiskAgreementDialog();
         }
       }
     });
   }
 
-  void _showGuideDialog() {
+  void _showRiskAgreementDialog() {
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.menu_book, color: Colors.blue, size: 32),
-            SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                '📚 Strateji Rehberine Hoş Geldiniz!',
-                style: TextStyle(fontSize: 18),
+      builder: (dialogContext) {
+        final navigator = Navigator.of(dialogContext);
+        return AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 32),
+              SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  '⚠️ Risk Uyarısı',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                ),
               ),
-            ),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Smart Adaptive Multi-Regime Strategy kullanımı hakkında kapsamlı rehberi görüntülemek ister misiniz?',
-              style: TextStyle(fontSize: 16),
-            ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.blue.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.blue.withValues(alpha: 0.3)),
-              ),
-              child: const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '✨ Rehber İçeriği:',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  SizedBox(height: 8),
-                  Text('• 4 Piyasa Rejimi Açıklaması'),
-                  Text('• Gelişmiş Özellikler (HTF, Fibonacci, Order Flow)'),
-                  Text('• Parametre Optimizasyonu'),
-                  Text('• Kullanım Senaryoları'),
-                  Text('• Risk Yönetimi İpuçları'),
-                  Text('• Sık Sorulan Sorular'),
-                ],
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () async {
-              final navigator = Navigator.of(context);
-              await GuideService.markGuideAsViewed();
-              if (mounted) {
-                navigator.pop();
-              }
-            },
-            child: const Text('Daha Sonra'),
+            ],
           ),
-          ElevatedButton.icon(
-            onPressed: () async {
-              final navigator = Navigator.of(context);
-              await GuideService.markGuideAsViewed();
-              if (mounted) {
-                navigator.pop();
-                _openGuide();
-              }
-            },
-            icon: const Icon(Icons.book),
-            label: const Text('Rehberi Göster'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.blue,
-              foregroundColor: Colors.white,
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Kripto Para Ticaretinde Riskler',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Bu uygulama kripto para ticareti için bir araçtır. '
+                  'Kullanımınız sırasında aşağıdaki riskleri kabul ettiğinizi onaylıyorsunuz:',
+                  style: TextStyle(fontSize: 14),
+                ),
+                const SizedBox(height: 12),
+                _buildRiskItem('💰 Finansal Risk: Tüm paranızı kaybedebilirsiniz.'),
+                _buildRiskItem('📉 Piyasa Volatilitesi: Fiyatlar çok hızlı değişebilir.'),
+                _buildRiskItem('🔐 Güvenlik Riski: API anahtarlarınızın güvenliğinden siz sorumlusunuz.'),
+                _buildRiskItem('⚡ Teknik Hata: Sistem hataları, bağlantı sorunları oluşabilir.'),
+                _buildRiskItem('📊 Leverage Riski: Kaldıraç kullanımı kayıpları artırabilir.'),
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.red.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.red.withValues(alpha: 0.3)),
+                  ),
+                  child: const Text(
+                    '⚠️ UYARI: Bu uygulamanın kullanımından doğabilecek tüm zararlardan kullanıcı sorumludur. '
+                    'Uygulama geliştiricileri ve dağıtıcıları hiçbir sorumluluk kabul etmemektedir.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.red,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () async {
+                // Kullanıcı reddetti
+                await riskAgreementService.rejectRiskAgreement();
+                await riskAgreementService.markFirstLaunchComplete();
+                // Trading'i kapalı tut
+                if (mounted) {
+                  final binanceService = Provider.of<BinanceFuturesService>(
+                    context,
+                    listen: false,
+                  );
+                  await binanceService.setTradingEnabled(false);
+                  navigator.pop();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        '⚠️ Risk sözleşmesi kabul edilmedi. Trading kapalı kalacak.',
+                      ),
+                      backgroundColor: Colors.orange,
+                      duration: Duration(seconds: 4),
+                    ),
+                  );
+                }
+              },
+              child: const Text('Reddet'),
+            ),
+            ElevatedButton.icon(
+              onPressed: () async {
+                // Kullanıcı kabul etti
+                await riskAgreementService.acceptRiskAgreement();
+                if (mounted) {
+                  navigator.pop();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        '✅ Risk sözleşmesi kabul edildi. Trading ayarlarını etkinleştirebilirsiniz.',
+                      ),
+                      backgroundColor: Colors.green,
+                      duration: Duration(seconds: 3),
+                    ),
+                  );
+                }
+              },
+              icon: const Icon(Icons.check_circle),
+              label: const Text('Kabul Ediyorum'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.green,
+                foregroundColor: Colors.white,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildRiskItem(String text) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.arrow_right, size: 18, color: Colors.orange),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(fontSize: 13),
             ),
           ),
         ],
@@ -394,11 +466,21 @@ class _StrategyHomePageState extends State<StrategyHomePage>
     );
   }
 
-  void _openGuide() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (context) => const StrategyGuideScreen()),
-    );
+  // Arkaplan servisi otomatik başlat
+  Future<void> _startBackgroundServiceIfNeeded() async {
+    // Kısa bir gecikme ile başlat (uygulama başlangıcında)
+    Future.delayed(const Duration(seconds: 2), () async {
+      if (!mounted) return;
+      try {
+        final botService = Provider.of<TradingBotService>(
+          context,
+          listen: false,
+        );
+        await botService.startBackgroundServiceIfNeeded();
+      } catch (e) {
+        debugPrint('Arkaplan servisi başlatılamadı: $e');
+      }
+    });
   }
 
   // ============================================
@@ -605,6 +687,8 @@ class _StrategyHomePageState extends State<StrategyHomePage>
 
   @override
   Widget build(BuildContext context) {
+    const tradingTabIndex = 0; // 0: Trading, 1: Stratejiler, 2: Ayarlar
+
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) async {
@@ -613,7 +697,8 @@ class _StrategyHomePageState extends State<StrategyHomePage>
         final now = DateTime.now();
         const backPressDuration = Duration(seconds: 2);
 
-        if (_tabController.index == 1) {
+        // Sadece Trading tab'indeyken (index 0) çift geri ile çık
+        if (_tabController.index == tradingTabIndex) {
           if (_lastBackPressTime == null ||
               now.difference(_lastBackPressTime!) > backPressDuration) {
             _lastBackPressTime = now;
@@ -630,11 +715,11 @@ class _StrategyHomePageState extends State<StrategyHomePage>
             return;
           }
 
-          if (mounted) {
-            Navigator.of(context).pop();
-          }
+          // Uygulamayı tamamen kapat (ana route olduğumuz için)
+          SystemNavigator.pop();
         } else {
-          _tabController.animateTo(1);
+          // Diğer tüm tablarda önce Trading tab'ına dön
+          _tabController.animateTo(tradingTabIndex);
         }
       },
       child: Scaffold(
@@ -653,6 +738,7 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                   return Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      /*
                       Container(
                         width: 6,
                         height: 6,
@@ -661,15 +747,7 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                           color: isRunning ? Colors.greenAccent : Colors.grey,
                         ),
                       ),
-                      const SizedBox(width: 6),
-                      Text(
-                        isRunning ? 'Aktif' : 'Pasif',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: isRunning ? Colors.greenAccent : Colors.grey,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
+                      */
                     ],
                   );
                 },
@@ -678,30 +756,16 @@ class _StrategyHomePageState extends State<StrategyHomePage>
           ),
           centerTitle: true,
           automaticallyImplyLeading: false,
-          actions: [
-            IconButton(
-              icon: const Icon(Icons.menu_book, color: Colors.blue),
-              tooltip: 'Strateji Rehberi',
-              onPressed: _openGuide,
-            ),
-            const SizedBox.shrink(),
+          actions: const [
+            SizedBox.shrink(),
           ],
           bottom: TabBar(
             controller: _tabController,
             isScrollable: true,
             tabs: const [
-              Tab(
-                icon: Icon(Icons.show_chart),
-                text: 'Trading',
-              ),
-              Tab(
-                icon: Icon(Icons.code),
-                text: 'Stratejiler',
-              ),
-              Tab(
-                icon: Icon(Icons.settings),
-                text: 'Ayarlar',
-              ),
+              Tab(icon: Icon(Icons.show_chart), text: 'Trading'),
+              Tab(icon: Icon(Icons.code), text: 'Stratejiler'),
+              Tab(icon: Icon(Icons.settings), text: 'Ayarlar'),
             ],
           ),
         ),
@@ -828,8 +892,12 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                       print('🔍 [Main] Creating ActiveStrategyConfig:');
                       print('🔍 [Main] Strategy: ${strategy.name}');
                       print('🔍 [Main] Strategy Type: ${strategy.runtimeType}');
-                      print('🔍 [Main] Strategy Code Length: ${strategy.code.length}');
-                      print('🔍 [Main] Current Params: ${botService.currentParamValues}');
+                      print(
+                        '🔍 [Main] Strategy Code Length: ${strategy.code.length}',
+                      );
+                      print(
+                        '🔍 [Main] Current Params: ${botService.currentParamValues}',
+                      );
 
                       final activeStrategy = ActiveStrategyConfig(
                         id: DateTime.now().millisecondsSinceEpoch.toString(),
@@ -837,15 +905,21 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                         name: strategy.name,
                         symbol: botService.currentSymbol,
                         interval: botService.currentInterval,
-                        params: Map<String, dynamic>.from(botService.currentParamValues), // ✅ FIX: Use actual params
+                        params: Map<String, dynamic>.from(
+                          botService.currentParamValues,
+                        ), // ✅ FIX: Use actual params
                         isEnabled: true,
-                        userStrategyCode: strategy is DartStrategy ? strategy.code : null, // ✅ FIX: Save the code
+                        userStrategyCode: strategy is DartStrategy
+                            ? strategy.code
+                            : null, // ✅ FIX: Save the code
                         tradingSettings: TradingSettings.defaults(),
                       );
 
                       print('🔍 [Main] ActiveStrategyConfig created:');
                       print('🔍 [Main] Params saved: ${activeStrategy.params}');
-                      print('🔍 [Main] Code length saved: ${activeStrategy.userStrategyCode?.length ?? 0}');
+                      print(
+                        '🔍 [Main] Code length saved: ${activeStrategy.userStrategyCode?.length ?? 0}',
+                      );
 
                       // Add to active strategies
                       await botService.addActiveStrategy(activeStrategy);
