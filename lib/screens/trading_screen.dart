@@ -50,7 +50,7 @@ class TradingScreen extends StatelessWidget {
     final screenSize = MediaQuery.of(context).size;
     final double chartHeight = screenSize.height * 0.4;
     final double adHeight =
-        (!adService.adsRemoved && adService.tradingBanner != null) ? 60.0 : 0.0;
+        (!adService.adsRemoved && adService.tradingBanner != null && adService.isTradingBannerLoaded) ? 60.0 : 0.0;
 
     return Stack(
       children: [

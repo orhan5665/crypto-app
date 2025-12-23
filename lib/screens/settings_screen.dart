@@ -23,6 +23,7 @@ import 'package:crypto_app/screens/error_logs_screen.dart';
 import 'package:crypto_app/screens/strategy_guide_screen.dart';
 import 'package:crypto_app/services/risk_agreement_service.dart';
 import 'package:crypto_app/main.dart' as main_app;
+import 'package:crypto_app/utils/permission_helper.dart';
 
 /// Settings Screen - Application Settings
 ///
@@ -60,10 +61,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
             errorLogService,
             child,
           ) {
+            // ✅ FIX: Banner height hesapla (yüklenme kontrolü ile)
+            final double adHeight = (!adService.adsRemoved &&
+                                     adService.settingsBanner != null &&
+                                     adService.isSettingsBannerLoaded) ? 60.0 : 0.0;
+
             return SingleChildScrollView(
-              padding: EdgeInsets.symmetric(
-                horizontal: ResponsiveSpacing.horizontalPadding(context),
-                vertical: ResponsiveSpacing.verticalPadding(context),
+              padding: EdgeInsets.only(
+                left: ResponsiveSpacing.horizontalPadding(context),
+                right: ResponsiveSpacing.horizontalPadding(context),
+                top: ResponsiveSpacing.verticalPadding(context),
+                bottom: ResponsiveSpacing.verticalPadding(context) + adHeight, // ✅ FIX: Banner için bottom padding
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -84,8 +92,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   SizedBox(height: ResponsiveSpacing.sectionSpacing(context)),
 
                   // 2.5. Error Logs Section
-                  _buildErrorLogsSection(context),
-
+                  // _buildErrorLogsSection(context),
                   SizedBox(height: ResponsiveSpacing.sectionSpacing(context)),
 
                   // 2.5. Tutorial Reset Section
@@ -122,13 +129,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
                   SizedBox(height: ResponsiveSpacing.sectionSpacing(context)),
 
-                  // 6. Remove Ads Section (if not purchased)
-                  if (!purchaseService.isPurchased)
-                    _buildRemoveAdsSection(context, purchaseService, adService),
+                  // 6. Remove Ads Section
+                  _buildRemoveAdsSection(context, purchaseService, adService),
 
-                  // Banner ad at bottom (if ads not removed)
+                  // Banner ad at bottom (if ads not removed and loaded)
                   if (!adService.adsRemoved &&
-                      adService.settingsBanner != null) ...[
+                      adService.settingsBanner != null &&
+                      adService.isSettingsBannerLoaded) ...[
                     SizedBox(height: ResponsiveSpacing.sectionSpacing(context)),
                     Container(
                       height: 60,
@@ -273,7 +280,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // ============================================
   // ERROR LOGS SECTION
   // ============================================
-
+  /*
   Widget _buildErrorLogsSection(BuildContext context) {
     return Consumer<ErrorLogService>(
       builder: (context, errorLogService, child) {
@@ -363,7 +370,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       },
     );
   }
-
+*/
   // ============================================
   // TUTORIAL RESET SECTION
   // ============================================
@@ -549,6 +556,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
     PurchaseService purchaseService,
     AdService adService,
   ) {
+    // If already purchased, show different UI
+    if (purchaseService.isPurchased) {
+      return Card(
+        color: Colors.green.withValues(alpha: 0.2),
+        child: ListTile(
+          leading: const Icon(
+            Icons.check_circle,
+            color: Colors.green,
+            size: 32,
+          ),
+          title: const Text(
+            'Reklamlar Kaldırıldı',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
+          subtitle: const Text('Tüm reklamlar kalıcı olarak kaldırıldı'),
+          trailing: const Icon(Icons.check, color: Colors.green),
+        ),
+      );
+    }
+
+    // Not purchased - show purchase option
     return Card(
       color: Colors.green.withValues(alpha: 0.1),
       child: ListTile(
@@ -910,17 +938,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     ? (value) async {
                                         // Açılmaya çalışıldığında risk sözleşmesi kontrolü
                                         if (value) {
-                                          final hasAccepted = await main_app.riskAgreementService.hasAcceptedRisk();
+                                          final hasAccepted = await main_app
+                                              .riskAgreementService
+                                              .hasAcceptedRisk();
                                           if (!hasAccepted) {
                                             // Risk sözleşmesi kabul edilmemiş, dialog göster
-                                            final accepted = await _showRiskAgreementDialog(context);
+                                            final accepted =
+                                                await _showRiskAgreementDialog(
+                                                  context,
+                                                );
                                             if (accepted != true) {
                                               // Kullanıcı kabul etmedi, toggle'ı değiştirme
                                               return;
                                             }
                                           }
                                         }
-                                        
+
                                         // Risk kontrolü geçildiyse veya kapatılıyorsa devam et
                                         await binanceService.setTradingEnabled(
                                           value,
@@ -1106,17 +1139,46 @@ class _SettingsScreenState extends State<SettingsScreen> {
       return;
     }
 
-    if (!await FlutterForegroundTask.isIgnoringBatteryOptimizations) {
-      await FlutterForegroundTask.requestIgnoreBatteryOptimization();
+    // Check and request permissions first
+    final hasPermissions = await PermissionHelper.checkAndRequestPermissions(
+      context,
+      showDialogs: true,
+    );
+
+    if (!hasPermissions) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('❌ İzinler verilmeden arkaplan servisi başlatılamaz'),
+            backgroundColor: Colors.red,
+            duration: Duration(seconds: 3),
+          ),
+        );
+      }
+      return;
     }
 
+    // Initialize notification services with permissions
+    await main_app.notificationService.init();
+    await main_app.advancedNotificationService.init();
+
+    // Start foreground service
     await FlutterForegroundTask.startService(
       notificationTitle: 'Trading Bot Aktif',
       notificationText: 'Sinyaller arka planda takip ediliyor...',
       callback: startCallback,
     );
 
-    setState(() {});
+    if (mounted) {
+      setState(() {});
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('✅ Arkaplan servisi başlatıldı'),
+          backgroundColor: Colors.green,
+          duration: Duration(seconds: 2),
+        ),
+      );
+    }
   }
 
   Future<void> _stopForegroundTask() async {
@@ -1156,10 +1218,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               children: [
                 const Text(
                   'Kripto Para Ticaretinde Riskler',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 12),
                 const Text(
@@ -1167,18 +1226,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   style: TextStyle(fontSize: 14),
                 ),
                 const SizedBox(height: 12),
-                _buildRiskItem('💰 Finansal Risk: Tüm paranızı kaybedebilirsiniz.'),
-                _buildRiskItem('📉 Piyasa Volatilitesi: Fiyatlar çok hızlı değişebilir.'),
-                _buildRiskItem('🔐 Güvenlik Riski: API anahtarlarınızın güvenliğinden siz sorumlusunuz.'),
-                _buildRiskItem('⚡ Teknik Hata: Sistem hataları, bağlantı sorunları oluşabilir.'),
-                _buildRiskItem('📊 Leverage Riski: Kaldıraç kullanımı kayıpları artırabilir.'),
+                _buildRiskItem(
+                  '💰 Finansal Risk: Tüm paranızı kaybedebilirsiniz.',
+                ),
+                _buildRiskItem(
+                  '📉 Piyasa Volatilitesi: Fiyatlar çok hızlı değişebilir.',
+                ),
+                _buildRiskItem(
+                  '🔐 Güvenlik Riski: API anahtarlarınızın güvenliğinden siz sorumlusunuz.',
+                ),
+                _buildRiskItem(
+                  '⚡ Teknik Hata: Sistem hataları, bağlantı sorunları oluşabilir.',
+                ),
+                _buildRiskItem(
+                  '📊 Leverage Riski: Kaldıraç kullanımı kayıpları artırabilir.',
+                ),
                 const SizedBox(height: 16),
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: Colors.red.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.red.withValues(alpha: 0.3)),
+                    border: Border.all(
+                      color: Colors.red.withValues(alpha: 0.3),
+                    ),
                   ),
                   child: const Text(
                     '⚠️ UYARI: Bu uygulamanın kullanımından doğabilecek tüm zararlardan kullanıcı sorumludur. '
@@ -1229,12 +1300,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         children: [
           const Icon(Icons.arrow_right, size: 18, color: Colors.orange),
           const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text,
-              style: const TextStyle(fontSize: 13),
-            ),
-          ),
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 13))),
         ],
       ),
     );

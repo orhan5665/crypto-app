@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'package:crypto_app/services/auth_service.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:crypto_app/utils/permission_helper.dart';
 // import 'package:crypto_app/l10n/app_localizations.dart'; // TODO: Generate with flutter gen-l10n
 import 'trading_bot_service.dart';
 import 'models.dart';
@@ -70,6 +71,14 @@ final RiskAgreementService riskAgreementService = RiskAgreementService();
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // Tüm ekran yönlerine izin ver
+  await SystemChrome.setPreferredOrientations([
+    DeviceOrientation.portraitUp,
+    DeviceOrientation.portraitDown,
+    DeviceOrientation.landscapeLeft,
+    DeviceOrientation.landscapeRight,
+  ]);
+
   // Firebase Init
   try {
     await Firebase.initializeApp();
@@ -78,10 +87,11 @@ void main() async {
     debugPrint('⚠️ Firebase initialization error: $e');
   }
 
-  // Notification Services
+  // Notification Services - Initialize without requesting permissions
+  // Permissions will be requested when user starts a strategy or background service
   try {
-    await notificationService.init();
-    await advancedNotificationService.init();
+    await notificationService.initWithoutPermission();
+    await advancedNotificationService.initWithoutPermission();
   } catch (e) {
     debugPrint('⚠️ Notification service error: $e');
   }
@@ -101,6 +111,13 @@ void main() async {
   // Purchase Service
   try {
     await purchaseService.initialize();
+    // ✅ FIX: Purchase tamamlandığında AdService'i güncelle
+    purchaseService.onPurchaseCompleted = (bool purchased) async {
+      if (purchased) {
+        await adService.setAdsRemoved(true);
+        debugPrint('✅ Ads removed via purchase callback');
+      }
+    };
   } catch (e) {
     debugPrint('⚠️ PurchaseService initialization error: $e');
   }
@@ -135,13 +152,22 @@ void main() async {
     debugPrint('⚠️ ErrorLogService initialization error: $e');
   }
 
+  // ✅ FIX: TradingBotService oluştur ve backtest callback'ini bağla
+  final tradingBotService = TradingBotService(strategyManager: strategyManager);
+  tradingBotService.onBacktestCompleted = () async {
+    await adService.showInterstitialAd('backtest_complete');
+  };
+
+  // ✅ FIX: StrategyManager'a strateji kaydetme callback'ini bağla
+  strategyManager.onStrategySaved = () async {
+    await adService.showInterstitialAd('strategy_save');
+  };
+
   runApp(
     MultiProvider(
       providers: [
         ChangeNotifierProvider.value(value: strategyManager),
-        ChangeNotifierProvider(
-          create: (_) => TradingBotService(strategyManager: strategyManager),
-        ),
+        ChangeNotifierProvider.value(value: tradingBotService),
         ChangeNotifierProvider.value(value: strategyStorageService),
         ChangeNotifierProvider.value(value: binanceFuturesService),
         ChangeNotifierProvider.value(value: languageService),
@@ -306,7 +332,6 @@ class _StrategyHomePageState extends State<StrategyHomePage>
     }
   }
 
-
   // ============================================
   // RISK AGREEMENT METHODS
   // ============================================
@@ -352,10 +377,7 @@ class _StrategyHomePageState extends State<StrategyHomePage>
               children: [
                 const Text(
                   'Kripto Para Ticaretinde Riskler',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 12),
                 const Text(
@@ -364,18 +386,28 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                   style: TextStyle(fontSize: 14),
                 ),
                 const SizedBox(height: 12),
-                _buildRiskItem('💰 Finansal Risk: Tüm paranızı kaybedebilirsiniz.'),
-                _buildRiskItem('📉 Piyasa Volatilitesi: Fiyatlar çok hızlı değişebilir.'),
-                _buildRiskItem('🔐 Güvenlik Riski: API anahtarlarınızın güvenliğinden siz sorumlusunuz.'),
-                _buildRiskItem('⚡ Teknik Hata: Sistem hataları, bağlantı sorunları oluşabilir.'),
-                _buildRiskItem('📊 Leverage Riski: Kaldıraç kullanımı kayıpları artırabilir.'),
+                _buildRiskItem('💰 Finansal Risk: Paranızı kaybedebilirsiniz.'),
+                _buildRiskItem(
+                  '📉 Piyasa Volatilitesi: Fiyatlar çok hızlı değişebilir.',
+                ),
+                _buildRiskItem(
+                  '🔐 Güvenlik Riski: API anahtarlarınızın güvenliğinden siz sorumlusunuz.',
+                ),
+                _buildRiskItem(
+                  '⚡ Teknik Hata: Sistem hataları, bağlantı sorunları oluşabilir.',
+                ),
+                _buildRiskItem(
+                  '📊 Leverage Riski: Kaldıraç kullanımı kayıpları artırabilir.',
+                ),
                 const SizedBox(height: 16),
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: Colors.red.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.red.withValues(alpha: 0.3)),
+                    border: Border.all(
+                      color: Colors.red.withValues(alpha: 0.3),
+                    ),
                   ),
                   child: const Text(
                     '⚠️ UYARI: Bu uygulamanın kullanımından doğabilecek tüm zararlardan kullanıcı sorumludur. '
@@ -455,12 +487,7 @@ class _StrategyHomePageState extends State<StrategyHomePage>
         children: [
           const Icon(Icons.arrow_right, size: 18, color: Colors.orange),
           const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text,
-              style: const TextStyle(fontSize: 13),
-            ),
-          ),
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 13))),
         ],
       ),
     );
@@ -469,7 +496,7 @@ class _StrategyHomePageState extends State<StrategyHomePage>
   // Arkaplan servisi otomatik başlat
   Future<void> _startBackgroundServiceIfNeeded() async {
     // Kısa bir gecikme ile başlat (uygulama başlangıcında)
-    Future.delayed(const Duration(seconds: 2), () async {
+    Future.delayed(const Duration(seconds: 3), () async {
       if (!mounted) return;
       try {
         final botService = Provider.of<TradingBotService>(
@@ -756,9 +783,7 @@ class _StrategyHomePageState extends State<StrategyHomePage>
           ),
           centerTitle: true,
           automaticallyImplyLeading: false,
-          actions: const [
-            SizedBox.shrink(),
-          ],
+          actions: const [SizedBox.shrink()],
           bottom: TabBar(
             controller: _tabController,
             isScrollable: true,
@@ -779,6 +804,32 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                   onShowStrategySettings: () =>
                       _showStrategySettingsSheet(context),
                   onRunStrategyInBackground: (TradingBotService botService) async {
+                    // Check and request permissions first
+                    final hasPermissions =
+                        await PermissionHelper.checkAndRequestPermissions(
+                          context,
+                          showDialogs: true,
+                        );
+
+                    if (!hasPermissions) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              '❌ İzinler verilmeden strateji başlatılamaz',
+                            ),
+                            backgroundColor: Colors.red,
+                            duration: Duration(seconds: 3),
+                          ),
+                        );
+                      }
+                      return;
+                    }
+
+                    // Initialize notification services with permissions
+                    await notificationService.init();
+                    await advancedNotificationService.init();
+
                     // Get current strategy
                     final strategyManager = Provider.of<StrategyManager>(
                       context,
@@ -789,12 +840,14 @@ class _StrategyHomePageState extends State<StrategyHomePage>
                     );
 
                     if (strategy == null) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('❌ Strateji bulunamadı'),
-                          backgroundColor: Colors.red,
-                        ),
-                      );
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('❌ Strateji bulunamadı'),
+                            backgroundColor: Colors.red,
+                          ),
+                        );
+                      }
                       return;
                     }
 

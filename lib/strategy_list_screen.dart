@@ -35,26 +35,42 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
       builder: (context, strategyManager, tradingService, adService, child) {
         final strategies = _getFilteredStrategies(strategyManager);
 
-        // ✅ PERFORMANS: shrinkWrap kaldırıldı, Column+Expanded kullanıldı
-        return Column(
+        // ✅ FIX: Banner height hesapla (yüklenme kontrolü ile)
+        final double adHeight = (!adService.adsRemoved &&
+                                 adService.strategyListBanner != null &&
+                                 adService.isStrategyListBannerLoaded) ? 60.0 : 0.0;
+
+        // ✅ FIX: Stack kullanarak banner'ı sabit pozisyonda tut
+        return Stack(
           children: [
-            _buildHeader(strategyManager),
-            _buildFilterBar(strategyManager),
-            Expanded(
-              child: strategies.isEmpty
-                  ? _buildEmptyState()
-                  : _buildStrategyList(
-                      strategies,
-                      strategyManager,
-                      tradingService,
-                    ),
+            Column(
+              children: [
+                _buildHeader(strategyManager),
+                _buildFilterBar(strategyManager),
+                Expanded(
+                  child: strategies.isEmpty
+                      ? _buildEmptyState()
+                      : _buildStrategyList(
+                          strategies,
+                          strategyManager,
+                          tradingService,
+                          adHeight, // ✅ Banner height'ı geç
+                        ),
+                ),
+              ],
             ),
-            if (!adService.adsRemoved && adService.strategyListBanner != null)
-              Container(
-                height: 60,
-                alignment: Alignment.center,
-                color: const Color(0xFF1e222d),
-                child: AdWidget(ad: adService.strategyListBanner!),
+            // ✅ FIX: Banner sabit pozisyonda (ekranın en altında)
+            if (adHeight > 0)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: adHeight,
+                child: Container(
+                  color: const Color(0xFF1e222d),
+                  alignment: Alignment.center,
+                  child: AdWidget(ad: adService.strategyListBanner!),
+                ),
               ),
           ],
         );
@@ -305,6 +321,7 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
     List<IStrategy> strategies,
     StrategyManager strategyManager,
     TradingBotService tradingService,
+    double adHeight, // ✅ FIX: Banner height parametresi eklendi
   ) {
     // ✅ PERFORMANS İYİLEŞTİRME: FutureBuilder'ı liste seviyesinde çağır (her card için değil!)
     return FutureBuilder<List<ActiveStrategyConfig>>(
@@ -313,7 +330,12 @@ class _StrategyListScreenState extends State<StrategyListScreen> {
         final activeStrategies = snapshot.data ?? [];
 
         return ListView.builder(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.only(
+            left: 16,
+            right: 16,
+            top: 16,
+            bottom: adHeight + 16, // ✅ FIX: Banner için bottom padding
+          ),
           itemCount: strategies.length,
           // ✅ PERFORMANS: shrinkWrap ve physics kaldırıldı
           itemBuilder: (context, index) {

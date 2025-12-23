@@ -21,6 +21,9 @@ class StrategyManager extends ChangeNotifier {
   final StrategyStorageService _storage = StrategyStorageService();
   bool _isInitialized = false;
 
+  // ✅ FIX: Strateji kaydedildiğinde interstitial reklam göstermek için callback
+  Function()? onStrategySaved;
+
   // ============================================
   // PUBLIC GETTERS
   // ============================================
@@ -205,6 +208,11 @@ class StrategyManager extends ChangeNotifier {
       // Sadece kullanıcı stratejilerini kaydet
       if (finalStrategy.source == StrategySource.user) {
         await _storage.persistStrategy(finalStrategy);
+
+        // ✅ FIX: Strateji kaydedildi, interstitial reklam göster
+        if (onStrategySaved != null) {
+          onStrategySaved!();
+        }
       }
 
       notifyListeners();
@@ -315,10 +323,7 @@ class StrategyManager extends ChangeNotifier {
         tags: [],
         defaultParams: {},
         code: '''
-// Yeni strateji
-// strategyType: 'ema_crossover'
-// ctx.getInt('shortPeriod', defaultValue: 12)
-// ctx.getInt('longPeriod', defaultValue: 26)
+// You can find example codes in the guide.
 ''',
         createdAt: now,
         updatedAt: now,

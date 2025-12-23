@@ -50,6 +50,9 @@ class TradingBotService with ChangeNotifier {
   // ✅ Test sonuçları: Strateji ID'sine göre backtest sonuçlarını sakla
   final Map<String, StrategyTestResult> _strategyTestResults = {};
 
+  // ✅ FIX: Backtest tamamlandığında interstitial reklam göstermek için callback
+  Function()? onBacktestCompleted;
+
   // ✅ Performans için: Grafikte gösterilecek maksimum mum sayısı
   static const int maxChartCandles = 500;
   // ✅ Her seferinde kaç mum daha yüklenecek
@@ -1668,6 +1671,11 @@ class TradingBotService with ChangeNotifier {
     } finally {
       _isTesting = false;
       notifyListeners();
+
+      // ✅ FIX: Backtest tamamlandı, interstitial reklam göster
+      if (onBacktestCompleted != null) {
+        onBacktestCompleted!();
+      }
     }
   }
 

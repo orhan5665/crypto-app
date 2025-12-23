@@ -19,6 +19,9 @@ class PurchaseService extends ChangeNotifier {
   bool _isLoading = false;
   List<ProductDetails> _products = [];
 
+  // ✅ FIX: Callback for when purchase is completed
+  Function(bool purchased)? onPurchaseCompleted;
+
   // Getters
   bool get isAvailable => _isAvailable;
   bool get isPurchased => _isPurchased;
@@ -177,6 +180,11 @@ class PurchaseService extends ChangeNotifier {
     await prefs.setBool(_purchaseKey, purchased);
 
     notifyListeners();
+
+    // ✅ FIX: Callback çağır
+    if (onPurchaseCompleted != null) {
+      onPurchaseCompleted!(purchased);
+    }
   }
 
   @override
