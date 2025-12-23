@@ -58,6 +58,7 @@ class BackgroundTaskHandler extends TaskHandler {
 
       await _loadBinanceSettings();
       await _loadActiveStrategies();
+      await _loadLastProcessedTimestamps(); // ✅ FIX: Timestamp'leri yükle
 
       // Aktif stratejiler için ilk verileri çek
       await _initializeAllChartData();
@@ -95,6 +96,11 @@ class BackgroundTaskHandler extends TaskHandler {
             print(
               '[BackgroundTask] 🧹 Cleaned up removed strategy: $removedId',
             );
+          }
+
+          // ✅ FIX: Eğer strateji silindiyse timestamp'leri de kaydet
+          if (removedIds.isNotEmpty) {
+            await _saveLastProcessedTimestamps();
           }
 
           // ✅ Kullanılmayan chart data'ları temizle
@@ -403,6 +409,9 @@ class BackgroundTaskHandler extends TaskHandler {
             }
           }
 
+          // ✅ FIX: Timestamp'leri kaydet (servis yeniden başlatıldığında korunması için)
+          await _saveLastProcessedTimestamps();
+
           // Her döngü sonunda genel durumu kaydet
           await _saveStatusInfo();
         } catch (e, stackTrace) {
@@ -496,6 +505,45 @@ class BackgroundTaskHandler extends TaskHandler {
       print('[BackgroundTask] ⚠️ Failed to load active strategies: $e');
       print(stackTrace);
       _activeStrategies = [];
+    }
+  }
+
+  /// ✅ FIX: Son işlenen mum timestamp'lerini yükle
+  Future<void> _loadLastProcessedTimestamps() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final timestampsJson = prefs.getString('last_processed_timestamps');
+
+      if (timestampsJson != null && timestampsJson.isNotEmpty) {
+        final Map<String, dynamic> decoded = jsonDecode(timestampsJson);
+        _lastProcessedCandleTimestamps.clear();
+        decoded.forEach((key, value) {
+          if (value is int) {
+            _lastProcessedCandleTimestamps[key] = value;
+          }
+        });
+        print(
+          '[BackgroundTask] 📋 Loaded ${_lastProcessedCandleTimestamps.length} timestamp entries.',
+        );
+      } else {
+        print('[BackgroundTask] 📋 No saved timestamps found (first run).');
+      }
+    } catch (e, stackTrace) {
+      print('[BackgroundTask] ⚠️ Failed to load timestamps: $e');
+      print(stackTrace);
+    }
+  }
+
+  /// ✅ FIX: Son işlenen mum timestamp'lerini kaydet
+  Future<void> _saveLastProcessedTimestamps() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        'last_processed_timestamps',
+        jsonEncode(_lastProcessedCandleTimestamps),
+      );
+    } catch (e) {
+      print('[BackgroundTask] ⚠️ Failed to save timestamps: $e');
     }
   }
 
@@ -680,6 +728,11 @@ class BackgroundTaskHandler extends TaskHandler {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove('background_status_info_list');
+      // ✅ FIX: Timestamp'leri SADECE servis tamamen durduruluyorsa temizle
+      // Not: Servis yeniden başlatılırken (isRetry=true) timestamp'leri korumak istiyoruz
+      // ama burada isRetry kontrolü yok, çünkü timestamp'ler artık kalıcı olmalı
+      // Sadece kullanıcı servisi manuel olarak durdurduğunda temizlenecek
+      // await prefs.remove('last_processed_timestamps'); // Artık kalıcı olmalı
       print('[BackgroundTask] ✅ Status info cleared and memory cleaned');
     } catch (e) {
       print('[BackgroundTask] ⚠️ Failed to clear status info: $e');
