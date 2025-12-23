@@ -275,30 +275,26 @@ class BackgroundTaskHandler extends TaskHandler {
                   _lastNotificationTimestamps[strategyConfig.id];
 
               // Yeni sinyaller: Son işlenen mumdan sonra gelen sinyalleri filtrele
-              // İlk çalıştırmada (lastProcessedTimestamp == null) startIndex'ten sonra gelen sinyalleri kabul et
+              // İlk çalıştırmada (lastProcessedTimestamp == null) SADECE son 2 mumdan gelen sinyalleri kabul et
               // Sonraki çalıştırmalarda son işlenen mumdan sonra gelen sinyalleri kabul et
-              final startCandleTimestamp = startIndex < chartData.length
-                  ? chartData[startIndex].timestamp.millisecondsSinceEpoch
-                  : null;
-              
-              // Son mumun timestamp'ini de al (sadece en yeni mumlardan sinyal kabul etmek için)
+
+              // ✅ FIX: Son 2 mumun timestamp'ini hesapla (eski sinyalleri önlemek için)
+              final recentCandleThreshold = chartData.length >= 2
+                  ? chartData[chartData.length - 2].timestamp.millisecondsSinceEpoch
+                  : (chartData.isNotEmpty ? chartData.last.timestamp.millisecondsSinceEpoch : 0);
+
               final lastCandleTimestamp = chartData.isNotEmpty
                   ? chartData.last.timestamp.millisecondsSinceEpoch
                   : null;
-              
-              print('[BackgroundTask] 🔍 Filtering signals: startCandleTimestamp=$startCandleTimestamp, lastProcessedTimestamp=$lastProcessedTimestamp, lastCandleTimestamp=$lastCandleTimestamp, total signals=${signals.length}');
 
-              // ✅ FIX: Sinyalleri startCandleTimestamp'ten sonra filtrele
-              // StrategyEngine tüm mumlar üzerinden sinyal ürettiği için,
-              // sadece startIndex'in timestamp'inden sonra gelen sinyalleri kabul edelim
+              print('[BackgroundTask] 🔍 Filtering signals: recentCandleThreshold=$recentCandleThreshold, lastProcessedTimestamp=$lastProcessedTimestamp, lastCandleTimestamp=$lastCandleTimestamp, total signals=${signals.length}');
+
+              // ✅ FIX: Sadece taze (son 2 mum) sinyalleri kabul et
               final newSignals = signals.where((signal) {
                 if (lastProcessedTimestamp == null) {
-                  // İlk çalıştırma: startCandleTimestamp'ten sonra gelen sinyalleri kabul et
-                  // Bu, eski sinyalleri filtreler ve sadece yeni işlenen mumlardan sinyalleri alır
-                  if (startCandleTimestamp != null) {
-                    return signal.timestamp >= startCandleTimestamp;
-                  }
-                  return false;
+                  // İlk çalıştırma: SADECE son 2 mumdan gelen sinyalleri kabul et
+                  // Bu, eski sinyalleri tamamen filtreler ve sadece "taze" sinyalleri bildirir
+                  return signal.timestamp >= recentCandleThreshold;
                 }
                 // Sonraki çalıştırmalar: Son işlenen mumdan sonra gelen sinyalleri kabul et
                 return signal.timestamp > lastProcessedTimestamp;
