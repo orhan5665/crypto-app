@@ -281,22 +281,18 @@ class BackgroundTaskHandler extends TaskHandler {
                   : null;
               
               print('[BackgroundTask] 🔍 Filtering signals: startCandleTimestamp=$startCandleTimestamp, lastProcessedTimestamp=$lastProcessedTimestamp, lastCandleTimestamp=$lastCandleTimestamp, total signals=${signals.length}');
-              
+
+              // ✅ FIX: Sinyalleri startCandleTimestamp'ten sonra filtrele
+              // StrategyEngine tüm mumlar üzerinden sinyal ürettiği için,
+              // sadece startIndex'in timestamp'inden sonra gelen sinyalleri kabul edelim
               final newSignals = signals.where((signal) {
                 if (lastProcessedTimestamp == null) {
-                  // İlk çalıştırma: Sadece son 3 mumdan gelen sinyalleri kabul et
-                  // Bu, çok eski sinyalleri tamamen filtreler
-                  if (lastCandleTimestamp != null && chartData.length >= 3) {
-                    // Son 3 mumun başlangıç timestamp'ini al
-                    final recentStartIndex = chartData.length > 3 ? chartData.length - 3 : 0;
-                    final recentStartTimestamp = chartData[recentStartIndex].timestamp.millisecondsSinceEpoch;
-                    // Sadece son 3 mumdan sinyal kabul et
-                    return signal.timestamp >= recentStartTimestamp && signal.timestamp <= lastCandleTimestamp;
-                  } else if (lastCandleTimestamp != null) {
-                    // Eğer 3'ten az mum varsa, son mumdan sinyal kabul et
-                    return signal.timestamp == lastCandleTimestamp;
+                  // İlk çalıştırma: startCandleTimestamp'ten sonra gelen sinyalleri kabul et
+                  // Bu, eski sinyalleri filtreler ve sadece yeni işlenen mumlardan sinyalleri alır
+                  if (startCandleTimestamp != null) {
+                    return signal.timestamp >= startCandleTimestamp;
                   }
-                  return false; // Güvenli fallback: hiç sinyal kabul etme
+                  return false;
                 }
                 // Sonraki çalıştırmalar: Son işlenen mumdan sonra gelen sinyalleri kabul et
                 return signal.timestamp > lastProcessedTimestamp;
