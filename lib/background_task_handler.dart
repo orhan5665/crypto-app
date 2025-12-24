@@ -275,24 +275,35 @@ class BackgroundTaskHandler extends TaskHandler {
                   _lastNotificationTimestamps[strategyConfig.id];
 
               // Yeni sinyaller: Son işlenen mumdan sonra gelen sinyalleri filtrele
-              // İlk çalıştırmada (lastProcessedTimestamp == null) SADECE son 2 mumdan gelen sinyalleri kabul et
+              // İlk çalıştırmada (lastProcessedTimestamp == null) SADECE son X mumdan gelen sinyalleri kabul et
               // Sonraki çalıştırmalarda son işlenen mumdan sonra gelen sinyalleri kabul et
 
-              // ✅ FIX: Son 2 mumun timestamp'ini hesapla (eski sinyalleri önlemek için)
-              final recentCandleThreshold = chartData.length >= 2
-                  ? chartData[chartData.length - 2].timestamp.millisecondsSinceEpoch
+              // ✅ FIX: Stratejiye göre "taze sinyal" eşiği belirle
+              // Kompleks stratejiler (smart_adaptive, vb.) daha fazla mum gerektirir
+              final int recentCandleCount;
+              if (strategyConfig.strategyType == 'smart_adaptive' ||
+                  strategyConfig.strategyType == 'adaptive_trend' ||
+                  strategyConfig.strategyType == 'scalping_master' ||
+                  strategyConfig.strategyType == 'macd_rsi_adx') {
+                recentCandleCount = 5; // Kompleks stratejiler için son 5 mum
+              } else {
+                recentCandleCount = 2; // Basit stratejiler için son 2 mum
+              }
+
+              final recentCandleThreshold = chartData.length >= recentCandleCount
+                  ? chartData[chartData.length - recentCandleCount].timestamp.millisecondsSinceEpoch
                   : (chartData.isNotEmpty ? chartData.last.timestamp.millisecondsSinceEpoch : 0);
 
               final lastCandleTimestamp = chartData.isNotEmpty
                   ? chartData.last.timestamp.millisecondsSinceEpoch
                   : null;
 
-              print('[BackgroundTask] 🔍 Filtering signals: recentCandleThreshold=$recentCandleThreshold, lastProcessedTimestamp=$lastProcessedTimestamp, lastCandleTimestamp=$lastCandleTimestamp, total signals=${signals.length}');
+              print('[BackgroundTask] 🔍 Filtering signals: recentCandleCount=$recentCandleCount, recentCandleThreshold=$recentCandleThreshold, lastProcessedTimestamp=$lastProcessedTimestamp, lastCandleTimestamp=$lastCandleTimestamp, total signals=${signals.length}');
 
-              // ✅ FIX: Sadece taze (son 2 mum) sinyalleri kabul et
+              // ✅ FIX: Sadece taze (son X mum) sinyalleri kabul et
               final newSignals = signals.where((signal) {
                 if (lastProcessedTimestamp == null) {
-                  // İlk çalıştırma: SADECE son 2 mumdan gelen sinyalleri kabul et
+                  // İlk çalıştırma: SADECE son X mumdan gelen sinyalleri kabul et
                   // Bu, eski sinyalleri tamamen filtreler ve sadece "taze" sinyalleri bildirir
                   return signal.timestamp >= recentCandleThreshold;
                 }
