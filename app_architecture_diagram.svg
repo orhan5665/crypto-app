@@ -1,0 +1,300 @@
+<svg width="1823" height="954" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="grad1" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#1a1a2e;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#16213e;stop-opacity:1" />
+    </linearGradient>
+    <linearGradient id="grad2" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#0f3460;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#16213e;stop-opacity:1" />
+    </linearGradient>
+    <filter id="shadow">
+      <feDropShadow dx="2" dy="2" stdDeviation="3" flood-opacity="0.3"/>
+    </filter>
+  </defs>
+  
+  <!-- Background -->
+  <rect width="1823" height="954" fill="url(#grad1)"/>
+  
+  <!-- Title -->
+  <text x="911" y="40" font-family="Arial, sans-serif" font-size="36" font-weight="bold" fill="#00d4ff" text-anchor="middle">Plus Trade Bot</text>
+  <text x="911" y="65" font-family="Arial, sans-serif" font-size="20" fill="#4ade80" text-anchor="middle">Profesyonel Kripto Trading Stratejisi Geliştirme Platformu</text>
+  
+  <!-- User Layer -->
+  <rect x="50" y="80" width="200" height="120" rx="10" fill="#0f3460" stroke="#00d4ff" stroke-width="2" filter="url(#shadow)"/>
+  <text x="150" y="110" font-family="Arial, sans-serif" font-size="16" font-weight="bold" fill="#00d4ff" text-anchor="middle">Kullanıcı</text>
+  <text x="150" y="135" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">Firebase Auth</text>
+  <text x="150" y="155" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">Google Sign-In</text>
+  <text x="150" y="175" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">Misafir Girişi</text>
+  
+  <!-- Login Screen -->
+  <rect x="300" y="80" width="200" height="120" rx="10" fill="#0f3460" stroke="#00d4ff" stroke-width="2" filter="url(#shadow)"/>
+  <text x="400" y="110" font-family="Arial, sans-serif" font-size="16" font-weight="bold" fill="#00d4ff" text-anchor="middle">Login Screen</text>
+  <text x="400" y="135" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">Kimlik Doğrulama</text>
+  <text x="400" y="155" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">Purchase Kontrolü</text>
+  <text x="400" y="175" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">Ad Durumu</text>
+  
+  <!-- Main App -->
+  <rect x="550" y="80" width="250" height="120" rx="10" fill="#0f3460" stroke="#00d4ff" stroke-width="2" filter="url(#shadow)"/>
+  <text x="675" y="110" font-family="Arial, sans-serif" font-size="16" font-weight="bold" fill="#00d4ff" text-anchor="middle">Ana Uygulama</text>
+  <text x="675" y="135" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">Trading Screen</text>
+  <text x="675" y="155" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">Strategies Screen</text>
+  <text x="675" y="175" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">Settings Screen</text>
+  
+  <!-- Trading Screen -->
+  <rect x="50" y="250" width="220" height="180" rx="10" fill="#1a5490" stroke="#00d4ff" stroke-width="2" filter="url(#shadow)"/>
+  <text x="160" y="280" font-family="Arial, sans-serif" font-size="16" font-weight="bold" fill="#00d4ff" text-anchor="middle">Trading Screen</text>
+  <text x="160" y="305" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📊 Grafik Widget</text>
+  <text x="160" y="325" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📈 Teknik İndikatörler</text>
+  <text x="160" y="345" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">🔔 Sinyal Gösterimi</text>
+  <text x="160" y="365" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">⚙️ Strateji Ayarları</text>
+  <text x="160" y="385" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">🔄 Backtest Başlat</text>
+  <text x="160" y="405" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📱 Paper Trading</text>
+  
+  <!-- Trading Bot Service -->
+  <rect x="320" y="250" width="220" height="180" rx="10" fill="#1a5490" stroke="#00d4ff" stroke-width="2" filter="url(#shadow)"/>
+  <text x="430" y="280" font-family="Arial, sans-serif" font-size="16" font-weight="bold" fill="#00d4ff" text-anchor="middle">TradingBotService</text>
+  <text x="430" y="305" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📡 WebSocket Bağlantısı</text>
+  <text x="430" y="325" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📊 Veri Yönetimi</text>
+  <text x="430" y="345" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">🎯 Strateji Çalıştırma</text>
+  <text x="430" y="365" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📈 Performans Analizi</text>
+  <text x="430" y="385" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">🔄 Backtest Engine</text>
+  <text x="430" y="405" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">💾 State Management</text>
+  
+  <!-- Strategy Engine -->
+  <rect x="590" y="250" width="220" height="180" rx="10" fill="#1a5490" stroke="#00d4ff" stroke-width="2" filter="url(#shadow)"/>
+  <text x="700" y="280" font-family="Arial, sans-serif" font-size="16" font-weight="bold" fill="#00d4ff" text-anchor="middle">Strategy Engine</text>
+  <text x="700" y="305" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">15+ Hazır Strateji</text>
+  <text x="700" y="325" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">DSL Interpreter</text>
+  <text x="700" y="345" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">Dart Stratejileri</text>
+  <text x="700" y="365" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">Sinyal Üretimi</text>
+  <text x="700" y="385" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">Risk Yönetimi</text>
+  <text x="700" y="405" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">TP/SL Hesaplama</text>
+  
+  <!-- Strategy Manager -->
+  <rect x="860" y="250" width="220" height="180" rx="10" fill="#1a5490" stroke="#00d4ff" stroke-width="2" filter="url(#shadow)"/>
+  <text x="970" y="280" font-family="Arial, sans-serif" font-size="16" font-weight="bold" fill="#00d4ff" text-anchor="middle">Strategy Manager</text>
+  <text x="970" y="305" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📝 Strateji Oluşturma</text>
+  <text x="970" y="325" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">💾 Strateji Kaydetme</text>
+  <text x="970" y="345" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📋 Strateji Listesi</text>
+  <text x="970" y="365" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">🔧 Parametre Yönetimi</text>
+  <text x="970" y="385" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">🤖 AI Optimizasyonu</text>
+  <text x="970" y="405" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📊 Performans Takibi</text>
+  
+  <!-- Binance API -->
+  <rect x="1130" y="250" width="220" height="180" rx="10" fill="#2d5a3d" stroke="#4ade80" stroke-width="2" filter="url(#shadow)"/>
+  <text x="1240" y="280" font-family="Arial, sans-serif" font-size="16" font-weight="bold" fill="#4ade80" text-anchor="middle">Binance API</text>
+  <text x="1240" y="305" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">🌐 REST API</text>
+  <text x="1240" y="325" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📡 WebSocket Stream</text>
+  <text x="1240" y="345" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📊 Kline Verileri</text>
+  <text x="1240" y="365" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">💰 Order Book</text>
+  <text x="1240" y="385" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">⚡ Futures Trading</text>
+  <text x="1240" y="405" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">🔐 API Key Yönetimi</text>
+  
+  <!-- Background Service -->
+  <rect x="50" y="480" width="220" height="180" rx="10" fill="#5a2d3d" stroke="#ff6b9d" stroke-width="2" filter="url(#shadow)"/>
+  <text x="160" y="510" font-family="Arial, sans-serif" font-size="16" font-weight="bold" fill="#ff6b9d" text-anchor="middle">Background Service</text>
+  <text x="160" y="535" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">🔄 7/24 Çalışma</text>
+  <text x="160" y="555" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📊 Veri Toplama</text>
+  <text x="160" y="575" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">🎯 Strateji İzleme</text>
+  <text x="160" y="595" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">🔔 Sinyal Tespiti</text>
+  <text x="160" y="615" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📱 Bildirim Gönderme</text>
+  <text x="160" y="635" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">🛡️ Watchdog Timer</text>
+  
+  <!-- Paper Trading -->
+  <rect x="320" y="480" width="220" height="180" rx="10" fill="#3d5a2d" stroke="#9dff6b" stroke-width="2" filter="url(#shadow)"/>
+  <text x="430" y="510" font-family="Arial, sans-serif" font-size="16" font-weight="bold" fill="#9dff6b" text-anchor="middle">Paper Trading</text>
+  <text x="430" y="535" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">💰 Sanal Bakiye</text>
+  <text x="430" y="555" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📊 Pozisyon Takibi</text>
+  <text x="430" y="575" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📈 Trade Geçmişi</text>
+  <text x="430" y="595" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">💹 P&L Hesaplama</text>
+  <text x="430" y="615" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📋 Rapor Oluşturma</text>
+  <text x="430" y="635" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">🔄 Gerçek Zamanlı</text>
+  
+  <!-- Binance Futures -->
+  <rect x="590" y="480" width="220" height="180" rx="10" fill="#3d5a2d" stroke="#9dff6b" stroke-width="2" filter="url(#shadow)"/>
+  <text x="700" y="510" font-family="Arial, sans-serif" font-size="16" font-weight="bold" fill="#9dff6b" text-anchor="middle">Binance Futures</text>
+  <text x="700" y="535" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">⚡ Gerçek Trading</text>
+  <text x="700" y="555" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">🔐 API Key Gerekli</text>
+  <text x="700" y="575" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📊 Pozisyon Yönetimi</text>
+  <text x="700" y="595" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">🛡️ Risk Kontrolü</text>
+  <text x="700" y="615" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">💰 Gerçek Para</text>
+  <text x="700" y="635" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📈 Trade Execution</text>
+  
+  <!-- Notification Service -->
+  <rect x="860" y="480" width="220" height="180" rx="10" fill="#5a2d3d" stroke="#ff6b9d" stroke-width="2" filter="url(#shadow)"/>
+  <text x="970" y="510" font-family="Arial, sans-serif" font-size="16" font-weight="bold" fill="#ff6b9d" text-anchor="middle">Notification Service</text>
+  <text x="970" y="535" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">🔔 Sinyal Bildirimleri</text>
+  <text x="970" y="555" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📱 Push Notifications</text>
+  <text x="970" y="575" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">⚠️ Hata Bildirimleri</text>
+  <text x="970" y="595" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">✅ Başarı Bildirimleri</text>
+  <text x="970" y="615" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">🔄 Arka Plan Bildirimleri</text>
+  <text x="970" y="635" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📊 Öncelik Yönetimi</text>
+  
+  <!-- Ad Service -->
+  <rect x="1130" y="480" width="220" height="180" rx="10" fill="#5a4d2d" stroke="#ffd46b" stroke-width="2" filter="url(#shadow)"/>
+  <text x="1240" y="510" font-family="Arial, sans-serif" font-size="16" font-weight="bold" fill="#ffd46b" text-anchor="middle">Ad Service</text>
+  <text x="1240" y="535" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📢 AdMob Entegrasyonu</text>
+  <text x="1240" y="555" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">🖼️ Banner Reklamlar</text>
+  <text x="1240" y="575" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📺 Interstitial Reklamlar</text>
+  <text x="1240" y="595" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">💰 Purchase Kontrolü</text>
+  <text x="1240" y="615" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">🔄 Retry Mekanizması</text>
+  <text x="1240" y="635" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📊 Frekans Yönetimi</text>
+  
+  <!-- Storage Layer -->
+  <rect x="50" y="710" width="220" height="180" rx="10" fill="#3d3d5a" stroke="#9d9dff" stroke-width="2" filter="url(#shadow)"/>
+  <text x="160" y="740" font-family="Arial, sans-serif" font-size="16" font-weight="bold" fill="#9d9dff" text-anchor="middle">Storage Layer</text>
+  <text x="160" y="765" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">💾 SharedPreferences</text>
+  <text x="160" y="785" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📝 Strateji Kayıtları</text>
+  <text x="160" y="805" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">👤 Kullanıcı Verileri</text>
+  <text x="160" y="825" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">⚙️ Ayarlar</text>
+  <text x="160" y="845" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📊 Trade Geçmişi</text>
+  <text x="160" y="865" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">🔐 Güvenli Depolama</text>
+  
+  <!-- AI Optimizer -->
+  <rect x="320" y="710" width="220" height="180" rx="10" fill="#5a3d5a" stroke="#ff9dff" stroke-width="2" filter="url(#shadow)"/>
+  <text x="430" y="740" font-family="Arial, sans-serif" font-size="16" font-weight="bold" fill="#ff9dff" text-anchor="middle">AI Optimizer</text>
+  <text x="430" y="765" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">🤖 Parametre Optimizasyonu</text>
+  <text x="430" y="785" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📊 Grid Search</text>
+  <text x="430" y="805" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">🎯 En İyi Parametreler</text>
+  <text x="430" y="825" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📈 Performans Analizi</text>
+  <text x="430" y="845" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">⚡ Hızlı Hesaplama</text>
+  <text x="430" y="865" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">🔄 Otomatik Test</text>
+  
+  <!-- Performance Analyzer -->
+  <rect x="590" y="710" width="220" height="180" rx="10" fill="#3d5a5a" stroke="#9dffff" stroke-width="2" filter="url(#shadow)"/>
+  <text x="700" y="740" font-family="Arial, sans-serif" font-size="16" font-weight="bold" fill="#9dffff" text-anchor="middle">Performance Analyzer</text>
+  <text x="700" y="765" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📊 Win Rate Hesaplama</text>
+  <text x="700" y="785" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📈 Sharpe Ratio</text>
+  <text x="700" y="805" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📉 Drawdown Analizi</text>
+  <text x="700" y="825" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">💰 Profit Factor</text>
+  <text x="700" y="845" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📋 Detaylı Raporlar</text>
+  <text x="700" y="865" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📊 Grafik Görselleştirme</text>
+  
+  <!-- Risk Manager -->
+  <rect x="860" y="710" width="220" height="180" rx="10" fill="#5a3d3d" stroke="#ff9d9d" stroke-width="2" filter="url(#shadow)"/>
+  <text x="970" y="740" font-family="Arial, sans-serif" font-size="16" font-weight="bold" fill="#ff9d9d" text-anchor="middle">Risk Manager</text>
+  <text x="970" y="765" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">🛡️ Pozisyon Boyutlandırma</text>
+  <text x="970" y="785" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📊 Risk Hesaplama</text>
+  <text x="970" y="805" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">🎯 Take Profit</text>
+  <text x="970" y="825" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">🛑 Stop Loss</text>
+  <text x="970" y="845" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">📈 Portföy Yönetimi</text>
+  <text x="970" y="865" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">⚠️ Risk Limitleri</text>
+  
+  <!-- Purchase Service -->
+  <rect x="1130" y="710" width="220" height="180" rx="10" fill="#5a4d2d" stroke="#ffd46b" stroke-width="2" filter="url(#shadow)"/>
+  <text x="1240" y="740" font-family="Arial, sans-serif" font-size="16" font-weight="bold" fill="#ffd46b" text-anchor="middle">Purchase Service</text>
+  <text x="1240" y="765" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">💰 In-App Purchase</text>
+  <text x="1240" y="785" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">🛒 Reklam Kaldırma</text>
+  <text x="1240" y="805" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">👤 Kullanıcı Bazlı</text>
+  <text x="1240" y="825" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">🔄 Restore Purchases</text>
+  <text x="1240" y="845" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">✅ Google Play Entegrasyonu</text>
+  <text x="1240" y="865" font-family="Arial, sans-serif" font-size="12" fill="#ffffff" text-anchor="middle">💾 Durum Yönetimi</text>
+  
+  <!-- Arrows - User to Login -->
+  <path d="M 250 140 L 300 140" stroke="#00d4ff" stroke-width="2" fill="none" marker-end="url(#arrowhead)"/>
+  
+  <!-- Arrows - Login to Main App -->
+  <path d="M 500 140 L 550 140" stroke="#00d4ff" stroke-width="2" fill="none" marker-end="url(#arrowhead)"/>
+  
+  <!-- Arrows - Main App to Trading Screen -->
+  <path d="M 675 200 L 675 250 L 160 250" stroke="#00d4ff" stroke-width="2" fill="none" marker-end="url(#arrowhead)"/>
+  
+  <!-- Arrows - Trading Screen to TradingBotService -->
+  <path d="M 270 340 L 320 340" stroke="#00d4ff" stroke-width="2" fill="none" marker-end="url(#arrowhead)"/>
+  
+  <!-- Arrows - TradingBotService to Strategy Engine -->
+  <path d="M 540 340 L 590 340" stroke="#00d4ff" stroke-width="2" fill="none" marker-end="url(#arrowhead)"/>
+  
+  <!-- Arrows - Strategy Engine to Strategy Manager -->
+  <path d="M 810 340 L 860 340" stroke="#00d4ff" stroke-width="2" fill="none" marker-end="url(#arrowhead)"/>
+  
+  <!-- Arrows - TradingBotService to Binance API -->
+  <path d="M 430 430 L 430 480 L 1240 480 L 1240 430" stroke="#4ade80" stroke-width="2" fill="none" marker-end="url(#arrowhead)"/>
+  
+  <!-- Arrows - Background Service to Notification -->
+  <path d="M 270 570 L 860 570" stroke="#ff6b9d" stroke-width="2" fill="none" marker-end="url(#arrowhead)"/>
+  
+  <!-- Arrows - TradingBotService to Paper Trading -->
+  <path d="M 430 430 L 430 480" stroke="#9dff6b" stroke-width="2" fill="none" marker-end="url(#arrowhead)"/>
+  
+  <!-- Arrows - Strategy Engine to Binance Futures -->
+  <path d="M 700 430 L 700 480" stroke="#9dff6b" stroke-width="2" fill="none" marker-end="url(#arrowhead)"/>
+  
+  <!-- Arrows - TradingBotService to Performance Analyzer -->
+  <path d="M 430 430 L 430 710 L 700 710" stroke="#9dffff" stroke-width="2" fill="none" marker-end="url(#arrowhead)"/>
+  
+  <!-- Arrows - Strategy Engine to Risk Manager -->
+  <path d="M 700 430 L 700 710 L 970 710" stroke="#ff9d9d" stroke-width="2" fill="none" marker-end="url(#arrowhead)"/>
+  
+  <!-- Arrows - Strategy Manager to AI Optimizer -->
+  <path d="M 970 430 L 970 710 L 430 710" stroke="#ff9dff" stroke-width="2" fill="none" marker-end="url(#arrowhead)"/>
+  
+  <!-- Arrows - Login to Purchase Service -->
+  <path d="M 400 200 L 400 710 L 1240 710" stroke="#ffd46b" stroke-width="2" fill="none" marker-end="url(#arrowhead)"/>
+  
+  <!-- Arrows - Main App to Ad Service -->
+  <path d="M 800 200 L 800 480 L 1240 480" stroke="#ffd46b" stroke-width="2" fill="none" marker-end="url(#arrowhead)"/>
+  
+  <!-- Arrows - All to Storage -->
+  <path d="M 160 480 L 160 710" stroke="#9d9dff" stroke-width="2" fill="none" stroke-dasharray="5,5"/>
+  <path d="M 430 660 L 430 710" stroke="#9d9dff" stroke-width="2" fill="none" stroke-dasharray="5,5"/>
+  <path d="M 700 660 L 700 710" stroke="#9d9dff" stroke-width="2" fill="none" stroke-dasharray="5,5"/>
+  <path d="M 970 660 L 970 710" stroke="#9d9dff" stroke-width="2" fill="none" stroke-dasharray="5,5"/>
+  <path d="M 1240 660 L 1240 710" stroke="#9d9dff" stroke-width="2" fill="none" stroke-dasharray="5,5"/>
+  
+  <!-- Arrow marker definition -->
+  <defs>
+    <marker id="arrowhead" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+      <polygon points="0 0, 10 3, 0 6" fill="#00d4ff" />
+    </marker>
+  </defs>
+  
+  <!-- Legend -->
+  <rect x="1400" y="250" width="380" height="640" rx="10" fill="#1a1a2e" stroke="#00d4ff" stroke-width="2" opacity="0.9"/>
+  <text x="1590" y="280" font-family="Arial, sans-serif" font-size="18" font-weight="bold" fill="#00d4ff" text-anchor="middle">Açıklama</text>
+  
+  <text x="1420" y="310" font-family="Arial, sans-serif" font-size="14" fill="#00d4ff">Veri Akışı:</text>
+  <line x1="1420" y1="325" x2="1520" y2="325" stroke="#00d4ff" stroke-width="2" marker-end="url(#arrowhead)"/>
+  <text x="1530" y="330" font-family="Arial, sans-serif" font-size="12" fill="#ffffff">Ana Akış</text>
+  
+  <text x="1420" y="360" font-family="Arial, sans-serif" font-size="14" fill="#4ade80">Binance Bağlantısı:</text>
+  <line x1="1420" y1="375" x2="1520" y2="375" stroke="#4ade80" stroke-width="2" marker-end="url(#arrowhead)"/>
+  <text x="1530" y="380" font-family="Arial, sans-serif" font-size="12" fill="#ffffff">API/WebSocket</text>
+  
+  <text x="1420" y="410" font-family="Arial, sans-serif" font-size="14" fill="#ff6b9d">Bildirim Akışı:</text>
+  <line x1="1420" y1="425" x2="1520" y2="425" stroke="#ff6b9d" stroke-width="2" marker-end="url(#arrowhead)"/>
+  <text x="1530" y="430" font-family="Arial, sans-serif" font-size="12" fill="#ffffff">Notification</text>
+  
+  <text x="1420" y="460" font-family="Arial, sans-serif" font-size="14" fill="#9dff6b">Trading Akışı:</text>
+  <line x1="1420" y1="475" x2="1520" y2="475" stroke="#9dff6b" stroke-width="2" marker-end="url(#arrowhead)"/>
+  <text x="1530" y="480" font-family="Arial, sans-serif" font-size="12" fill="#ffffff">Paper/Real</text>
+  
+  <text x="1420" y="510" font-family="Arial, sans-serif" font-size="14" fill="#9dffff">Analiz Akışı:</text>
+  <line x1="1420" y1="525" x2="1520" y2="525" stroke="#9dffff" stroke-width="2" marker-end="url(#arrowhead)"/>
+  <text x="1530" y="530" font-family="Arial, sans-serif" font-size="12" fill="#ffffff">Performance</text>
+  
+  <text x="1420" y="560" font-family="Arial, sans-serif" font-size="14" fill="#ff9dff">Optimizasyon:</text>
+  <line x1="1420" y1="575" x2="1520" y2="575" stroke="#ff9dff" stroke-width="2" marker-end="url(#arrowhead)"/>
+  <text x="1530" y="580" font-family="Arial, sans-serif" font-size="12" fill="#ffffff">AI Optimizer</text>
+  
+  <text x="1420" y="610" font-family="Arial, sans-serif" font-size="14" fill="#ffd46b">Monetizasyon:</text>
+  <line x1="1420" y1="625" x2="1520" y2="625" stroke="#ffd46b" stroke-width="2" marker-end="url(#arrowhead)"/>
+  <text x="1530" y="630" font-family="Arial, sans-serif" font-size="12" fill="#ffffff">Ads/Purchase</text>
+  
+  <text x="1420" y="660" font-family="Arial, sans-serif" font-size="14" fill="#9d9dff">Depolama:</text>
+  <line x1="1420" y1="675" x2="1520" y2="675" stroke="#9d9dff" stroke-width="2" stroke-dasharray="5,5"/>
+  <text x="1530" y="680" font-family="Arial, sans-serif" font-size="12" fill="#ffffff">Storage</text>
+  
+  <text x="1420" y="710" font-family="Arial, sans-serif" font-size="14" fill="#ff9d9d">Risk Yönetimi:</text>
+  <line x1="1420" y1="725" x2="1520" y2="725" stroke="#ff9d9d" stroke-width="2" marker-end="url(#arrowhead)"/>
+  <text x="1530" y="730" font-family="Arial, sans-serif" font-size="12" fill="#ffffff">Risk Control</text>
+  
+  <text x="1420" y="760" font-family="Arial, sans-serif" font-size="12" fill="#ffffff">📊 = Veri İşleme</text>
+  <text x="1420" y="785" font-family="Arial, sans-serif" font-size="12" fill="#ffffff">🔔 = Bildirim</text>
+  <text x="1420" y="810" font-family="Arial, sans-serif" font-size="12" fill="#ffffff">💰 = Finansal İşlem</text>
+  <text x="1420" y="835" font-family="Arial, sans-serif" font-size="12" fill="#ffffff">🤖 = AI/ML</text>
+  <text x="1420" y="860" font-family="Arial, sans-serif" font-size="12" fill="#ffffff">🛡️ = Güvenlik/Risk</text>
+  
+</svg>
+
