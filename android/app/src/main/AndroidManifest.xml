@@ -7,6 +7,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
     <!--  Cihaz yeniden başladığında hizmeti başlatmak için (opsiyonel ama önerilir)  -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+
+    <!--  Pil optimizasyon muafiyeti için gerekli izin  -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
     <application
         android:label="Plus Trade Bot"
         android:name="${applicationName}"
@@ -19,7 +22,8 @@
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:hardwareAccelerated="true"
-            android:windowSoftInputMode="adjustResize">
+            android:windowSoftInputMode="adjustResize"
+            android:screenOrientation="portrait">
             <!-- Specifies an Android theme to apply to this Activity as soon as
                  the Android process has started. This theme is visible to the user
                  while the Flutter UI initializes. After that, this theme continues
@@ -55,12 +59,12 @@
             android:value="2" />
         
         <!-- AdMob App ID -->
-        <!-- TODO: Replace with real AdMob App ID before production release -->
-        <!-- Test ID: ca-app-pub-3940256099942544~3347511713 -->
-        <!-- Real ID: Get from https://apps.admob.com/ -->
+        <!-- Production App ID from AdMob Console -->
+        <!-- Format: ca-app-pub-XXXXXXXX~YYYYYYYYYY -->
+        <!-- Get your App ID from: https://apps.admob.com/ > Apps > Your App > App settings -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-3940256099942544~3347511713"/>
+            android:value="ca-app-pub-3734965938539290~8282304291"/>
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

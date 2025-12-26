@@ -11,6 +11,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:convert/convert.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'services/api_service_factory.dart';
 
 @pragma('vm:entry-point')
 void startCallback() {
@@ -21,7 +22,10 @@ void startCallback() {
 class BackgroundTaskHandler extends TaskHandler {
   NotificationService? _notificationService;
   Timer? _timer;
+  Timer? _watchdogTimer; // 🆕 Servis sağlık kontrolü
   bool _isInitialized = false;
+  DateTime? _lastActivityTime; // 🆕 Son aktivite zamanı
+  int _consecutiveErrors = 0; // 🆕 Ardışık hata sayacı
 
   // ✅ YENİ: Çoklu strateji yönetimi
   List<ActiveStrategyConfig> _activeStrategies = [];
@@ -52,20 +56,99 @@ class BackgroundTaskHandler extends TaskHandler {
     print('[BackgroundTask] 🚀 Starting at ${timestamp.toIso8601String()}');
 
     try {
-      _notificationService = NotificationService();
-      await _notificationService!.initForBackground();
-      print('[BackgroundTask] ✅ Notification service initialized');
+      // Notification service (critical olmayan, hata olursa devam et)
+      try {
+        _notificationService = NotificationService();
+        await _notificationService!.initForBackground();
+        print('[BackgroundTask] ✅ Notification service initialized');
+      } catch (e, stackTrace) {
+        print('[BackgroundTask] ⚠️ Notification service failed: $e');
+        ErrorHandler.logError(
+          'Notification service initialization failed',
+          source: 'BackgroundTask.onStart',
+          error: e,
+          stackTrace: stackTrace,
+        );
+        // Notification olmadan devam et (kritik değil)
+        _notificationService = null;
+      }
 
-      await _loadBinanceSettings();
-      await _loadActiveStrategies();
-      await _loadLastProcessedTimestamps(); // ✅ FIX: Timestamp'leri yükle
+      // Binance settings (critical olmayan)
+      try {
+        await _loadBinanceSettings();
+      } catch (e, stackTrace) {
+        print('[BackgroundTask] ⚠️ Binance settings load failed: $e');
+        ErrorHandler.logError(
+          'Binance settings load failed',
+          source: 'BackgroundTask.onStart',
+          error: e,
+          stackTrace: stackTrace,
+        );
+        // Varsayılan ayarlarla devam et
+      }
 
-      // Aktif stratejiler için ilk verileri çek
-      await _initializeAllChartData();
+      // Active strategies (önemli ama kritik değil)
+      try {
+        await _loadActiveStrategies();
+        if (_activeStrategies.isEmpty) {
+          print('[BackgroundTask] ⚠️ No active strategies, service will wait');
+        }
+      } catch (e, stackTrace) {
+        print('[BackgroundTask] ❌ Failed to load strategies: $e');
+        ErrorHandler.logError(
+          'Active strategies load failed',
+          source: 'BackgroundTask.onStart',
+          error: e,
+          stackTrace: stackTrace,
+        );
+        _activeStrategies = [];
+      }
 
-      await _saveStatusInfo();
+      // Last processed timestamps
+      try {
+        await _loadLastProcessedTimestamps();
+      } catch (e, stackTrace) {
+        print('[BackgroundTask] ⚠️ Failed to load timestamps: $e');
+        ErrorHandler.logError(
+          'Timestamps load failed',
+          source: 'BackgroundTask.onStart',
+          error: e,
+          stackTrace: stackTrace,
+        );
+        _lastProcessedCandleTimestamps.clear();
+      }
+
+      // Chart data initialization
+      try {
+        await _initializeAllChartData();
+      } catch (e, stackTrace) {
+        print('[BackgroundTask] ⚠️ Chart data init failed: $e');
+        ErrorHandler.logError(
+          'Chart data initialization failed',
+          source: 'BackgroundTask.onStart',
+          error: e,
+          stackTrace: stackTrace,
+        );
+        // İlk iterasyonda tekrar denenecek
+      }
+
+      // Status info
+      try {
+        await _saveStatusInfo();
+      } catch (e) {
+        print('[BackgroundTask] ⚠️ Status save failed: $e');
+        // Kritik değil, devam et
+      }
 
       _isInitialized = true;
+      _lastActivityTime = DateTime.now(); // 🆕 İlk aktivite zamanı
+      print('[BackgroundTask] ✅ Service initialized successfully');
+
+      // 🆕 Watchdog timer - Her 60 saniyede servis sağlığını kontrol et
+      _watchdogTimer = Timer.periodic(const Duration(seconds: 60), (timer) async {
+        _checkServiceHealth();
+      });
+      print('[BackgroundTask] 🐕 Watchdog timer started (60s interval)');
 
       // Periyodik kontrol - 30 saniye
       _timer = Timer.periodic(const Duration(seconds: 30), (timer) async {
@@ -74,11 +157,16 @@ class BackgroundTaskHandler extends TaskHandler {
           return;
         }
 
+        // 🆕 Aktivite zamanını güncelle
+        _lastActivityTime = DateTime.now();
+
         print(
           '[BackgroundTask] 🔍 Checking for signals for ${_activeStrategies.length} strategies...',
         );
 
         try {
+          // 🆕 Başarılı işlem - hata sayacını sıfırla
+          _consecutiveErrors = 0;
           // ✅ Eski strateji ID'lerini kaydet (temizleme için)
           final oldStrategyIds = _activeStrategies.map((s) => s.id).toSet();
 
@@ -134,11 +222,18 @@ class BackgroundTaskHandler extends TaskHandler {
             final dataKey =
                 '${strategyConfig.symbol}-${strategyConfig.interval}';
 
-            // Mum verilerini güncelle
-            await _fetchLatestCandles(
+            // Mum verilerini güncelle (safe wrapper ile)
+            final fetchSuccess = await _fetchLatestCandlesSafe(
               strategyConfig.symbol,
               strategyConfig.interval,
             );
+
+            if (!fetchSuccess) {
+              print(
+                '[BackgroundTask] ⚠️ Failed to fetch candles for $dataKey, skipping strategy',
+              );
+              continue; // Bu stratejiyi atla, bir sonraki iterasyonda tekrar dene
+            }
 
             final chartData = _chartDataMap[dataKey];
             if (chartData == null || chartData.isEmpty) {
@@ -147,13 +242,17 @@ class BackgroundTaskHandler extends TaskHandler {
             }
 
             // Stratejiyi çalıştır
-            print('[Background] 🔍 Strategy Type: ${strategyConfig.strategyType}');
+            print(
+              '[Background] 🔍 Strategy Type: ${strategyConfig.strategyType}',
+            );
             print('[Background] 🔍 Parameters: ${strategyConfig.params}');
-            print('[Background] 🔍 User Code Length: ${strategyConfig.userStrategyCode?.length ?? 0}');
+            print(
+              '[Background] 🔍 User Code Length: ${strategyConfig.userStrategyCode?.length ?? 0}',
+            );
             if (strategyConfig.userStrategyCode != null) {
               final codePreview = strategyConfig.userStrategyCode!.length > 100
-                ? strategyConfig.userStrategyCode!.substring(0, 100) + '...'
-                : strategyConfig.userStrategyCode!;
+                  ? strategyConfig.userStrategyCode!.substring(0, 100) + '...'
+                  : strategyConfig.userStrategyCode!;
               print('[Background] 🔍 User Code Preview: $codePreview');
             }
 
@@ -165,7 +264,8 @@ class BackgroundTaskHandler extends TaskHandler {
 
             // 🔧 FIX: Strateji tipine göre gerekli veri miktarını belirle
             // Karmaşık stratejiler (smart_adaptive, adaptive_trend) daha fazla veri gerektirir
-            int requiredDataPoints = 200; // Varsayılan (indikatör hesaplamaları için yeterli buffer)
+            int requiredDataPoints =
+                200; // Varsayılan (indikatör hesaplamaları için yeterli buffer)
 
             if (strategyConfig.strategyType == 'smart_adaptive' ||
                 strategyConfig.strategyType == 'adaptive_trend' ||
@@ -180,51 +280,55 @@ class BackgroundTaskHandler extends TaskHandler {
                 strategyConfig.strategyType == 'test_price_change' ||
                 strategyConfig.strategyType == 'test_every_candle') {
               // Test stratejileri için minimum veri (EMA için longPeriod + buffer)
-              final longPeriod = (strategyConfig.params['longPeriod'] as int?) ?? 7;
-              requiredDataPoints = (longPeriod * 3).clamp(50, 200); // EMA hesaplaması için yeterli
+              final longPeriod =
+                  (strategyConfig.params['longPeriod'] as int?) ?? 7;
+              requiredDataPoints = (longPeriod * 3).clamp(
+                50,
+                200,
+              ); // EMA hesaplaması için yeterli
             }
 
-            int startIndex = 0;
+            // ✅ FIX: Yeterli veri yoksa bu stratejiyi atla
+            if (chartData.length < requiredDataPoints) {
+              print(
+                '[BackgroundTask] ⚠️ Yetersiz veri: ${chartData.length} < $requiredDataPoints (${strategyConfig.name}), atlanıyor',
+              );
+              continue;
+            }
+
+            // ✅ BASIT YAKLAŞIM: Tüm veriyi gönder, strateji kendi içinde filtreleme yapsın
+            // İlk çalıştırma kontrolü sadece son mum timestamp'i için
             final lastProcessedTimestamp =
                 _lastProcessedCandleTimestamps[strategyConfig.id];
+
             if (lastProcessedTimestamp != null) {
-              final lastIndex = chartData.indexWhere(
-                (c) =>
-                    c.timestamp.millisecondsSinceEpoch ==
-                    lastProcessedTimestamp,
-              );
-              if (lastIndex != -1) {
-                // Yeterli veri noktası bırak (indikatör hesaplamaları için)
-                // Son işlenen mumdan önceki requiredDataPoints kadar veriyi tut
-                startIndex = lastIndex > requiredDataPoints
-                    ? lastIndex - requiredDataPoints
-                    : 0;
-              }
-            } else {
-              // İlk çalıştırma: İndikatör hesaplamaları için yeterli veri bırak
-              // Ama çok fazla eski sinyal de bildirmemek için reasonable bir değer kullan
-              if (chartData.length > requiredDataPoints) {
-                startIndex = chartData.length - requiredDataPoints;
-              } else {
-                startIndex = 0; // Eğer veri azsa, tümünü kullan
+              // Yeni mum var mı kontrol et
+              final lastCandleTimestamp = chartData.last.timestamp.millisecondsSinceEpoch;
+              if (lastCandleTimestamp == lastProcessedTimestamp) {
+                print(
+                  '[BackgroundTask] ⏩ No new candles since last processing (${strategyConfig.name}), skipping',
+                );
+                continue; // Bu stratejiyi atla
               }
             }
 
             print(
-              '[BackgroundTask] 📊 Strategy: ${strategyConfig.strategyType}, Total candles: ${chartData.length}, Start index: $startIndex, Processing: ${chartData.length - startIndex} candles',
+              '[BackgroundTask] 📊 Strategy: ${strategyConfig.strategyType}, Total candles: ${chartData.length}',
             );
 
             List<StrategySignal> signals = [];
             try {
-              print('[BackgroundTask] 🔧 Calling StrategyEngine.runStrategy with startIndex: $startIndex');
               signals = StrategyEngine.runStrategy(
                 chartData,
                 config,
-                startIndex: startIndex,
               );
-              print('[BackgroundTask] 🔧 StrategyEngine.runStrategy returned ${signals.length} signals');
+              print(
+                '[BackgroundTask] 🔧 StrategyEngine.runStrategy returned ${signals.length} signals',
+              );
               if (signals.isNotEmpty) {
-                print('[BackgroundTask] 🔧 First signal: ${signals.first.type} @ ${signals.first.timestamp}, Last: ${signals.last.type} @ ${signals.last.timestamp}');
+                print(
+                  '[BackgroundTask] 🔧 First signal: ${signals.first.type} @ ${signals.first.timestamp}, Last: ${signals.last.type} @ ${signals.last.timestamp}',
+                );
               }
             } catch (e, stackTrace) {
               // Strateji çalıştırma hatası - logla
@@ -261,82 +365,59 @@ class BackgroundTaskHandler extends TaskHandler {
                   type: 'buy',
                   stopLoss: slPercent,
                   takeProfit: tpPercent,
-                )
+                ),
               ];
               print(
-                  '[BackgroundTask] ⚙️ Fallback sinyal eklendi (test_every_candle)');
+                '[BackgroundTask] ⚙️ Fallback sinyal eklendi (test_every_candle)',
+              );
             }
 
             if (signals.isNotEmpty) {
-              // Son işlenen mumdan sonra gelen sinyalleri filtrele
-              final lastProcessedTimestamp =
-                  _lastProcessedCandleTimestamps[strategyConfig.id];
+              // ✅ BASIT MANTIK: Son sinyal taze mi (son 1 dakika içinde) ve bildirilmemiş mi?
+              final lastSignal = signals.last;
+              final now = DateTime.now().millisecondsSinceEpoch;
+              final signalAge = now - lastSignal.timestamp;
               final lastNotificationTimestamp =
                   _lastNotificationTimestamps[strategyConfig.id];
 
-              // Yeni sinyaller: Son işlenen mumdan sonra gelen sinyalleri filtrele
-              // İlk çalıştırmada (lastProcessedTimestamp == null) SADECE son X mumdan gelen sinyalleri kabul et
-              // Sonraki çalıştırmalarda son işlenen mumdan sonra gelen sinyalleri kabul et
+              // Log için son 2 mumun timestamp'ini hesapla
+              final lastTwoCandlesForLog = chartData.length >= 2
+                  ? chartData[chartData.length - 2].timestamp.millisecondsSinceEpoch
+                  : chartData.last.timestamp.millisecondsSinceEpoch;
 
-              // ✅ FIX: Stratejiye göre "taze sinyal" eşiği belirle
-              // Kompleks stratejiler (smart_adaptive, vb.) daha fazla mum gerektirir
-              final int recentCandleCount;
-              if (strategyConfig.strategyType == 'smart_adaptive' ||
-                  strategyConfig.strategyType == 'adaptive_trend' ||
-                  strategyConfig.strategyType == 'scalping_master' ||
-                  strategyConfig.strategyType == 'macd_rsi_adx') {
-                recentCandleCount = 5; // Kompleks stratejiler için son 5 mum
-              } else {
-                recentCandleCount = 2; // Basit stratejiler için son 2 mum
-              }
+              print(
+                '[BackgroundTask] 🔍 Signal check: signal=${lastSignal.timestamp}, age=${(signalAge / 1000 / 60).toStringAsFixed(1)}min, last2Candles=$lastTwoCandlesForLog, lastNotified=$lastNotificationTimestamp',
+              );
 
-              final recentCandleThreshold = chartData.length >= recentCandleCount
-                  ? chartData[chartData.length - recentCandleCount].timestamp.millisecondsSinceEpoch
-                  : (chartData.isNotEmpty ? chartData.last.timestamp.millisecondsSinceEpoch : 0);
+              // ✅ Sinyal taze mi kontrol et
+              // Servis ilk başladığında eski sinyalleri görmezden gel
+              // Sadece son 2 MUM içindeki sinyalleri bildir
+              final lastTwoCandlesTimestamp = chartData.length >= 2
+                  ? chartData[chartData.length - 2].timestamp.millisecondsSinceEpoch
+                  : chartData.last.timestamp.millisecondsSinceEpoch;
 
-              final lastCandleTimestamp = chartData.isNotEmpty
-                  ? chartData.last.timestamp.millisecondsSinceEpoch
-                  : null;
+              final isFresh = lastSignal.timestamp >= lastTwoCandlesTimestamp;
+              final notNotified = lastSignal.timestamp != lastNotificationTimestamp;
 
-              print('[BackgroundTask] 🔍 Filtering signals: recentCandleCount=$recentCandleCount, recentCandleThreshold=$recentCandleThreshold, lastProcessedTimestamp=$lastProcessedTimestamp, lastCandleTimestamp=$lastCandleTimestamp, total signals=${signals.length}');
+              if (isFresh && notNotified) {
 
-              // ✅ FIX: Sadece taze (son X mum) sinyalleri kabul et
-              final newSignals = signals.where((signal) {
-                if (lastProcessedTimestamp == null) {
-                  // İlk çalıştırma: SADECE son X mumdan gelen sinyalleri kabul et
-                  // Bu, eski sinyalleri tamamen filtreler ve sadece "taze" sinyalleri bildirir
-                  return signal.timestamp >= recentCandleThreshold;
-                }
-                // Sonraki çalıştırmalar: Son işlenen mumdan sonra gelen sinyalleri kabul et
-                return signal.timestamp > lastProcessedTimestamp;
-              }).toList();
-              
-              print('[BackgroundTask] 🔍 After filtering: ${newSignals.length} new signals (filtered ${signals.length - newSignals.length} old signals)');
-
-              // Yeni sinyaller içinden, bildirim gönderilmemiş olanları filtrele
-              final unprocessedSignals = newSignals.where((signal) {
-                return signal.timestamp != lastNotificationTimestamp;
-              }).toList();
-
-              if (unprocessedSignals.isNotEmpty) {
-                // En son sinyali kullan
-                final lastSignal = unprocessedSignals.last;
-                
                 // Sinyalin ait olduğu mumu bul
                 final signalCandleIndex = chartData.indexWhere(
-                  (c) => c.timestamp.millisecondsSinceEpoch == lastSignal.timestamp,
+                  (c) =>
+                      c.timestamp.millisecondsSinceEpoch ==
+                      lastSignal.timestamp,
                 );
-                
+
                 // Eğer sinyalin mumu bulunamazsa, son mumu kullan
                 final signalCandle = signalCandleIndex != -1
                     ? chartData[signalCandleIndex]
                     : chartData.last;
-                
+
                 final signalType = lastSignal.type.toUpperCase();
                 final price = signalCandle.close;
 
                 print(
-                  '[BackgroundTask] 🚨 NEW SIGNAL: $signalType ${strategyConfig.symbol} @ \$${price.toStringAsFixed(2)} (${strategyConfig.name}) - Timestamp: ${lastSignal.timestamp}, Last processed: $lastProcessedTimestamp',
+                  '[BackgroundTask] 🚨 NEW SIGNAL: $signalType ${strategyConfig.symbol} @ \$${price.toStringAsFixed(2)} (${strategyConfig.name})',
                 );
 
                 if (_isTradingEnabled &&
@@ -373,12 +454,35 @@ class BackgroundTaskHandler extends TaskHandler {
                   }
                 }
 
-                await _notificationService!.showSignalNotification(
-                  symbol: strategyConfig.symbol,
-                  signalType: signalType,
-                  price: price,
-                  strategyName: strategyConfig.name,
-                );
+                // ✅ FIX: Null-safe notification
+                if (_notificationService != null) {
+                  try {
+                    await _notificationService!.showSignalNotification(
+                      symbol: strategyConfig.symbol,
+                      signalType: signalType,
+                      price: price,
+                      strategyName: strategyConfig.name,
+                    );
+                  } catch (e, stackTrace) {
+                    print(
+                      '[BackgroundTask] ⚠️ Failed to send notification: $e',
+                    );
+                    ErrorHandler.logError(
+                      'Signal notification failed',
+                      source: 'BackgroundTask',
+                      error: e,
+                      stackTrace: stackTrace,
+                      context: {
+                        'symbol': strategyConfig.symbol,
+                        'signalType': signalType,
+                      },
+                    );
+                  }
+                } else {
+                  print(
+                    '[BackgroundTask] ⚠️ Notification service not available, skipping notification',
+                  );
+                }
 
                 await _saveSignalToHistory(
                   signalType,
@@ -391,16 +495,14 @@ class BackgroundTaskHandler extends TaskHandler {
                 _lastNotificationTimestamps[strategyConfig.id] =
                     lastSignal.timestamp;
               } else {
-                print(
-                  '[BackgroundTask] ⚠️ ${signals.length} signal(s) found but all already processed for ${strategyConfig.name}',
-                );
-                if (newSignals.isNotEmpty && unprocessedSignals.isEmpty) {
+                // Sinyal var ama bildirilmedi - neden?
+                if (!isFresh) {
                   print(
-                    '[BackgroundTask] ℹ️ All new signals were already notified (notification timestamp: $lastNotificationTimestamp)',
+                    '[BackgroundTask] ⏰ ${signals.length} signal(s) found but TOO OLD (${(signalAge / 1000 / 60).toStringAsFixed(1)}min ago) for ${strategyConfig.name}',
                   );
-                } else if (newSignals.isEmpty) {
+                } else if (!notNotified) {
                   print(
-                    '[BackgroundTask] ℹ️ No signals after last processed timestamp ($lastProcessedTimestamp)',
+                    '[BackgroundTask] ℹ️ ${signals.length} signal(s) found but already notified for ${strategyConfig.name}',
                   );
                 }
               }
@@ -410,46 +512,93 @@ class BackgroundTaskHandler extends TaskHandler {
               );
             }
 
+            // ✅ BASIT YAKLAŞIM: Her zaman son mumun timestamp'ini kaydet
             if (chartData.isNotEmpty) {
               _lastProcessedCandleTimestamps[strategyConfig.id] =
                   chartData.last.timestamp.millisecondsSinceEpoch;
+              print(
+                '[BackgroundTask] 📝 Updated last processed timestamp: ${chartData.last.timestamp.millisecondsSinceEpoch}',
+              );
             }
           }
 
           // ✅ FIX: Timestamp'leri kaydet (servis yeniden başlatıldığında korunması için)
           await _saveLastProcessedTimestamps();
 
+          // 🆕 Son aktivite zamanını kaydet (WorkManager watchdog için)
+          try {
+            final prefs = await SharedPreferences.getInstance();
+            await prefs.setInt('background_service_last_activity_time', DateTime.now().millisecondsSinceEpoch);
+          } catch (e) {
+            // Kritik değil, hata olursa es geç
+          }
+
           // Her döngü sonunda genel durumu kaydet
           await _saveStatusInfo();
         } catch (e, stackTrace) {
+          // 🆕 Ardışık hata sayacını artır
+          _consecutiveErrors++;
+
+          print('[BackgroundTask] ❌ Loop Error (consecutive: $_consecutiveErrors): $e');
+
           // Genel döngü hatası - kritik olarak logla
           ErrorHandler.logCritical(
-            'Arkaplan servisi döngü hatası',
+            'Arkaplan servisi döngü hatası (ardışık: $_consecutiveErrors)',
             source: 'BackgroundTask',
             error: e,
             stackTrace: stackTrace,
           );
+
+          // 🆕 Çok fazla ardışık hata varsa servisi yeniden başlat
+          if (_consecutiveErrors >= 5) {
+            print('[BackgroundTask] 💥 Too many consecutive errors ($_consecutiveErrors), triggering restart...');
+            await _triggerServiceRestart('too_many_errors');
+          }
           print('[BackgroundTask] ❌ Loop Error: $e');
           print(stackTrace);
-          
-          // ✅ Network hatası ise, servisi durdurma - bir sonraki döngüde tekrar deneyecek
+
+          // ✅ FIX: Network hatası ise, servisi durdurma - bir sonraki döngüde tekrar deneyecek
           // Network hataları geçicidir ve UI'ı bloklamaz
           if (e.toString().contains('SocketException') ||
               e.toString().contains('TimeoutException') ||
-              e.toString().contains('Unable to resolve host')) {
-            print('[BackgroundTask] ⚠️ Network hatası tespit edildi, bir sonraki döngüde tekrar denenecek');
+              e.toString().contains('Unable to resolve host') ||
+              e.toString().contains('Connection') ||
+              e.toString().contains('Failed host lookup')) {
+            print(
+              '[BackgroundTask] ⚠️ Network hatası tespit edildi, bir sonraki döngüde tekrar denenecek',
+            );
             // Kritik network hatası değil, servisi çalışır durumda tut
             // Kullanıcıya bildirim gönderme - çok fazla bildirim olmasın
+          } else if (e.toString().contains('FormatException') ||
+              e.toString().contains('TypeError') ||
+              e.toString().contains('NoSuchMethodError')) {
+            // ✅ FIX: Veri formatı hataları - servisi durdurma ama logla
+            print(
+              '[BackgroundTask] ⚠️ Veri formatı hatası, bir sonraki döngüde tekrar denenecek',
+            );
+            // Bu tür hatalar genellikle geçicidir (API yanıt formatı değişmiş olabilir)
           } else {
             // Diğer kritik hatalar - servisi durdurma ama logla
-            print('[BackgroundTask] ⚠️ Kritik hata, ancak servis çalışmaya devam edecek');
-            // Kritik hatalar için kullanıcıyı bilgilendir (sadece ilk sefer)
+            print(
+              '[BackgroundTask] ⚠️ Kritik hata, ancak servis çalışmaya devam edecek',
+            );
+            // ✅ FIX: Kritik hatalar için kullanıcıyı bilgilendir (sadece ilk sefer, rate limiting ile)
+            // Rate limiting: Son 5 dakikada bildirim gönderilmediyse gönder
             try {
-              await _notificationService?.showErrorNotification(
-                title: '⚠️ Arkaplan Servisi Hatası',
-                message: 'Bir hata oluştu ancak servis çalışmaya devam ediyor.',
-                details: 'Lütfen hata loglarına bakın.',
-              );
+              final prefs = await SharedPreferences.getInstance();
+              final lastErrorNotification =
+                  prefs.getInt('last_error_notification_time') ?? 0;
+              final now = DateTime.now().millisecondsSinceEpoch;
+              if (now - lastErrorNotification > 300000) {
+                // 5 dakika
+                await _notificationService?.showErrorNotification(
+                  title: '⚠️ Arkaplan Servisi Hatası',
+                  message:
+                      'Bir hata oluştu ancak servis çalışmaya devam ediyor.',
+                  details: 'Lütfen hata loglarına bakın.',
+                );
+                await prefs.setInt('last_error_notification_time', now);
+              }
             } catch (_) {
               // Notification gönderilemezse devam et
             }
@@ -464,7 +613,7 @@ class BackgroundTaskHandler extends TaskHandler {
       print('[BackgroundTask] 💥 FATAL START ERROR: $e');
       print(stackTrace);
       _isInitialized = false;
-      
+
       // ErrorHandler kullanmaya çalış (eğer initialize olmuşsa)
       try {
         ErrorHandler.logCritical(
@@ -473,12 +622,13 @@ class BackgroundTaskHandler extends TaskHandler {
           error: e,
           stackTrace: stackTrace,
         );
-        
+
         // Kullanıcıyı bilgilendir (notification service varsa)
         try {
           await _notificationService?.showErrorNotification(
             title: '🚨 Arkaplan Servisi Hatası',
-            message: 'Arkaplan servisi başlatılamadı: ${e.toString().split('\n').first}',
+            message:
+                'Arkaplan servisi başlatılamadı: ${e.toString().split('\n').first}',
             details: 'Servis yeniden başlatılmayı deneyecek.',
           );
         } catch (_) {
@@ -569,6 +719,27 @@ class BackgroundTaskHandler extends TaskHandler {
     }
   }
 
+  /// ✅ FIX: _fetchLatestCandles için güvenli wrapper
+  /// Network veya diğer hatalar yakalanır, servis crash olmaz
+  Future<bool> _fetchLatestCandlesSafe(String symbol, String interval) async {
+    try {
+      await _fetchLatestCandles(symbol, interval);
+      return true;
+    } catch (e, stackTrace) {
+      print(
+        '[BackgroundTask] ⚠️ Failed to fetch candles for $symbol-$interval: $e',
+      );
+      ErrorHandler.logError(
+        'Failed to fetch latest candles',
+        source: 'BackgroundTask._fetchLatestCandles',
+        error: e,
+        stackTrace: stackTrace,
+        context: {'symbol': symbol, 'interval': interval},
+      );
+      return false;
+    }
+  }
+
   /// Arkaplan servisi durum bilgisini kaydet
   Future<void> _saveStatusInfo() async {
     try {
@@ -606,32 +777,21 @@ class BackgroundTaskHandler extends TaskHandler {
 
   /// Binance'den ilk veriyi çek
   Future<void> _fetchChartData(String symbol, String interval) async {
-    const limit = '1500';
-    // ✅ Futures API kullan (daha fazla coin mevcut)
-    final uri = Uri.parse(
-      'https://fapi.binance.com/fapi/v1/klines?symbol=$symbol&interval=$interval&limit=$limit',
-    );
     final dataKey = '$symbol-$interval';
 
     try {
-      final response = await http.get(uri).timeout(const Duration(seconds: 15));
-      if (response.statusCode == 200) {
-        final List<dynamic> data = jsonDecode(response.body);
-        _chartDataMap[dataKey] = data
-            .map(
-              (item) => CandleData(
-                DateTime.fromMillisecondsSinceEpoch(item[0]),
-                double.parse(item[1]),
-                double.parse(item[2]),
-                double.parse(item[3]),
-                double.parse(item[4]),
-              ),
-            )
-            .toList();
-        print(
-          '[BackgroundTask] ✅ Initial data for $dataKey: ${_chartDataMap[dataKey]?.length} candles',
-        );
-      }
+      // ✅ API Service Factory kullan
+      final apiService = await ApiServiceFactory.getService();
+      // ✅ FIX: 500 mum yeterli (en kompleks stratejiler için bile)
+      // Backtest ile tutarlı veri boyutu sağlar
+      _chartDataMap[dataKey] = await apiService.fetchCandles(
+        symbol,
+        interval,
+        500,
+      );
+      print(
+        '[BackgroundTask] ✅ Initial data for $dataKey: ${_chartDataMap[dataKey]?.length} candles',
+      );
     } catch (e, stackTrace) {
       // İlk veri çekme hatası - logla
       ErrorHandler.logError(
@@ -639,11 +799,7 @@ class BackgroundTaskHandler extends TaskHandler {
         source: 'BackgroundTask',
         error: e,
         stackTrace: stackTrace,
-        context: {
-          'symbol': symbol,
-          'interval': interval,
-          'dataKey': dataKey,
-        },
+        context: {'symbol': symbol, 'interval': interval, 'dataKey': dataKey},
       );
       print('[BackgroundTask] ❌ Failed to fetch chart data for $dataKey: $e');
     }
@@ -651,56 +807,151 @@ class BackgroundTaskHandler extends TaskHandler {
 
   /// Son mumları güncelle
   Future<void> _fetchLatestCandles(String symbol, String interval) async {
-    const limit = '5';
-    // ✅ Futures API kullan
-    final uri = Uri.parse(
-      'https://fapi.binance.com/fapi/v1/klines?symbol=$symbol&interval=$interval&limit=$limit',
-    );
+    // ✅ FIX: Smart adaptive gibi karmaşık stratejiler için daha fazla mum çek
+    // 5 mum yeterli değil, özellikle veri gecikmesi veya gap olduğunda
+    // 20 mum çekerek daha güvenli bir güncelleme sağla
     final dataKey = '$symbol-$interval';
 
     try {
-      final response = await http.get(uri).timeout(const Duration(seconds: 10));
-      if (response.statusCode == 200) {
-        final List<dynamic> data = jsonDecode(response.body);
-        final latestCandles = data
-            .map(
-              (item) => CandleData(
-                DateTime.fromMillisecondsSinceEpoch(item[0]),
-                double.parse(item[1]),
-                double.parse(item[2]),
-                double.parse(item[3]),
-                double.parse(item[4]),
-              ),
-            )
-            .toList();
+      // ✅ API Service Factory kullan
+      final apiService = await ApiServiceFactory.getService();
+      final latestCandles = await apiService.fetchLatestCandles(
+        symbol,
+        interval,
+        20,
+      );
 
-        final currentData = _chartDataMap[dataKey] ?? [];
+      final currentData = _chartDataMap[dataKey] ?? [];
+
+      // ✅ FIX: Veri güncelleme mantığını iyileştir
+      // Eğer currentData boşsa, tüm latestCandles'ı ekle
+      if (currentData.isEmpty) {
+        _chartDataMap[dataKey] = List<CandleData>.from(latestCandles);
+      } else {
+        // Mevcut veri varsa, yeni mumları ekle/güncelle
         for (var newCandle in latestCandles) {
           final index = currentData.indexWhere(
             (c) => c.timestamp == newCandle.timestamp,
           );
           if (index != -1) {
+            // Mevcut mumu güncelle
             currentData[index] = newCandle;
           } else {
+            // Yeni mum ekle
             currentData.add(newCandle);
           }
         }
 
+        // Zaman sırasına göre sırala
         currentData.sort((a, b) => a.timestamp.compareTo(b.timestamp));
-        if (currentData.length > 1500) {
-          _chartDataMap[dataKey] = currentData.sublist(
-            currentData.length - 1500,
+
+        // ✅ FIX: Duplicate timestamp'leri temizle (aynı timestamp'li mumlar olabilir)
+        final uniqueCandles = <CandleData>[];
+        int? lastTimestamp;
+        for (var candle in currentData) {
+          if (lastTimestamp == null ||
+              candle.timestamp.millisecondsSinceEpoch != lastTimestamp) {
+            uniqueCandles.add(candle);
+            lastTimestamp = candle.timestamp.millisecondsSinceEpoch;
+          }
+        }
+
+        // ✅ FIX: Gap kontrolü ve doldurma - Interval süresini hesapla ve gap'leri tespit et
+        // Gap'leri basit interpolasyon ile doldur (indikatör hesaplamalarını korumak için)
+        if (uniqueCandles.length > 1) {
+          final intervalMs = BacktestTimeRange.parseIntervalToMilliseconds(
+            interval,
+          );
+          final candlesWithGapsFilled = <CandleData>[];
+          int gapCount = 0;
+          int filledCount = 0;
+
+          for (int i = 0; i < uniqueCandles.length; i++) {
+            candlesWithGapsFilled.add(uniqueCandles[i]);
+
+            // Son mum değilse, bir sonraki mumla arasındaki gap'i kontrol et
+            if (i < uniqueCandles.length - 1) {
+              final currentTimestamp =
+                  uniqueCandles[i].timestamp.millisecondsSinceEpoch;
+              final nextTimestamp =
+                  uniqueCandles[i + 1].timestamp.millisecondsSinceEpoch;
+              final expectedTimestamp = currentTimestamp + intervalMs;
+
+              // Gap varsa (tolerans: interval'in %10'u)
+              final tolerance = (intervalMs * 0.1).toInt();
+              if ((nextTimestamp - expectedTimestamp).abs() > tolerance) {
+                gapCount++;
+
+                // Gap'i doldur (maksimum 10 mum boşluk doldurulur, daha fazlası veri sorunu işaretidir)
+                final missingCandleCount =
+                    ((nextTimestamp - expectedTimestamp) / intervalMs).floor();
+                if (missingCandleCount > 0 && missingCandleCount <= 10) {
+                  for (int j = 1; j <= missingCandleCount; j++) {
+                    final fillTimestamp = DateTime.fromMillisecondsSinceEpoch(
+                      currentTimestamp + (j * intervalMs),
+                    );
+
+                    // Basit interpolasyon: Önceki mumun close değerini kullan
+                    final prevCandle = uniqueCandles[i];
+                    final interpolatedCandle = CandleData(
+                      fillTimestamp,
+                      prevCandle.close, // open
+                      prevCandle.close, // high
+                      prevCandle.close, // low
+                      prevCandle.close, // close (flat mum)
+                    );
+
+                    // Volume ve diğer indicators'ı kopyala (sıfır volume ile)
+                    interpolatedCandle.indicators.addAll(prevCandle.indicators);
+                    if (interpolatedCandle.indicators.containsKey('volume')) {
+                      interpolatedCandle.indicators['volume'] =
+                          0.0; // Gap mumunda volume yok
+                    }
+
+                    candlesWithGapsFilled.add(interpolatedCandle);
+                    filledCount++;
+                  }
+
+                  if (gapCount <= 3) {
+                    // İlk 3 gap'i detaylı logla
+                    print(
+                      '[BackgroundTask] 🔧 Gap dolduruldu: ${uniqueCandles[i].timestamp} -> ${uniqueCandles[i + 1].timestamp} ($missingCandleCount mum eklendi)',
+                    );
+                  }
+                } else if (missingCandleCount > 10) {
+                  // Çok fazla mum eksik, logla ama doldurma (veri sorunu olabilir)
+                  print(
+                    '[BackgroundTask] ⚠️ Büyük gap atlandı: ${uniqueCandles[i].timestamp} -> ${uniqueCandles[i + 1].timestamp} ($missingCandleCount mum eksik, maksimum 10 doldurulur)',
+                  );
+                }
+              }
+            }
+          }
+
+          if (gapCount > 0) {
+            print(
+              '[BackgroundTask] 📊 Gap analizi ($dataKey): $gapCount gap tespit edildi, $filledCount mum dolduruldu',
+            );
+          }
+
+          // Gap-filled veriyi kullan
+          uniqueCandles.clear();
+          uniqueCandles.addAll(candlesWithGapsFilled);
+        }
+
+        // ✅ FIX: Maksimum 500 mum tut (stratejiler için yeterli, veri tutarsızlığını azaltır)
+        // En kompleks stratejiler bile 200 mum yeterli, 500 güvenlik marjı ile
+        if (uniqueCandles.length > 500) {
+          _chartDataMap[dataKey] = uniqueCandles.sublist(
+            uniqueCandles.length - 500,
           );
         } else {
-          _chartDataMap[dataKey] = currentData;
+          _chartDataMap[dataKey] = uniqueCandles;
         }
       }
     } catch (e, stackTrace) {
       // Güncel veri çekme hatası - logla (network hataları yaygın olabilir, warning)
-      ErrorHandler.handleNetworkError(
-        e,
-        source: 'BackgroundTask',
-      );
+      ErrorHandler.handleNetworkError(e, source: 'BackgroundTask');
       ErrorHandler.logWarning(
         'Güncel mum verisi çekme hatası: $dataKey',
         source: 'BackgroundTask',
@@ -719,18 +970,103 @@ class BackgroundTaskHandler extends TaskHandler {
 
   @override
   Future<void> onDestroy(DateTime timestamp, bool isRetry) async {
-    print('[BackgroundTask] 🛑 Stopping at ${timestamp.toIso8601String()}');
+    print(
+      '[BackgroundTask] 🛑 Stopping at ${timestamp.toIso8601String()}, isRetry: $isRetry',
+    );
 
-    // ✅ Timer'ı durdur
+    // ✅ Timer'ları durdur
     _timer?.cancel();
     _timer = null;
+    _watchdogTimer?.cancel(); // 🆕 Watchdog timer'ı da durdur
+    _watchdogTimer = null;
     _isInitialized = false;
+
+    // ✅ Otomatik yeniden başlatma mekanizması
+    // Eğer aktif stratejiler varsa ve servis beklenmedik şekilde durduysa, yeniden başlat
+    if (!isRetry) {
+      // Beklenmedik durma - otomatik restart dene
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final strategiesJson = prefs.getString('active_background_strategies');
+
+        if (strategiesJson != null && strategiesJson.isNotEmpty) {
+          final List<dynamic> decodedList = jsonDecode(strategiesJson);
+          final activeStrategies = decodedList
+              .where((json) => json['isEnabled'] == true)
+              .toList();
+
+          if (activeStrategies.isNotEmpty) {
+            // Aktif stratejiler var - otomatik restart zamanlaması kaydet
+            final restartAttempts =
+                prefs.getInt('background_service_restart_attempts') ?? 0;
+            final lastRestartTime =
+                prefs.getInt('background_service_last_restart_time') ?? 0;
+            final now = DateTime.now().millisecondsSinceEpoch;
+
+            // Rate limiting: Son 5 dakikada 3'ten fazla restart denemesi yapılmadıysa
+            if (restartAttempts < 3 || (now - lastRestartTime) > 300000) {
+              await prefs.setInt(
+                'background_service_restart_attempts',
+                restartAttempts + 1,
+              );
+              await prefs.setInt('background_service_last_restart_time', now);
+              await prefs.setBool(
+                'background_service_auto_restart_pending',
+                true,
+              );
+
+              print(
+                '[BackgroundTask] 🔄 Auto-restart scheduled (attempt ${restartAttempts + 1})',
+              );
+
+              // Servis durumu kaydet
+              await prefs.setString(
+                'background_service_status',
+                'stopped_auto_restart_pending',
+              );
+            } else {
+              print(
+                '[BackgroundTask] ⚠️ Too many restart attempts, skipping auto-restart',
+              );
+              await prefs.setBool(
+                'background_service_auto_restart_pending',
+                false,
+              );
+              await prefs.setString(
+                'background_service_status',
+                'stopped_too_many_restarts',
+              );
+            }
+          } else {
+            // Aktif strateji yok - normal durma
+            await prefs.setBool(
+              'background_service_auto_restart_pending',
+              false,
+            );
+            await prefs.setString(
+              'background_service_status',
+              'stopped_no_active_strategies',
+            );
+          }
+        } else {
+          // Aktif strateji yok - normal durma
+          await prefs.setBool('background_service_auto_restart_pending', false);
+          await prefs.setString(
+            'background_service_status',
+            'stopped_no_active_strategies',
+          );
+        }
+      } catch (e) {
+        print('[BackgroundTask] ⚠️ Failed to schedule auto-restart: $e');
+      }
+    }
 
     // ✅ Bellekteki verileri temizle
     _activeStrategies.clear();
     _chartDataMap.clear();
-    _lastProcessedCandleTimestamps.clear();
-    _lastNotificationTimestamps.clear();
+    // ✅ FIX: Timestamp'leri temizleme - servis yeniden başlatıldığında kullanılacak
+    // _lastProcessedCandleTimestamps.clear();
+    // _lastNotificationTimestamps.clear();
 
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -755,6 +1091,68 @@ class BackgroundTaskHandler extends TaskHandler {
   void onNotificationPressed() {
     print('[BackgroundTask] 👆 Notification tapped');
     FlutterForegroundTask.launchApp("/");
+  }
+
+  // 🆕 Servis sağlık kontrolü (watchdog)
+  Future<void> _checkServiceHealth() async {
+    if (!_isInitialized) {
+      print('[BackgroundTask] 🐕 Watchdog: Service not initialized, skipping health check');
+      return;
+    }
+
+    try {
+      final now = DateTime.now();
+      final lastActivity = _lastActivityTime;
+
+      if (lastActivity == null) {
+        print('[BackgroundTask] 🐕 Watchdog: No activity recorded yet');
+        return;
+      }
+
+      final inactiveDuration = now.difference(lastActivity);
+
+      print('[BackgroundTask] 🐕 Watchdog: Last activity ${inactiveDuration.inSeconds}s ago, consecutive errors: $_consecutiveErrors');
+
+      // Eğer 5 dakikadan fazla aktivite yoksa ve stratejiler varsa, sorun var demektir
+      if (inactiveDuration.inMinutes > 5 && _activeStrategies.isNotEmpty) {
+        print('[BackgroundTask] 🐕 Watchdog: Service appears frozen (${inactiveDuration.inMinutes} min inactive), triggering restart...');
+        await _triggerServiceRestart('watchdog_timeout');
+      }
+
+      // Ardışık hata kontrolü
+      if (_consecutiveErrors >= 3) {
+        print('[BackgroundTask] 🐕 Watchdog: Too many consecutive errors ($_consecutiveErrors), service may be unhealthy');
+      }
+
+      // Strateji kontrolü
+      if (_activeStrategies.isNotEmpty && _chartDataMap.isEmpty) {
+        print('[BackgroundTask] 🐕 Watchdog: Active strategies but no chart data, possible initialization issue');
+      }
+
+    } catch (e) {
+      print('[BackgroundTask] 🐕 Watchdog: Health check error: $e');
+    }
+  }
+
+  // 🆕 Servisi yeniden başlatmayı tetikle
+  Future<void> _triggerServiceRestart(String reason) async {
+    print('[BackgroundTask] 🔄 Triggering service restart (reason: $reason)');
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+
+      // Restart sebebini kaydet
+      await prefs.setString('background_service_last_restart_reason', reason);
+      await prefs.setInt('background_service_last_restart_time', DateTime.now().millisecondsSinceEpoch);
+
+      // Restart pending flag
+      await prefs.setBool('background_service_auto_restart_pending', true);
+
+      // Servisi durdur - onDestroy'da otomatik restart olacak
+      await FlutterForegroundTask.stopService();
+    } catch (e) {
+      print('[BackgroundTask] ❌ Failed to trigger restart: $e');
+    }
   }
 
   /// Sinyali SharedPreferences'a kaydet
@@ -1337,9 +1735,7 @@ class BackgroundTaskHandler extends TaskHandler {
         final pricePrecision = symbolInfo['pricePrecision'] as int;
         final triggerPriceStr = stopLoss.toStringAsFixed(pricePrecision);
 
-        print(
-          '[BackgroundTask] 🛡️ Stop Loss koyuluyor: \$$triggerPriceStr',
-        );
+        print('[BackgroundTask] 🛡️ Stop Loss koyuluyor: \$$triggerPriceStr');
 
         // Long pozisyon için SELL, Short için BUY
         final slSide = positionSide == 'LONG' ? 'SELL' : 'BUY';
@@ -1359,8 +1755,9 @@ class BackgroundTaskHandler extends TaskHandler {
           slParams['positionSide'] = positionSide;
         }
 
-        final slQueryString =
-            slParams.entries.map((e) => '${e.key}=${e.value}').join('&');
+        final slQueryString = slParams.entries
+            .map((e) => '${e.key}=${e.value}')
+            .join('&');
         final slSignature = _generateSignature(slQueryString);
         final slUrl =
             '$baseUrl/fapi/v1/algoOrder?$slQueryString&signature=$slSignature';
@@ -1392,9 +1789,7 @@ class BackgroundTaskHandler extends TaskHandler {
         final pricePrecision = symbolInfo['pricePrecision'] as int;
         final triggerPriceStr = takeProfit.toStringAsFixed(pricePrecision);
 
-        print(
-          '[BackgroundTask] 🎯 Take Profit koyuluyor: \$$triggerPriceStr',
-        );
+        print('[BackgroundTask] 🎯 Take Profit koyuluyor: \$$triggerPriceStr');
 
         // Long pozisyon için SELL, Short için BUY
         final tpSide = positionSide == 'LONG' ? 'SELL' : 'BUY';
@@ -1414,8 +1809,9 @@ class BackgroundTaskHandler extends TaskHandler {
           tpParams['positionSide'] = positionSide;
         }
 
-        final tpQueryString =
-            tpParams.entries.map((e) => '${e.key}=${e.value}').join('&');
+        final tpQueryString = tpParams.entries
+            .map((e) => '${e.key}=${e.value}')
+            .join('&');
         final tpSignature = _generateSignature(tpQueryString);
         final tpUrl =
             '$baseUrl/fapi/v1/algoOrder?$tpQueryString&signature=$tpSignature';

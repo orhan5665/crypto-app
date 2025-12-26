@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.0+1
+version: 1.0.1+5
 
 environment:
   sdk: 3.10.0
@@ -38,6 +38,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   http: ^1.5.0
   flutter_foreground_task: ^9.1.0
+  workmanager: ^0.9.0  # Uygulama kapalıyken arka plan işleri için
   provider: ^6.1.5+1
   intl: ^0.20.2
   flutter_local_notifications: ^19.4.2
@@ -119,8 +120,8 @@ flutter:
   # see https://flutter.dev/to/font-from-package
 flutter_launcher_icons:
   android: true
-  ios: true
+  ios: false
   image_path: "assets/images/app_icon.png"
-    # Adaptive Icon Desteği (Android için önerilir)
+  # Adaptive Icon (Android için modern simge)
   adaptive_icon_foreground: "assets/images/app_icon.png"
-  adaptive_icon_background: "#FFFFFF" # Veya bir renk kodu ya da arka plan görseli yolu
+  adaptive_icon_background: "#1a1a2e" # Simge arka plan rengi

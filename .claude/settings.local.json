@@ -16,7 +16,22 @@
       "Bash(grep:*)",
       "Bash(cat:*)",
       "Bash(flutter test:*)",
-      "Bash(timeout 30 flutter analyze:*)"
+      "Bash(timeout 30 flutter analyze:*)",
+      "Bash(flutter pub run:*)",
+      "Bash(adb shell:*)",
+      "Bash(xargs:*)",
+      "Bash(flutter gen-l10n:*)",
+      "Bash(timeout 60 flutter test:*)",
+      "Bash(node:*)",
+      "Bash(adb logcat:*)",
+      "Bash(adb:*)",
+      "Bash(timeout 10 adb:*)",
+      "Bash(where adb)",
+      "Bash(flutter attach:*)",
+      "Bash(timeout 10 flutter run:*)",
+      "Bash(flutter clean:*)",
+      "Bash(./gradlew clean:*)",
+      "Bash(./gradlew:*)"
     ],
     "deny": [],
     "ask": []

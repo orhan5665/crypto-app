@@ -7,7 +7,7 @@ class NotificationService {
 
   bool _isInitialized = false;
 
-  // Servisi başlatan metot
+  // Servisi başlatan metot (izin isteyerek)
   Future<void> init() async {
     // ✅ Try-catch ile hata yakalama
     try {
@@ -46,6 +46,35 @@ class NotificationService {
       print('[NotificationService] ❌ Initialization error: $e');
       print(stackTrace);
       // Hata olsa bile devam et
+      _isInitialized = true;
+    }
+  }
+
+  // Servisi izin istemeden başlatan metot (uygulama başlangıcı için)
+  Future<void> initWithoutPermission() async {
+    try {
+      const AndroidInitializationSettings initializationSettingsAndroid =
+      AndroidInitializationSettings('@mipmap/ic_launcher');
+
+      const LinuxInitializationSettings initializationSettingsLinux =
+      LinuxInitializationSettings(
+        defaultActionName: 'Aç',
+      );
+
+      const InitializationSettings initializationSettings =
+      InitializationSettings(
+        android: initializationSettingsAndroid,
+        linux: initializationSettingsLinux,
+      );
+
+      await _flutterLocalNotificationsPlugin.initialize(initializationSettings);
+
+      // İzin isteme - bu metod çağrıldığında izin istenmez
+      _isInitialized = true;
+      print('[NotificationService] ✅ Initialized without permission request');
+    } catch (e, stackTrace) {
+      print('[NotificationService] ❌ Initialization error: $e');
+      print(stackTrace);
       _isInitialized = true;
     }
   }

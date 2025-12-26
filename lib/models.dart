@@ -1061,14 +1061,15 @@ enum BacktestTimeRange {
 
   const BacktestTimeRange(this.label, this.duration);
 
-  /// Interval'e göre kaç mum gerektiğini hesapla (max 5000 mum)
+  /// Interval'e göre kaç mum gerektiğini hesapla (max 2000 mum - backtest için)
   int getCandleCount(String interval) {
     final durationInMinutes = duration.inMinutes;
     final intervalInMinutes = _parseIntervalToMinutes(interval);
     final calculatedCandles = (durationInMinutes / intervalInMinutes).ceil();
 
-    // ✅ Maksimum 5000 mum limiti (performans için)
-    const maxCandles = 5000;
+    // ✅ FIX: Maksimum 2000 mum limiti (backtest için yeterli performans testi)
+    // Background task 500 mum kullanır (canlı sinyal için), backtest daha fazla geçmiş veri ile test eder
+    const maxCandles = 2000;
     return calculatedCandles > maxCandles ? maxCandles : calculatedCandles;
   }
 
@@ -1093,10 +1094,17 @@ enum BacktestTimeRange {
     }
   }
 
-  /// API'den kaç parça veri çekmek gerektiğini hesapla (max 1500 per request)
+  /// Interval string'ini milisaniyeye çevir
+  static int parseIntervalToMilliseconds(String interval) {
+    final minutes = _parseIntervalToMinutes(interval);
+    return minutes * 60 * 1000; // Dakikayı milisaniyeye çevir
+  }
+
+  /// API'den kaç parça veri çekmek gerektiğini hesapla (max 1000 per request)
   int getRequiredChunks(String interval) {
     final totalCandles = getCandleCount(interval);
-    const maxCandlesPerRequest = 1500;
+    // ✅ Binance API limiti: max 1000 mum per request
+    const maxCandlesPerRequest = 1000;
     return (totalCandles / maxCandlesPerRequest).ceil();
   }
 }

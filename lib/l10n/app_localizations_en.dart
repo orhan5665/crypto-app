@@ -545,4 +545,149 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get signalsFollowing =>
       'Signals are being tracked in the background...';
+
+  @override
+  String get advancedCryptoAutomation => 'Advanced Crypto Automation';
+
+  @override
+  String get loginFailed => 'Login failed or cancelled';
+
+  @override
+  String get loginWithGoogle => 'Sign in with Google';
+
+  @override
+  String get logout => 'Sign Out';
+
+  @override
+  String get backtestHistory => 'Backtest History';
+
+  @override
+  String get backtestHistoryDescription =>
+      'Trade analysis and performance reports';
+
+  @override
+  String get errorLogs => 'Error Logs';
+
+  @override
+  String get showTutorialAgain => 'Show Tutorial Again';
+
+  @override
+  String get showTutorialAgainDescription => 'Learn app features again';
+
+  @override
+  String get resetTutorial => 'Reset Tutorial';
+
+  @override
+  String get resetTutorialConfirmation =>
+      'Do you want to reset the tutorial and see it again on next launch?';
+
+  @override
+  String get languageSelection => 'Language Selection';
+
+  @override
+  String get turkish => 'Turkish';
+
+  @override
+  String get english => 'English';
+
+  @override
+  String get removeAds => 'Remove Ads';
+
+  @override
+  String get removeAdsDescription =>
+      'One-time payment to remove all ads permanently';
+
+  @override
+  String get removeAdsFeature1 => '✅ All banner ads removed';
+
+  @override
+  String get removeAdsFeature2 => '✅ All interstitial ads removed';
+
+  @override
+  String get removeAdsFeature3 => '✅ One-time payment, lifetime validity';
+
+  @override
+  String get removeAdsFeature4 => '✅ Support development';
+
+  @override
+  String get purchase => 'Purchase';
+
+  @override
+  String get adsRemoved => '✅ Ads removed! Thank you!';
+
+  @override
+  String get stopService => 'Stop Service';
+
+  @override
+  String get startService => 'Start Service';
+
+  @override
+  String get manageActiveStrategies => 'Manage Active Strategies';
+
+  @override
+  String get backgroundServiceStarted => '✅ Background service started';
+
+  @override
+  String get notificationPermission => '🔔 Notification Permission';
+
+  @override
+  String get notificationPermissionDescription =>
+      'Notification permission is required to receive strategy signals and alerts.';
+
+  @override
+  String get notificationUsedFor => 'Notifications are used for:';
+
+  @override
+  String get notificationFeatureBuySell => '📊 Buy/Sell signals';
+
+  @override
+  String get notificationFeatureRisk => '⚠️ Risk warnings';
+
+  @override
+  String get notificationFeaturePerformance => '💰 Performance notifications';
+
+  @override
+  String get notificationFeatureBackground => '🔄 Background service status';
+
+  @override
+  String get allow => 'Allow';
+
+  @override
+  String get batteryOptimization => '🔋 Battery Optimization';
+
+  @override
+  String get batteryOptimizationDescription =>
+      'Battery optimization exemption is required for uninterrupted background service operation.';
+
+  @override
+  String get batteryOptimizationProvides => 'This exemption provides:';
+
+  @override
+  String get batteryFeatureContinuous => '⏰ Continuous background operation';
+
+  @override
+  String get batteryFeatureMinimized =>
+      '📱 Signal tracking when app is minimized';
+
+  @override
+  String get batteryFeatureTimely => '🔔 Timely notification delivery';
+
+  @override
+  String get batteryOptimizationInstructions =>
+      'The system will show a dialog next. Select \"Allow\" option.';
+
+  @override
+  String get batteryOptimizationWarning =>
+      '⚠️ Note: Battery usage may increase but required for strategy tracking.';
+
+  @override
+  String get continueButton => 'Continue';
+
+  @override
+  String get notificationPermissionDenied =>
+      'Notification permission denied. You can grant permission from settings if you want to receive signals.';
+
+  @override
+  String get batteryOptimizationDenied =>
+      'Battery optimization exemption denied. Background service may not work properly.';
 }

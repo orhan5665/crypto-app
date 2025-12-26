@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:crypto_app/models.dart';
 import 'package:crypto_app/strategy_engine.dart';
 import 'package:crypto_app/technical_indicators.dart';
@@ -123,7 +124,46 @@ class IndicatorOperand extends Operand {
       return _calculateMinPrice(candles, targetIndex, period);
     }
 
-    // Handle Indicators without period (MACD, etc.)
+    // Handle MACD special operands
+    if (name == 'MACD_LINE' || name == 'MACD') {
+      final val = candles[targetIndex].indicators['macd_line'];
+      if (val != null && val is num) {
+        final result = val.toDouble();
+        // Debug: Log first few MACD values
+        if (targetIndex < 5 || targetIndex == candles.length - 1) {
+          debugPrint('MACD_LINE[$targetIndex]: $result');
+        }
+        return result;
+      }
+      debugPrint('⚠️ MACD_LINE[$targetIndex]: NULL or not found');
+      return 0.0;
+    }
+    if (name == 'MACD_SIGNAL') {
+      final val = candles[targetIndex].indicators['macd_signal'];
+      if (val != null && val is num) {
+        final result = val.toDouble();
+        if (targetIndex < 5 || targetIndex == candles.length - 1) {
+          debugPrint('MACD_SIGNAL[$targetIndex]: $result');
+        }
+        return result;
+      }
+      debugPrint('⚠️ MACD_SIGNAL[$targetIndex]: NULL or not found');
+      return 0.0;
+    }
+    if (name == 'MACD_HIST') {
+      final val = candles[targetIndex].indicators['macd_histogram'];
+      if (val != null && val is num) {
+        final result = val.toDouble();
+        if (targetIndex < 5 || targetIndex == candles.length - 1) {
+          debugPrint('MACD_HIST[$targetIndex]: $result');
+        }
+        return result;
+      }
+      debugPrint('⚠️ MACD_HIST[$targetIndex]: NULL or not found');
+      return 0.0;
+    }
+
+    // Handle Indicators without period (RSI, STOCH, etc.)
     if (period == 0) {
       final val = candles[targetIndex].indicators[name];
       if (val != null && val is num) {
@@ -567,7 +607,8 @@ class DSLParser {
 
       // Check if it's a known indicator/price keyword
       final knownKeywords = [
-        'PRICE', 'CLOSE', 'OPEN', 'HIGH', 'LOW', 'VOL', 'VOLUME', 'MACD',
+        'PRICE', 'CLOSE', 'OPEN', 'HIGH', 'LOW', 'VOL', 'VOLUME',
+        'MACD', 'MACD_LINE', 'MACD_SIGNAL', 'MACD_HIST',
         'AVG_VOL', 'AVG_VOLUME', 'AVG_PRICE', 'AVG_CLOSE',
         'MAX_VOL', 'MAX_VOLUME', 'MIN_VOL', 'MIN_VOLUME',
         'MAX_PRICE', 'MIN_PRICE'
@@ -706,6 +747,17 @@ class DSLInterpreter {
   /// Extracts required indicators for pre-calculation
   static Set<String> getRequiredIndicators(String code) {
     final required = <String>{};
+
+    // Check for MACD indicators (without period)
+    final codeUpper = code.toUpperCase();
+    if (codeUpper.contains('MACD_LINE') ||
+        codeUpper.contains('MACD_SIGNAL') ||
+        codeUpper.contains('MACD_HIST') ||
+        codeUpper.contains('MACD')) {
+      required.add('macd'); // Signal that MACD calculation is needed
+    }
+
+    // Extract indicators with periods like RSI(14), EMA(20)
     final regex = RegExp(r'([A-Za-z]+)\((\d+)\)');
     final matches = regex.allMatches(code);
 

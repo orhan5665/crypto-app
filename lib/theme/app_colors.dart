@@ -30,6 +30,7 @@ class AppColors {
   // Text renkler (Opacity bazlı)
   static const Color textPrimary = Color(0xFFFFFFFF);
   static const Color textSecondary = Color(0xB3FFFFFF); // 70% opacity
+  static const Color textSecondaryBright = Color(0xCCFFFFFF); // 80% opacity (for better readability)
   static const Color textHint = Color(0x80FFFFFF); // 50% opacity
   static const Color textDisabled = Color(0x61FFFFFF); // 38% opacity
 

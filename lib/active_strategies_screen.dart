@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'models.dart';
 import 'trading_bot_service.dart';
 
@@ -13,6 +14,51 @@ class ActiveStrategiesScreen extends StatefulWidget {
 class _ActiveStrategiesScreenState extends State<ActiveStrategiesScreen> {
   // Key to refresh FutureBuilder
   int _refreshKey = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // 🆕 Otomatik restart kontrolü
+    _checkAndTriggerAutoRestart();
+  }
+
+  // 🆕 Otomatik restart kontrolü ve tetikleme
+  Future<void> _checkAndTriggerAutoRestart() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final autoRestartPending = prefs.getBool('background_service_auto_restart_pending') ?? false;
+
+      if (autoRestartPending && mounted) {
+        final tradingBotService = Provider.of<TradingBotService>(
+          context,
+          listen: false,
+        );
+
+        // Aktif stratejiler varsa servisi başlat
+        final strategiesJson = prefs.getString('active_background_strategies');
+        if (strategiesJson != null && strategiesJson.isNotEmpty) {
+          debugPrint('🔄 Auto-restarting background service...');
+
+          // Flag'i temizle
+          await prefs.setBool('background_service_auto_restart_pending', false);
+
+          // Servisi başlat
+          await tradingBotService.startBackgroundServiceIfNeeded();
+
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('🔄 Arkaplan servisi otomatik olarak yeniden başlatıldı'),
+                backgroundColor: Colors.green,
+              ),
+            );
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('⚠️ Auto-restart trigger error: $e');
+    }
+  }
 
   void _refresh() {
     setState(() {

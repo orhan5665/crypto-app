@@ -1045,6 +1045,276 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Signals are being tracked in the background...'**
   String get signalsFollowing;
+
+  /// No description provided for @advancedCryptoAutomation.
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced Crypto Automation'**
+  String get advancedCryptoAutomation;
+
+  /// No description provided for @loginFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Login failed or cancelled'**
+  String get loginFailed;
+
+  /// No description provided for @loginWithGoogle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in with Google'**
+  String get loginWithGoogle;
+
+  /// No description provided for @logout.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign Out'**
+  String get logout;
+
+  /// No description provided for @backtestHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Backtest History'**
+  String get backtestHistory;
+
+  /// No description provided for @backtestHistoryDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Trade analysis and performance reports'**
+  String get backtestHistoryDescription;
+
+  /// No description provided for @errorLogs.
+  ///
+  /// In en, this message translates to:
+  /// **'Error Logs'**
+  String get errorLogs;
+
+  /// No description provided for @showTutorialAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Show Tutorial Again'**
+  String get showTutorialAgain;
+
+  /// No description provided for @showTutorialAgainDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Learn app features again'**
+  String get showTutorialAgainDescription;
+
+  /// No description provided for @resetTutorial.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset Tutorial'**
+  String get resetTutorial;
+
+  /// No description provided for @resetTutorialConfirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Do you want to reset the tutorial and see it again on next launch?'**
+  String get resetTutorialConfirmation;
+
+  /// No description provided for @languageSelection.
+  ///
+  /// In en, this message translates to:
+  /// **'Language Selection'**
+  String get languageSelection;
+
+  /// No description provided for @turkish.
+  ///
+  /// In en, this message translates to:
+  /// **'Turkish'**
+  String get turkish;
+
+  /// No description provided for @english.
+  ///
+  /// In en, this message translates to:
+  /// **'English'**
+  String get english;
+
+  /// No description provided for @removeAds.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove Ads'**
+  String get removeAds;
+
+  /// No description provided for @removeAdsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'One-time payment to remove all ads permanently'**
+  String get removeAdsDescription;
+
+  /// No description provided for @removeAdsFeature1.
+  ///
+  /// In en, this message translates to:
+  /// **'✅ All banner ads removed'**
+  String get removeAdsFeature1;
+
+  /// No description provided for @removeAdsFeature2.
+  ///
+  /// In en, this message translates to:
+  /// **'✅ All interstitial ads removed'**
+  String get removeAdsFeature2;
+
+  /// No description provided for @removeAdsFeature3.
+  ///
+  /// In en, this message translates to:
+  /// **'✅ One-time payment, lifetime validity'**
+  String get removeAdsFeature3;
+
+  /// No description provided for @removeAdsFeature4.
+  ///
+  /// In en, this message translates to:
+  /// **'✅ Support development'**
+  String get removeAdsFeature4;
+
+  /// No description provided for @purchase.
+  ///
+  /// In en, this message translates to:
+  /// **'Purchase'**
+  String get purchase;
+
+  /// No description provided for @adsRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'✅ Ads removed! Thank you!'**
+  String get adsRemoved;
+
+  /// No description provided for @stopService.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop Service'**
+  String get stopService;
+
+  /// No description provided for @startService.
+  ///
+  /// In en, this message translates to:
+  /// **'Start Service'**
+  String get startService;
+
+  /// No description provided for @manageActiveStrategies.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage Active Strategies'**
+  String get manageActiveStrategies;
+
+  /// No description provided for @backgroundServiceStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'✅ Background service started'**
+  String get backgroundServiceStarted;
+
+  /// No description provided for @notificationPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'🔔 Notification Permission'**
+  String get notificationPermission;
+
+  /// No description provided for @notificationPermissionDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Notification permission is required to receive strategy signals and alerts.'**
+  String get notificationPermissionDescription;
+
+  /// No description provided for @notificationUsedFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications are used for:'**
+  String get notificationUsedFor;
+
+  /// No description provided for @notificationFeatureBuySell.
+  ///
+  /// In en, this message translates to:
+  /// **'📊 Buy/Sell signals'**
+  String get notificationFeatureBuySell;
+
+  /// No description provided for @notificationFeatureRisk.
+  ///
+  /// In en, this message translates to:
+  /// **'⚠️ Risk warnings'**
+  String get notificationFeatureRisk;
+
+  /// No description provided for @notificationFeaturePerformance.
+  ///
+  /// In en, this message translates to:
+  /// **'💰 Performance notifications'**
+  String get notificationFeaturePerformance;
+
+  /// No description provided for @notificationFeatureBackground.
+  ///
+  /// In en, this message translates to:
+  /// **'🔄 Background service status'**
+  String get notificationFeatureBackground;
+
+  /// No description provided for @allow.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow'**
+  String get allow;
+
+  /// No description provided for @batteryOptimization.
+  ///
+  /// In en, this message translates to:
+  /// **'🔋 Battery Optimization'**
+  String get batteryOptimization;
+
+  /// No description provided for @batteryOptimizationDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Battery optimization exemption is required for uninterrupted background service operation.'**
+  String get batteryOptimizationDescription;
+
+  /// No description provided for @batteryOptimizationProvides.
+  ///
+  /// In en, this message translates to:
+  /// **'This exemption provides:'**
+  String get batteryOptimizationProvides;
+
+  /// No description provided for @batteryFeatureContinuous.
+  ///
+  /// In en, this message translates to:
+  /// **'⏰ Continuous background operation'**
+  String get batteryFeatureContinuous;
+
+  /// No description provided for @batteryFeatureMinimized.
+  ///
+  /// In en, this message translates to:
+  /// **'📱 Signal tracking when app is minimized'**
+  String get batteryFeatureMinimized;
+
+  /// No description provided for @batteryFeatureTimely.
+  ///
+  /// In en, this message translates to:
+  /// **'🔔 Timely notification delivery'**
+  String get batteryFeatureTimely;
+
+  /// No description provided for @batteryOptimizationInstructions.
+  ///
+  /// In en, this message translates to:
+  /// **'The system will show a dialog next. Select \"Allow\" option.'**
+  String get batteryOptimizationInstructions;
+
+  /// No description provided for @batteryOptimizationWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'⚠️ Note: Battery usage may increase but required for strategy tracking.'**
+  String get batteryOptimizationWarning;
+
+  /// No description provided for @continueButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get continueButton;
+
+  /// No description provided for @notificationPermissionDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Notification permission denied. You can grant permission from settings if you want to receive signals.'**
+  String get notificationPermissionDenied;
+
+  /// No description provided for @batteryOptimizationDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Battery optimization exemption denied. Background service may not work properly.'**
+  String get batteryOptimizationDenied;
 }
 
 class _AppLocalizationsDelegate

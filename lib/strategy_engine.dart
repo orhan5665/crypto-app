@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart';
 import 'error_handler.dart';
 import 'models.dart';
 import 'technical_indicators.dart';
@@ -80,6 +81,7 @@ class StrategyEngine {
     List<CandleData> candles,
     StrategyConfig config, {
     int startIndex = 0,
+    int? nextIndex,
   }) {
     // ⚠️ ÖNEMLİ: İndikatör hesaplamaları için tüm veri setine ihtiyaç var.
     // Bu yüzden strateji fonksiyonlarına tüm candles dizisini gönderiyoruz.
@@ -92,36 +94,56 @@ class StrategyEngine {
     // Ama built-in strateji işaretçisi varsa (sadece yorum satırı) atla
     if (config.customCode != null && config.customCode!.isNotEmpty) {
       final code = config.customCode!.trim();
-      
+
       // Built-in strateji işaretçisi varsa (// Built-in strategy: xxx), switch'e git
-      if (code.startsWith('// Built-in strategy:') || code.startsWith('//Built-in strategy:')) {
-        print('🔍 [runStrategy] Detected built-in strategy marker, skipping customCode, going to switch statement');
+      if (code.startsWith('// Built-in strategy:') ||
+          code.startsWith('//Built-in strategy:')) {
+        print(
+          '🔍 [runStrategy] Detected built-in strategy marker, skipping customCode, going to switch statement',
+        );
         // Switch statement'a git (aşağıda), customCode'u görmezden gel
       } else {
         // Gerçek custom code var, çalıştır
         try {
           // DSL mı yoksa Dart kodu mu kontrol et
-          final isDSL = code.toUpperCase().startsWith('IF ') ||
-                        code.contains(RegExp(r'IF\s+.*\s+THEN\s+', caseSensitive: false));
+          final isDSL =
+              code.toUpperCase().startsWith('IF ') ||
+              code.contains(RegExp(r'IF\s+.*\s+THEN\s+', caseSensitive: false));
 
           if (isDSL) {
             // DSL Interpreter kullan
             print('🚀 Executing DSL Strategy Code (Live)');
             print('🔍 [StrategyEngine] DSL Parameters: ${config.params}');
-            print('🔍 [StrategyEngine] Original DSL Code: ${code.length > 100 ? code.substring(0, 100) + '...' : code}');
+            print(
+              '🔍 [StrategyEngine] Original DSL Code: ${code.length > 100 ? code.substring(0, 100) + '...' : code}',
+            );
 
             // Parametreleri inject et
-            final injectedCode = DSLInterpreter.injectParameters(code, config.params);
-            print('🔍 [StrategyEngine] Injected DSL Code: ${injectedCode.length > 150 ? injectedCode.substring(0, 150) + '...' : injectedCode}');
+            final injectedCode = DSLInterpreter.injectParameters(
+              code,
+              config.params,
+            );
+            print(
+              '🔍 [StrategyEngine] Injected DSL Code: ${injectedCode.length > 150 ? injectedCode.substring(0, 150) + '...' : injectedCode}',
+            );
 
             // Gerekli indikatörleri hesapla
-            final requiredIndicators = DSLInterpreter.getRequiredIndicators(injectedCode);
-            print('🔍 [StrategyEngine] Required Indicators: $requiredIndicators');
+            final requiredIndicators = DSLInterpreter.getRequiredIndicators(
+              injectedCode,
+            );
+            print(
+              '🔍 [StrategyEngine] Required Indicators: $requiredIndicators',
+            );
             _precalculateIndicators(processingCandles, requiredIndicators);
 
             // DSL'i çalıştır
-            final signals = DSLInterpreter.executeAll(injectedCode, processingCandles);
-            print('🔍 [StrategyEngine] DSL Signals Generated: ${signals.length}');
+            final signals = DSLInterpreter.executeAll(
+              injectedCode,
+              processingCandles,
+            );
+            print(
+              '🔍 [StrategyEngine] DSL Signals Generated: ${signals.length}',
+            );
             return signals;
           } else {
             // Dart kodu - dart_eval kullan
@@ -177,15 +199,27 @@ class StrategyEngine {
         return _testEveryCandleStrategy(processingCandles, config.params);
       case 'test_super_fast_ema':
         print('🔍 [runStrategy] Case matched: test_super_fast_ema');
-        return _testSuperFastEmaStrategy(processingCandles, config.params, startIndex: startIndex);
+        return _testSuperFastEmaStrategy(
+          processingCandles,
+          config.params,
+          startIndex: startIndex,
+        );
       case 'test_rsi_extreme':
         return _testRsiExtremeStrategy(processingCandles, config.params);
       case 'test_price_change':
         print('🔍 [runStrategy] Case matched: test_price_change');
-        return _testPriceChangeStrategy(processingCandles, config.params, startIndex: startIndex);
+        return _testPriceChangeStrategy(
+          processingCandles,
+          config.params,
+          startIndex: startIndex,
+        );
       case 'debug_frequent':
         print('🔍 [runStrategy] Case matched: debug_frequent');
-        return _debugFrequentStrategy(processingCandles, config.params, startIndex: startIndex);
+        return _debugFrequentStrategy(
+          processingCandles,
+          config.params,
+          startIndex: startIndex,
+        );
       case 'supertrend':
         return _superTrendStrategy(processingCandles, config.params);
       case 'rsi_divergence':
@@ -223,9 +257,16 @@ class StrategyEngine {
         return _scalpingMasterStrategy(processingCandles, config.params);
       case 'smart_adaptive': // 🧠 Smart Adaptive Multi-Regime Strategy
         print('🔍 [runStrategy] Case matched: smart_adaptive');
-        return _smartAdaptiveStrategy(processingCandles, config.params, startIndex: startIndex);
+        return _smartAdaptiveStrategy(
+          processingCandles,
+          config.params,
+          startIndex: startIndex,
+          nextIndex: nextIndex,
+        );
       default:
-        print('🔍 [runStrategy] No case matched, returning empty list. strategyType was: "$strategyType"');
+        print(
+          '🔍 [runStrategy] No case matched, returning empty list. strategyType was: "$strategyType"',
+        );
         return [];
     }
   }
@@ -319,17 +360,25 @@ class StrategyEngine {
     final slPercent = params['slPercent'] as double? ?? 1.0;
     final tpPercent = params['tpPercent'] as double? ?? 2.0;
 
-    print('🔍 [_testSuperFastEmaStrategy] Called with startIndex: $startIndex, candles.length: ${candles.length}');
-    print('🔍 [_testSuperFastEmaStrategy] shortPeriod: $shortPeriod, longPeriod: $longPeriod');
+    print(
+      '🔍 [_testSuperFastEmaStrategy] Called with startIndex: $startIndex, candles.length: ${candles.length}',
+    );
+    print(
+      '🔍 [_testSuperFastEmaStrategy] shortPeriod: $shortPeriod, longPeriod: $longPeriod',
+    );
 
     final closePrices = candles.map((c) => c.close).toList();
     final emaShort = TechnicalIndicators.calculateEMA(closePrices, shortPeriod);
     final emaLong = TechnicalIndicators.calculateEMA(closePrices, longPeriod);
 
     // startIndex'i kullan, ama minimum longPeriod + 1 olmalı (indikatör hesaplaması için)
-    final effectiveStartIndex = startIndex > longPeriod + 1 ? startIndex : longPeriod + 1;
-    print('🔍 [_testSuperFastEmaStrategy] effectiveStartIndex: $effectiveStartIndex, will process ${candles.length - effectiveStartIndex} candles');
-    
+    final effectiveStartIndex = startIndex > longPeriod + 1
+        ? startIndex
+        : longPeriod + 1;
+    print(
+      '🔍 [_testSuperFastEmaStrategy] effectiveStartIndex: $effectiveStartIndex, will process ${candles.length - effectiveStartIndex} candles',
+    );
+
     int processedCount = 0;
     for (int i = effectiveStartIndex; i < candles.length; i++) {
       processedCount++;
@@ -366,10 +415,14 @@ class StrategyEngine {
         );
       }
     }
-    
-    print('🔍 [_testSuperFastEmaStrategy] Processed $processedCount candles, generated ${signals.length} signals');
+
+    print(
+      '🔍 [_testSuperFastEmaStrategy] Processed $processedCount candles, generated ${signals.length} signals',
+    );
     if (signals.isNotEmpty) {
-      print('🔍 [_testSuperFastEmaStrategy] First signal: ${signals.first.type} @ ${signals.first.timestamp}, Last: ${signals.last.type} @ ${signals.last.timestamp}');
+      print(
+        '🔍 [_testSuperFastEmaStrategy] First signal: ${signals.first.type} @ ${signals.first.timestamp}, Last: ${signals.last.type} @ ${signals.last.timestamp}',
+      );
     }
 
     return signals;
@@ -386,13 +439,17 @@ class StrategyEngine {
     final slPercent = params['slPercent'] as double? ?? 1.5;
     final tpPercent = params['tpPercent'] as double? ?? 2.0;
 
-    print('🔍 [_testPriceChangeStrategy] Called with startIndex: $startIndex, candles.length: ${candles.length}');
+    print(
+      '🔍 [_testPriceChangeStrategy] Called with startIndex: $startIndex, candles.length: ${candles.length}',
+    );
     print('🔍 [_testPriceChangeStrategy] changePercent: $changePercent');
 
     // startIndex'i kullan, ama minimum 1 olmalı (önceki mumla karşılaştırma için)
     final effectiveStartIndex = startIndex > 1 ? startIndex : 1;
-    print('🔍 [_testPriceChangeStrategy] effectiveStartIndex: $effectiveStartIndex, will process ${candles.length - effectiveStartIndex} candles');
-    
+    print(
+      '🔍 [_testPriceChangeStrategy] effectiveStartIndex: $effectiveStartIndex, will process ${candles.length - effectiveStartIndex} candles',
+    );
+
     int processedCount = 0;
     for (int i = effectiveStartIndex; i < candles.length; i++) {
       processedCount++;
@@ -425,10 +482,14 @@ class StrategyEngine {
         );
       }
     }
-    
-    print('🔍 [_testPriceChangeStrategy] Processed $processedCount candles, generated ${signals.length} signals');
+
+    print(
+      '🔍 [_testPriceChangeStrategy] Processed $processedCount candles, generated ${signals.length} signals',
+    );
     if (signals.isNotEmpty) {
-      print('🔍 [_testPriceChangeStrategy] First signal: ${signals.first.type} @ ${signals.first.timestamp}, Last: ${signals.last.type} @ ${signals.last.timestamp}');
+      print(
+        '🔍 [_testPriceChangeStrategy] First signal: ${signals.first.type} @ ${signals.first.timestamp}, Last: ${signals.last.type} @ ${signals.last.timestamp}',
+      );
     }
 
     return signals;
@@ -479,7 +540,8 @@ class StrategyEngine {
 
     // Arka plan yürütmede son mumun sinyali kontrol ediliyor; garanti et
     if (signals.isEmpty ||
-        signals.last.timestamp != candles.last.timestamp.millisecondsSinceEpoch) {
+        signals.last.timestamp !=
+            candles.last.timestamp.millisecondsSinceEpoch) {
       signals.add(
         StrategySignal(
           timestamp: candles.last.timestamp.millisecondsSinceEpoch,
@@ -780,16 +842,20 @@ class StrategyEngine {
     final slPercent = params['slPercent'] as double? ?? 1.0;
     final tpPercent = params['tpPercent'] as double? ?? 2.0;
 
-    print('🔍 [_debugFrequentStrategy] Called with startIndex: $startIndex, candles.length: ${candles.length}');
+    print(
+      '🔍 [_debugFrequentStrategy] Called with startIndex: $startIndex, candles.length: ${candles.length}',
+    );
     print('🔍 [_debugFrequentStrategy] interval: $interval');
 
     // startIndex kullan, eğer 0 ise son 30 mumu işle (backtest uyumluluğu için)
-    final effectiveStartIndex = startIndex > 0 
-        ? startIndex 
+    final effectiveStartIndex = startIndex > 0
+        ? startIndex
         : (candles.length > 30 ? candles.length - 30 : 0);
-    
-    print('🔍 [_debugFrequentStrategy] effectiveStartIndex: $effectiveStartIndex, will process candles from $effectiveStartIndex to ${candles.length} with interval $interval');
-    
+
+    print(
+      '🔍 [_debugFrequentStrategy] effectiveStartIndex: $effectiveStartIndex, will process candles from $effectiveStartIndex to ${candles.length} with interval $interval',
+    );
+
     int processedCount = 0;
     for (int i = effectiveStartIndex; i < candles.length; i += interval) {
       processedCount++;
@@ -816,10 +882,14 @@ class StrategyEngine {
         );
       }
     }
-    
-    print('🔍 [_debugFrequentStrategy] Processed $processedCount candles, generated ${signals.length} signals');
+
+    print(
+      '🔍 [_debugFrequentStrategy] Processed $processedCount candles, generated ${signals.length} signals',
+    );
     if (signals.isNotEmpty) {
-      print('🔍 [_debugFrequentStrategy] First signal: ${signals.first.type} @ ${signals.first.timestamp}, Last: ${signals.last.type} @ ${signals.last.timestamp}');
+      print(
+        '🔍 [_debugFrequentStrategy] First signal: ${signals.first.type} @ ${signals.first.timestamp}, Last: ${signals.last.type} @ ${signals.last.timestamp}',
+      );
     }
 
     return signals;
@@ -992,7 +1062,7 @@ class StrategyEngine {
             timestamp: candles[i].timestamp.millisecondsSinceEpoch,
             type: 'buy',
             stopLoss: slPercent, // ✅ FIX: Return percentage
-          takeProfit: tpPercent, // ✅ FIX: Return percentage
+            takeProfit: tpPercent, // ✅ FIX: Return percentage
           ),
         );
       }
@@ -1004,7 +1074,7 @@ class StrategyEngine {
             timestamp: candles[i].timestamp.millisecondsSinceEpoch,
             type: 'sell',
             stopLoss: slPercent, // ✅ FIX: Return percentage
-          takeProfit: tpPercent, // ✅ FIX: Return percentage
+            takeProfit: tpPercent, // ✅ FIX: Return percentage
           ),
         );
       }
@@ -1048,7 +1118,7 @@ class StrategyEngine {
               timestamp: candle.timestamp.millisecondsSinceEpoch,
               type: 'buy',
               stopLoss: slPercent, // ✅ FIX: Return percentage, not price
-            takeProfit: tpPercent, // ✅ FIX: Return percentage, not price
+              takeProfit: tpPercent, // ✅ FIX: Return percentage, not price
             ),
           );
         }
@@ -1060,7 +1130,7 @@ class StrategyEngine {
               timestamp: candle.timestamp.millisecondsSinceEpoch,
               type: 'sell',
               stopLoss: slPercent, // ✅ FIX: Return percentage, not price
-            takeProfit: tpPercent, // ✅ FIX: Return percentage, not price
+              takeProfit: tpPercent, // ✅ FIX: Return percentage, not price
             ),
           );
         }
@@ -1107,7 +1177,7 @@ class StrategyEngine {
               timestamp: candle.timestamp.millisecondsSinceEpoch,
               type: 'buy',
               stopLoss: slPercent, // ✅ FIX: Return percentage, not price
-            takeProfit: tpPercent, // ✅ FIX: Return percentage, not price
+              takeProfit: tpPercent, // ✅ FIX: Return percentage, not price
             ),
           );
         }
@@ -1121,7 +1191,7 @@ class StrategyEngine {
               timestamp: candle.timestamp.millisecondsSinceEpoch,
               type: 'sell',
               stopLoss: slPercent, // ✅ FIX: Return percentage, not price
-            takeProfit: tpPercent, // ✅ FIX: Return percentage, not price
+              takeProfit: tpPercent, // ✅ FIX: Return percentage, not price
             ),
           );
         }
@@ -1235,7 +1305,8 @@ class StrategyEngine {
       if (prevCandle.close <= kc['upper']![i - 1]! &&
           candle.close > kc['upper']![i]!) {
         // ✅ FIX: Convert KC middle band distance to percentage
-        final slPercent = ((candle.close - kc['middle']![i]!) / candle.close) * 100;
+        final slPercent =
+            ((candle.close - kc['middle']![i]!) / candle.close) * 100;
 
         signals.add(
           StrategySignal(
@@ -1384,7 +1455,7 @@ class StrategyEngine {
               timestamp: candle.timestamp.millisecondsSinceEpoch,
               type: 'sell',
               stopLoss: slPercent, // ✅ FIX: Return percentage, not price
-            takeProfit: tpPercent, // ✅ FIX: Return percentage, not price
+              takeProfit: tpPercent, // ✅ FIX: Return percentage, not price
             ),
           );
           inPosition = false;
@@ -1972,8 +2043,10 @@ class StrategyEngine {
           }
 
           // ✅ FIX: Use user-defined percentages or ATR-based
-          final stopLossPercent = slPercent ?? ((atr[i]! * atrMultiplierSL) / currentPrice * 100);
-          final takeProfitPercent = tpPercent ?? ((atr[i]! * atrMultiplierTP) / currentPrice * 100);
+          final stopLossPercent =
+              slPercent ?? ((atr[i]! * atrMultiplierSL) / currentPrice * 100);
+          final takeProfitPercent =
+              tpPercent ?? ((atr[i]! * atrMultiplierTP) / currentPrice * 100);
 
           signals.add(
             StrategySignal(
@@ -2015,8 +2088,12 @@ class StrategyEngine {
 
         if (rsiOversoldCondition && priceNearEMA && macdTurning) {
           // ✅ FIX: Range'de daha dar SL/TP kullan
-          final stopLossPercent = slPercent ?? ((atr[i]! * (atrMultiplierSL * 0.7)) / currentPrice * 100);
-          final takeProfitPercent = tpPercent ?? ((atr[i]! * (atrMultiplierTP * 0.7)) / currentPrice * 100);
+          final stopLossPercent =
+              slPercent ??
+              ((atr[i]! * (atrMultiplierSL * 0.7)) / currentPrice * 100);
+          final takeProfitPercent =
+              tpPercent ??
+              ((atr[i]! * (atrMultiplierTP * 0.7)) / currentPrice * 100);
 
           signals.add(
             StrategySignal(
@@ -2056,8 +2133,12 @@ class StrategyEngine {
 
         if (strongMomentum && trendAligned && rsi[i]! > 50 && rsi[i]! < 70) {
           // ✅ FIX: Yüksek volatilitede daha geniş SL/TP
-          final stopLossPercent = slPercent ?? ((atr[i]! * (atrMultiplierSL * 1.5)) / currentPrice * 100);
-          final takeProfitPercent = tpPercent ?? ((atr[i]! * (atrMultiplierTP * 1.5)) / currentPrice * 100);
+          final stopLossPercent =
+              slPercent ??
+              ((atr[i]! * (atrMultiplierSL * 1.5)) / currentPrice * 100);
+          final takeProfitPercent =
+              tpPercent ??
+              ((atr[i]! * (atrMultiplierTP * 1.5)) / currentPrice * 100);
 
           signals.add(
             StrategySignal(
@@ -3216,6 +3297,8 @@ class StrategyEngine {
 
   /// 🔧 Helper: Heikin Ashi mumları hesaplama
   /// Noise'i azaltmak ve trend görünürlüğünü artırmak için Heikin Ashi mumları üretir
+  /// ✅ FIX: Heikin Ashi hesapla ama orijinal timestamp'leri koru
+  /// Bu sayede background filter'da timestamp eşleştirmesi doğru çalışır
   static List<CandleData> _calculateHeikinAshi(List<CandleData> candles) {
     List<CandleData> heikinAshi = [];
 
@@ -3236,9 +3319,21 @@ class StrategyEngine {
       double haHigh = math.max(candle.high, math.max(haOpen, haClose));
       double haLow = math.min(candle.low, math.min(haOpen, haClose));
 
-      heikinAshi.add(
-        CandleData(candle.timestamp, haOpen, haHigh, haLow, haClose),
+      // ✅ FIX: Orijinal timestamp ve indicators'ı koru
+      // Böylece sinyal timestamp'leri orijinal verilerle eşleşir
+      final haCandle = CandleData(
+        candle.timestamp, // ✅ Orijinal timestamp (DEĞİŞMEDİ)
+        haOpen,
+        haHigh,
+        haLow,
+        haClose,
       );
+
+      // ✅ FIX: Orijinal volume ve diğer indicators'ı kopyala
+      // Volume, ADX, ATR gibi hesaplamalar için gerekli
+      haCandle.indicators.addAll(candle.indicators);
+
+      heikinAshi.add(haCandle);
     }
 
     return heikinAshi;
@@ -3512,7 +3607,7 @@ class StrategyEngine {
         timestamp: candle.timestamp.millisecondsSinceEpoch,
         type: 'buy',
         stopLoss: slPercent, // ✅ FIX: Return percentage
-          takeProfit: tpPercent, // ✅ FIX: Return percentage
+        takeProfit: tpPercent, // ✅ FIX: Return percentage
       );
     }
 
@@ -3527,7 +3622,7 @@ class StrategyEngine {
         timestamp: candle.timestamp.millisecondsSinceEpoch,
         type: 'sell',
         stopLoss: slPercent, // ✅ FIX: Return percentage
-          takeProfit: tpPercent, // ✅ FIX: Return percentage
+        takeProfit: tpPercent, // ✅ FIX: Return percentage
       );
     }
 
@@ -3573,7 +3668,7 @@ class StrategyEngine {
         timestamp: candle.timestamp.millisecondsSinceEpoch,
         type: 'buy',
         stopLoss: slPercent, // ✅ FIX: Return percentage
-          takeProfit: tpPercent, // ✅ FIX: Return percentage
+        takeProfit: tpPercent, // ✅ FIX: Return percentage
       );
     }
 
@@ -3583,7 +3678,7 @@ class StrategyEngine {
         timestamp: candle.timestamp.millisecondsSinceEpoch,
         type: 'sell',
         stopLoss: slPercent, // ✅ FIX: Return percentage
-          takeProfit: tpPercent, // ✅ FIX: Return percentage
+        takeProfit: tpPercent, // ✅ FIX: Return percentage
       );
     }
 
@@ -3612,6 +3707,7 @@ class StrategyEngine {
     List<CandleData> candles,
     Map<String, dynamic> params, {
     int startIndex = 0,
+    int? nextIndex,
   }) {
     final signals = <StrategySignal>[];
 
@@ -3686,17 +3782,40 @@ class StrategyEngine {
     );
 
     // 🆕 Calculate Fibonacci levels (updated periodically)
-    final fibLevels = _calculateFibonacciLevels(candles, fibLookback);
+    // ✅ FIX: processedCandles kullan (Heikin Ashi kullanılıyorsa doğru seviyeleri hesapla)
+    final fibLevels = _calculateFibonacciLevels(processedCandles, fibLookback);
 
     // Generate signals
     // Minimum lookback period for indicator calculations (50 candles)
     final minLookback = 50;
-    final effectiveStartIndex = startIndex > minLookback ? startIndex : minLookback;
-    
-    print('🔍 [_smartAdaptiveStrategy] Called with startIndex: $startIndex, candles.length: ${candles.length}');
-    print('🔍 [_smartAdaptiveStrategy] effectiveStartIndex: $effectiveStartIndex, will process ${candles.length - effectiveStartIndex} candles');
-    
+    // ✅ FIX: Arka plan servisinde sadece yeni mumları işlemek için startIndex'i koru
+    // Ancak indikatör hesaplamaları için minimum 50 mum gerekli
+    // Eğer startIndex < minLookback ise, indikatörler için yeterli veri olmayabilir
+    // Bu durumda startIndex'i minLookback'e ayarla, ama sadece yeterli veri varsa
+    final effectiveStartIndex = processedCandles.length >= minLookback
+        ? (startIndex < minLookback ? minLookback : startIndex)
+        : 0;
+
+    print(
+      '🔍 [_smartAdaptiveStrategy] Called with startIndex: $startIndex, candles.length: ${candles.length}',
+    );
+    print(
+      '🔍 [_smartAdaptiveStrategy] effectiveStartIndex: $effectiveStartIndex, will process ${processedCandles.length - effectiveStartIndex} candles',
+    );
+
+    // ✅ FIX: Yeterli veri yoksa sinyal üretme
+    if (processedCandles.length < minLookback) {
+      print(
+        '⚠️ [_smartAdaptiveStrategy] Yetersiz veri: ${processedCandles.length} < $minLookback, sinyal üretilmiyor',
+      );
+      return signals;
+    }
+
     for (int i = effectiveStartIndex; i < processedCandles.length; i++) {
+      // ✅ FIX: nextIndex kontrolünü kaldırdık - Background filter zaten yapıyor
+      // Double filtering sinyallerin gereksiz filtrelenmesine yol açıyordu
+      // Artık strateji tüm gerekli sinyalleri üretecek, filtreleme background'da olacak
+
       // 🆕 Multi-timeframe trend detection
       final htfTrend = _detectHigherTimeframeTrend(
         candles,
@@ -3811,12 +3930,16 @@ class StrategyEngine {
         }
       }
     }
-    
-    print('🔍 [_smartAdaptiveStrategy] Processed ${candles.length - effectiveStartIndex} candles, generated ${signals.length} signals');
+
+    print(
+      '🔍 [_smartAdaptiveStrategy] Processed ${candles.length - effectiveStartIndex} candles, generated ${signals.length} signals',
+    );
     if (signals.isNotEmpty) {
-      print('🔍 [_smartAdaptiveStrategy] First signal: ${signals.first.type} @ ${signals.first.timestamp}, Last: ${signals.last.type} @ ${signals.last.timestamp}');
+      print(
+        '🔍 [_smartAdaptiveStrategy] First signal: ${signals.first.type} @ ${signals.first.timestamp}, Last: ${signals.last.type} @ ${signals.last.timestamp}',
+      );
     }
-    
+
     return signals;
   }
 
@@ -3825,7 +3948,52 @@ class StrategyEngine {
     List<CandleData> candles,
     Set<String> indicators,
   ) {
+    debugPrint(
+      '[StrategyEngine] 📋 _precalculateIndicators called with: $indicators',
+    );
+    debugPrint(
+      '[StrategyEngine] 📋 Contains "macd"? ${indicators.contains('macd')}',
+    );
+    debugPrint(
+      '[StrategyEngine] 📋 Contains "MACD"? ${indicators.contains('MACD')}',
+    );
+
     final closePrices = candles.map((c) => c.close).toList();
+
+    // Check if MACD is needed (special case without period)
+    if (indicators.contains('macd')) {
+      try {
+        debugPrint('[StrategyEngine] 🔧 Calculating MACD indicators...');
+        final macdData = TechnicalIndicators.calculateMACD(
+          closePrices,
+          fastPeriod: 12,
+          slowPeriod: 26,
+          signalPeriod: 9,
+        );
+
+        // Attach MACD line (using correct key from calculateMACD return)
+        _attachIndicatorToCandles(candles, 'macd_line', macdData['macd']);
+        // Attach MACD signal (using correct key from calculateMACD return)
+        _attachIndicatorToCandles(candles, 'macd_signal', macdData['signal']);
+        // Attach MACD histogram (using correct key from calculateMACD return)
+        _attachIndicatorToCandles(
+          candles,
+          'macd_histogram',
+          macdData['histogram'],
+        );
+
+        debugPrint(
+          '[StrategyEngine] ✅ MACD attached: ${candles.where((c) => c.indicators['macd_line'] != null).length} candles with values',
+        );
+      } catch (e) {
+        debugPrint('[StrategyEngine] ❌ MACD calculation error: $e');
+        ErrorHandler.logError(
+          'MACD hesaplama hatasi',
+          source: 'StrategyEngine',
+          error: e,
+        );
+      }
+    }
 
     for (var indicator in indicators) {
       final parts = indicator.split('_');

@@ -50,7 +50,11 @@ class TradingScreen extends StatelessWidget {
     final screenSize = MediaQuery.of(context).size;
     final double chartHeight = screenSize.height * 0.4;
     final double adHeight =
-        (!adService.adsRemoved && adService.tradingBanner != null && adService.isTradingBannerLoaded) ? 60.0 : 0.0;
+        (!adService.adsRemoved &&
+            adService.tradingBanner != null &&
+            adService.isTradingBannerLoaded)
+        ? 60.0
+        : 0.0;
 
     return Stack(
       children: [
@@ -149,43 +153,54 @@ class TradingScreen extends StatelessWidget {
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: botService.isLive
-            ? Colors.green.withValues(alpha: 0.15)
-            : Colors.grey.withValues(alpha: 0.1),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: botService.isLive
+              ? [
+                  const Color(0xFF26A69A).withValues(alpha: 0.15),
+                  const Color(0xFF26A69A).withValues(alpha: 0.05),
+                ]
+              : [
+                  const Color(0xFF2962FF).withValues(alpha: 0.08),
+                  const Color(0xFF29B6F6).withValues(alpha: 0.03),
+                ],
+        ),
         border: Border(
           bottom: BorderSide(
-            color: botService.isLive ? Colors.greenAccent : Colors.white12,
-            width: 1,
+            color: botService.isLive
+                ? const Color(0xFF26A69A).withValues(alpha: 0.3)
+                : const Color(0xFF2962FF).withValues(alpha: 0.2),
+            width: 1.5,
           ),
         ),
       ),
       child: Row(
         children: [
-          // Coin ve interval seçicileri
+          // Coin ve interval seçicileri - Modern pill style
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
             decoration: BoxDecoration(
-              color: const Color(0xFF1e222d),
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: const Color(0xFF1e222d)),
+              color: const Color(0xFF252b3b),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: const Color(0xFF2962FF).withValues(alpha: 0.2),
+                width: 1,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.2),
+                  blurRadius: 4,
+                  offset: const Offset(0, 2),
+                ),
+              ],
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (botService.isLive) ...[
-                  Container(
-                    width: 6,
-                    height: 6,
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Colors.greenAccent,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                ],
-                // Coin Selector Button
+                // Coin Selector Button - Modern pill
                 InkWell(
                   onTap: () {
                     CoinSelectorSheet.show(
@@ -197,92 +212,208 @@ class TradingScreen extends StatelessWidget {
                       },
                     );
                   },
-                  child: Row(
-                    children: [
-                      Text(
-                        currentSymbol,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: Colors.white,
-                          fontWeight: FontWeight.w600,
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          const Color(0xFF2962FF).withValues(alpha: 0.15),
+                          const Color(0xFF29B6F6).withValues(alpha: 0.1),
+                        ],
+                      ),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: const Color(0xFF2962FF).withValues(alpha: 0.3),
+                        width: 1,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (botService.isLive) ...[
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: const Color(0xFF26A69A),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: const Color(
+                                    0xFF26A69A,
+                                  ).withValues(alpha: 0.5),
+                                  blurRadius: 4,
+                                  spreadRadius: 1,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        Text(
+                          currentSymbol,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.5,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 4),
-                      const Icon(
-                        Icons.arrow_drop_down,
-                        color: Colors.white70,
-                        size: 18,
-                      ),
-                    ],
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          color: const Color(0xFF2962FF),
+                          size: 20,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                Container(width: 1, height: 16, color: Colors.white24),
-                const SizedBox(width: 8),
-                // Interval Selector PopupMenu
+                const SizedBox(width: 6),
+                Container(
+                  width: 1.5,
+                  height: 20,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.white.withValues(alpha: 0.0),
+                        Colors.white.withValues(alpha: 0.3),
+                        Colors.white.withValues(alpha: 0.0),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                // Interval Selector PopupMenu - Modern style
                 PopupMenuButton<String>(
                   initialValue: botService.currentInterval,
                   onSelected: (String interval) {
                     botService.updateIntervalUI(interval);
                   },
-                  color: const Color(0xFF1e222d),
+                  color: const Color(0xFF252b3b),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    side: const BorderSide(color: Colors.white12),
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(
+                      color: const Color(0xFF2962FF).withValues(alpha: 0.3),
+                      width: 1.5,
+                    ),
                   ),
-                  offset: const Offset(0, 30),
+                  elevation: 8,
+                  offset: const Offset(0, 35),
                   itemBuilder: (BuildContext context) {
                     return supportedIntervals.map((String interval) {
                       final isSelected = interval == botService.currentInterval;
                       return PopupMenuItem<String>(
                         value: interval,
-                        height: 36,
-                        child: Row(
-                          children: [
-                            SizedBox(
-                              width: 20,
-                              child: isSelected
-                                  ? const Icon(
-                                      Icons.check,
-                                      size: 16,
-                                      color: Colors.blue,
-                                    )
-                                  : null,
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              interval,
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: isSelected
-                                    ? Colors.blue
-                                    : Colors.white70,
-                                fontWeight: isSelected
-                                    ? FontWeight.bold
-                                    : FontWeight.normal,
+                        height: 40,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            gradient: isSelected
+                                ? LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: [
+                                      const Color(
+                                        0xFF2962FF,
+                                      ).withValues(alpha: 0.2),
+                                      const Color(
+                                        0xFF29B6F6,
+                                      ).withValues(alpha: 0.1),
+                                    ],
+                                  )
+                                : null,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: 20,
+                                child: isSelected
+                                    ? Icon(
+                                        Icons.check_circle,
+                                        size: 18,
+                                        color: const Color(0xFF2962FF),
+                                      )
+                                    : null,
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 8),
+                              Text(
+                                interval,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: isSelected
+                                      ? const Color(0xFF2962FF)
+                                      : Colors.white70,
+                                  fontWeight: isSelected
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       );
                     }).toList();
                   },
-                  child: Row(
-                    children: [
-                      Text(
-                        botService.currentInterval,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: Colors.white70,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          const Color(0xFF29B6F6).withValues(alpha: 0.15),
+                          const Color(0xFF2962FF).withValues(alpha: 0.1),
+                        ],
+                      ),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: const Color(0xFF29B6F6).withValues(alpha: 0.3),
+                        width: 1,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.schedule_rounded,
+                          color: const Color(0xFF29B6F6),
+                          size: 16,
                         ),
-                      ),
-                      const SizedBox(width: 4),
-                      const Icon(
-                        Icons.arrow_drop_down,
-                        color: Colors.white70,
-                        size: 18,
-                      ),
-                    ],
+                        const SizedBox(width: 6),
+                        Text(
+                          botService.currentInterval,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          color: const Color(0xFF29B6F6),
+                          size: 20,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -291,21 +422,46 @@ class TradingScreen extends StatelessWidget {
 
           const Spacer(),
 
-          // Fiyat bilgisi
+          // Fiyat bilgisi - Modern card style
           if (botService.chartData.isNotEmpty) ...[
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  '\$${(botService.currentPrice24h ?? botService.chartData.last.close).toStringAsFixed(2)}',
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                  ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [const Color(0xFF252b3b), const Color(0xFF1e222d)],
                 ),
-                _buildPriceChange(botService),
-              ],
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: const Color(0xFF2962FF).withValues(alpha: 0.2),
+                  width: 1,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.3),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '\$${(botService.currentPrice24h ?? botService.chartData.last.close).toStringAsFixed(2)}',
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  _buildPriceChange(botService),
+                ],
+              ),
             ),
           ],
         ],
@@ -323,28 +479,42 @@ class TradingScreen extends StatelessWidget {
 
     final isPositive = changePercent24h >= 0;
 
+    final color = isPositive
+        ? const Color(0xFF26A69A)
+        : const Color(0xFFEF5350);
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: isPositive
-            ? Colors.green.withValues(alpha: 0.2)
-            : Colors.red.withValues(alpha: 0.2),
-        borderRadius: BorderRadius.circular(4),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            color.withValues(alpha: 0.25),
+            color.withValues(alpha: 0.15),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: color.withValues(alpha: 0.4), width: 1),
       ),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
-            isPositive ? Icons.arrow_upward : Icons.arrow_downward,
-            size: 12,
-            color: isPositive ? Colors.green : Colors.red,
+            isPositive
+                ? Icons.trending_up_rounded
+                : Icons.trending_down_rounded,
+            size: 14,
+            color: color,
           ),
           const SizedBox(width: 4),
           Text(
             '${isPositive ? '+' : ''}${changePercent24h.toStringAsFixed(2)}%',
             style: TextStyle(
               fontSize: 11,
-              fontWeight: FontWeight.bold,
-              color: isPositive ? Colors.green : Colors.red,
+              fontWeight: FontWeight.w700,
+              color: color,
+              letterSpacing: 0.3,
             ),
           ),
         ],
@@ -362,19 +532,31 @@ class TradingScreen extends StatelessWidget {
     StrategyStorageService strategyService,
   ) {
     return Container(
-      color: Colors.grey.withValues(alpha: 0.05),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            const Color(0xFF252b3b).withValues(alpha: 0.5),
+            const Color(0xFF1e222d).withValues(alpha: 0.3),
+          ],
+        ),
+        border: Border(
+          bottom: BorderSide(
+            color: const Color(0xFF2962FF).withValues(alpha: 0.15),
+            width: 1,
+          ),
+        ),
+      ),
       child: Row(
         children: [
-          const Text(
-            'Strj:',
-            style: TextStyle(fontSize: 12, color: Colors.white70),
-          ),
-          const SizedBox(width: 8),
+          // Strategy Label with icon
+          const SizedBox(width: 12),
           Expanded(
             child: _buildStrategyDropdown(context, botService, strategyService),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 12),
 
           // Run Strategy Button - with active status check
           FutureBuilder<List<ActiveStrategyConfig>>(
@@ -400,49 +582,73 @@ class TradingScreen extends StatelessWidget {
                     : 'Seçili stratejiyi arka planda çalıştırır',
                 button: true,
                 enabled: !botService.isLoadingData && !isCurrentlyActive,
-                child: SizedBox(
-                  width: 90,
-                  height: 40,
-                  child: ElevatedButton(
-                    onPressed: (botService.isLoadingData || isCurrentlyActive)
+                child: Container(
+                  height: 42,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: isCurrentlyActive
+                          ? [
+                              const Color(0xFF26A69A).withValues(alpha: 0.25),
+                              const Color(0xFF26A69A).withValues(alpha: 0.15),
+                            ]
+                          : [
+                              const Color(0xFFFFB74D).withValues(alpha: 0.25),
+                              const Color(0xFFFFB74D).withValues(alpha: 0.15),
+                            ],
+                    ),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: isCurrentlyActive
+                          ? const Color(0xFF26A69A).withValues(alpha: 0.5)
+                          : const Color(0xFFFFB74D).withValues(alpha: 0.5),
+                      width: 1.5,
+                    ),
+                    boxShadow: isCurrentlyActive
+                        ? [
+                            BoxShadow(
+                              color: const Color(
+                                0xFF26A69A,
+                              ).withValues(alpha: 0.3),
+                              blurRadius: 8,
+                              spreadRadius: 1,
+                            ),
+                          ]
+                        : null,
+                  ),
+                  child: InkWell(
+                    onTap: (botService.isLoadingData || isCurrentlyActive)
                         ? null
                         : () => onRunStrategyInBackground(botService),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: isCurrentlyActive
-                          ? Colors.green.withValues(alpha: 0.15)
-                          : Colors.orange.withValues(alpha: 0.15),
-                      foregroundColor: isCurrentlyActive
-                          ? Colors.green
-                          : Colors.orange,
-                      elevation: 0,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 8,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        side: BorderSide(
-                          color: isCurrentlyActive
-                              ? Colors.green.withValues(alpha: 0.3)
-                              : Colors.orange.withValues(alpha: 0.3),
-                        ),
-                      ),
-                    ),
+                    borderRadius: BorderRadius.circular(10),
                     child: Row(
+                      mainAxisSize: MainAxisSize.min,
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Icon(
                           isCurrentlyActive
-                              ? Icons.check_circle
-                              : Icons.play_arrow,
-                          size: 16,
+                              ? Icons.check_circle_rounded
+                              : Icons.play_circle_filled_rounded,
+                          size: 18,
+                          color: isCurrentlyActive
+                              ? const Color(0xFF26A69A)
+                              : const Color(0xFFFFB74D),
                         ),
-                        const SizedBox(width: 4),
+                        const SizedBox(width: 6),
                         Text(
                           isCurrentlyActive ? 'ACTIVE' : 'RUN',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: isCurrentlyActive
+                                ? const Color(0xFF26A69A)
+                                : const Color(0xFFFFB74D),
+                            letterSpacing: 0.8,
                           ),
                         ),
                       ],
@@ -507,32 +713,83 @@ class TradingScreen extends StatelessWidget {
           },
         );
       },
+      borderRadius: BorderRadius.circular(10),
       child: Container(
-        height: 30,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
+        height: 42,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: const Color(0xFF131722),
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(
-            color: isActive ? Colors.green : Colors.white24,
-            width: isActive ? 2 : 1,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [const Color(0xFF252b3b), const Color(0xFF1e222d)],
           ),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: isActive
+                ? const Color(0xFF26A69A).withValues(alpha: 0.5)
+                : const Color(0xFF2962FF).withValues(alpha: 0.3),
+            width: 1.5,
+          ),
+          boxShadow: isActive
+              ? [
+                  BoxShadow(
+                    color: const Color(0xFF26A69A).withValues(alpha: 0.2),
+                    blurRadius: 6,
+                    spreadRadius: 1,
+                  ),
+                ]
+              : null,
         ),
         child: Row(
           children: [
-            if (isActive) ...[
-              const Icon(Icons.check_circle, color: Colors.green, size: 14),
-              const SizedBox(width: 4),
-            ],
+            // Strategy icon
+            Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: isActive
+                      ? [
+                          const Color(0xFF26A69A).withValues(alpha: 0.3),
+                          const Color(0xFF26A69A).withValues(alpha: 0.2),
+                        ]
+                      : [
+                          const Color(0xFF2962FF).withValues(alpha: 0.2),
+                          const Color(0xFF29B6F6).withValues(alpha: 0.1),
+                        ],
+                ),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Icon(
+                isActive ? Icons.bolt_rounded : Icons.code_rounded,
+                color: isActive
+                    ? const Color(0xFF26A69A)
+                    : const Color(0xFF2962FF),
+                size: 16,
+              ),
+            ),
+            const SizedBox(width: 10),
             Expanded(
               child: Text(
                 currentStrategy?.name ?? currentValue,
-                style: const TextStyle(fontSize: 11, color: Colors.white),
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.3,
+                ),
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            const SizedBox(width: 4),
-            const Icon(Icons.arrow_drop_down, color: Colors.white70, size: 18),
+            const SizedBox(width: 8),
+            Icon(
+              Icons.keyboard_arrow_down_rounded,
+              color: isActive
+                  ? const Color(0xFF26A69A)
+                  : const Color(0xFF2962FF),
+              size: 20,
+            ),
           ],
         ),
       ),
@@ -584,7 +841,7 @@ class TradingScreen extends StatelessWidget {
           ),
         );
       }
-      
+
       return const Center(
         child: Text(
           'Veri yükleniyor...',
@@ -786,38 +1043,56 @@ class TradingScreen extends StatelessWidget {
                     : 'Seçili stratejiyi geçmiş verilerle test et',
                 button: true,
                 enabled: !botService.isTesting && !botService.isLoadingData,
-                child: ElevatedButton.icon(
-                  onPressed: botService.isTesting || botService.isLoadingData
-                      ? null
-                      : () => botService.runBacktest(BacktestMode.LongShort),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.green.withValues(alpha: 0.15),
-                    foregroundColor: Colors.green,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                      side: BorderSide(
-                        color: Colors.green.withValues(alpha: 0.3),
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Color(0xFF2962FF), // AppColors.primary
+                        Color(0xFF29B6F6), // AppColors.info
+                      ],
+                    ),
+                    borderRadius: BorderRadius.circular(8),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF2962FF).withValues(alpha: 0.3),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: ElevatedButton.icon(
+                    onPressed: botService.isTesting || botService.isLoadingData
+                        ? null
+                        : () => botService.runBacktest(BacktestMode.LongShort),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.transparent,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shadowColor: Colors.transparent,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
                       ),
                     ),
-                  ),
-                  icon: botService.isTesting
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              Colors.green,
+                    icon: botService.isTesting
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                Colors.white,
+                              ),
                             ),
-                          ),
-                        )
-                      : const Icon(Icons.play_arrow, size: 18),
-                  label: Text(
-                    botService.isTesting ? 'TEST EDİLİYOR...' : 'BACKTEST',
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
+                          )
+                        : const Icon(Icons.play_arrow, size: 18),
+                    label: Text(
+                      botService.isTesting ? 'TEST EDİLİYOR...' : 'BACKTEST',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 ),
@@ -872,87 +1147,108 @@ class TradingScreen extends StatelessWidget {
       padding: EdgeInsets.symmetric(
         horizontal: ResponsiveSpacing.horizontalPadding(context),
       ),
-      child: Card(
-        child: Padding(
-          padding: EdgeInsets.all(ResponsiveSpacing.cardPadding(context)),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Row(
-                children: [
-                  Icon(Icons.analytics, color: Colors.blue, size: 20),
-                  SizedBox(width: 8),
-                  Text(
-                    'Performance Metrics',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              GridView.count(
-                crossAxisCount: ResponsiveGrid.crossAxisCount(
-                  context,
-                  mobile: 2,
-                  tablet: 3,
-                  desktop: 4,
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: const Color(0xFF2962FF).withValues(alpha: 0.3),
+            width: 1,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF2962FF).withValues(alpha: 0.1),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Card(
+          child: Padding(
+            padding: EdgeInsets.all(ResponsiveSpacing.cardPadding(context)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Row(
+                  children: [
+                    Icon(Icons.analytics, color: Colors.blue, size: 20),
+                    SizedBox(width: 8),
+                    Text(
+                      'Performance Metrics',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
                 ),
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 10,
-                crossAxisSpacing: 10,
-                childAspectRatio: ResponsiveGrid.childAspectRatio(
-                  context,
-                  mobile: 2.4,
-                  tablet: 2.0,
-                  desktop: 2.5,
+                const SizedBox(height: 16),
+                GridView.count(
+                  crossAxisCount: ResponsiveGrid.crossAxisCount(
+                    context,
+                    mobile: 2,
+                    tablet: 3,
+                    desktop: 4,
+                  ),
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  mainAxisSpacing: 10,
+                  crossAxisSpacing: 10,
+                  childAspectRatio: ResponsiveGrid.childAspectRatio(
+                    context,
+                    mobile: 2.4,
+                    tablet: 2.0,
+                    desktop: 2.5,
+                  ),
+                  children: [
+                    _buildMetricTile(
+                      'Net Kar',
+                      '\$${report.totalNetProfit.toStringAsFixed(2)}',
+                      report.totalNetProfit > 0 ? Colors.green : Colors.red,
+                    ),
+                    _buildMetricTile(
+                      'Toplam Getiri',
+                      '%${report.totalReturn.toStringAsFixed(2)}',
+                      report.totalReturn > 0 ? Colors.green : Colors.red,
+                    ),
+                    _buildMetricTile(
+                      'Win Rate',
+                      '%${report.winRate.toStringAsFixed(1)}',
+                      report.winRate >= 50 ? Colors.green : Colors.orange,
+                    ),
+                    _buildMetricTile(
+                      'Sharpe',
+                      report.sharpeRatio.toStringAsFixed(2),
+                      report.sharpeRatio > 1 ? Colors.green : Colors.orange,
+                    ),
+                  ],
                 ),
-                children: [
-                  _buildMetricTile(
-                    'Net Kar',
-                    '\$${report.totalNetProfit.toStringAsFixed(2)}',
-                    report.totalNetProfit > 0 ? Colors.green : Colors.red,
-                  ),
-                  _buildMetricTile(
-                    'Toplam Getiri',
-                    '%${report.totalReturn.toStringAsFixed(2)}',
-                    report.totalReturn > 0 ? Colors.green : Colors.red,
-                  ),
-                  _buildMetricTile(
-                    'Win Rate',
-                    '%${report.winRate.toStringAsFixed(1)}',
-                    report.winRate >= 50 ? Colors.green : Colors.orange,
-                  ),
-                  _buildMetricTile(
-                    'Sharpe',
-                    report.sharpeRatio.toStringAsFixed(2),
-                    report.sharpeRatio > 1 ? Colors.green : Colors.orange,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              // Detaylı İşlem Analizi Butonu
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    BacktestHistoryBottomSheet.show(context);
-                  },
-                  icon: const Icon(Icons.assessment, size: 18),
-                  label: Text(
-                    'Detaylı İşlem Analizi (${report.totalTrades} işlem)',
-                    style: const TextStyle(fontSize: 13),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.blue,
-                    side: BorderSide(color: Colors.blue.withValues(alpha: 0.5)),
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 12,
-                      horizontal: 16,
+                const SizedBox(height: 12),
+                // Detaylı İşlem Analizi Butonu
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      BacktestHistoryBottomSheet.show(context);
+                    },
+                    icon: const Icon(Icons.assessment, size: 18),
+                    label: Text(
+                      'Detaylı İşlem Analizi (${report.totalTrades} işlem)',
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.blue,
+                      side: BorderSide(
+                        color: Colors.blue.withValues(alpha: 0.5),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 12,
+                        horizontal: 16,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

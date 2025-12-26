@@ -34,8 +34,14 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
   // Debounce timer (parametre değişikliklerini beklemek için)
   Timer? _debounceTimer;
 
+  // ✅ YENİ: Debounce bekleme durumu
+  bool _isWaitingForDebounce = false;
+
   // Parametre controller'ları (local copy)
   final Map<String, TextEditingController> _localControllers = {};
+
+  // ✅ FIX: Boolean parametreler için local state
+  final Map<String, bool> _localBoolValues = {};
 
   // 🔥 YENİ: Her timeframe için mum cache'i
   final Map<BacktestTimeRange, List<CandleData>> _candleCacheByTimeRange = {};
@@ -70,17 +76,29 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
   }
 
   /// Parametre değiştiğinde debounced backtest çalıştır
+  /// ✅ Her değişiklikte timer sıfırlanır - kullanıcı değişiklik yapmayı bıraktığında test başlar
   void _onParameterChanged() {
-    // Önceki timer'ı iptal et
+    // Önceki timer'ı iptal et (her parametre değişikliğinde timer yeniden başlar)
     _debounceTimer?.cancel();
 
-    // 1000ms sonra backtest çalıştır (klavye girişi için daha uzun bekleme)
-    _debounceTimer = Timer(const Duration(milliseconds: 1000), () {
+    // ✅ Debounce bekleme durumunu aktif et
+    setState(() {
+      _isWaitingForDebounce = true;
+    });
+
+    // 2000ms sonra backtest çalıştır (kullanıcıya birden fazla değişiklik için yeterli zaman tanı)
+    // ✅ Kullanıcı 2 saniye içinde başka değişiklik yaparsa timer sıfırlanır ve yeniden başlar
+    _debounceTimer = Timer(const Duration(milliseconds: 2000), () {
+      setState(() {
+        _isWaitingForDebounce = false;
+      });
       _runBacktest();
     });
   }
 
-  /// Parametre değerini kaydet ve backtest tetikle
+  /// ✅ FIX: Parametre değerini sadece local controller'da sakla
+  /// TradingBotService'e kaydetme (strateji başlatırken kaydedilecek)
+  /// Sadece backtest tetikle
   void _saveValue(
     StrategyParam param,
     String value,
@@ -106,12 +124,12 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
       parsedValue = value;
     }
 
-    // Değeri güncelle
-    botService.updateParamValue(param.name, parsedValue);
+    // ✅ FIX: TradingBotService'e kaydetme - sadece backtest tetikle
+    // Değer local controller'da zaten güncel
     _onParameterChanged();
   }
 
-  /// Numeric parametre değerini artır
+  /// ✅ FIX: Numeric parametre değerini artır (sadece local)
   void _incrementValue(StrategyParam param, TradingBotService botService) {
     final controller = _localControllers[param.name];
     if (controller == null) return;
@@ -121,19 +139,19 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
           int.tryParse(controller.text) ?? param.defaultValue as int;
       final newValue = currentValue + 1;
       controller.text = newValue.toString();
-      botService.updateParamValue(param.name, newValue);
+      // ✅ FIX: TradingBotService'e kaydetme
       _onParameterChanged();
     } else if (param.type == 'double') {
       final currentValue =
           double.tryParse(controller.text) ?? param.defaultValue as double;
       final newValue = currentValue + 0.1;
       controller.text = newValue.toStringAsFixed(1);
-      botService.updateParamValue(param.name, newValue);
+      // ✅ FIX: TradingBotService'e kaydetme
       _onParameterChanged();
     }
   }
 
-  /// Numeric parametre değerini azalt
+  /// ✅ FIX: Numeric parametre değerini azalt (sadece local)
   void _decrementValue(StrategyParam param, TradingBotService botService) {
     final controller = _localControllers[param.name];
     if (controller == null) return;
@@ -145,14 +163,14 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
           .clamp(1, double.infinity)
           .toInt(); // Minimum 1
       controller.text = newValue.toString();
-      botService.updateParamValue(param.name, newValue);
+      // ✅ FIX: TradingBotService'e kaydetme
       _onParameterChanged();
     } else if (param.type == 'double') {
       final currentValue =
           double.tryParse(controller.text) ?? param.defaultValue as double;
       final newValue = (currentValue - 0.1).clamp(0.1, double.infinity);
       controller.text = newValue.toStringAsFixed(1);
-      botService.updateParamValue(param.name, newValue);
+      // ✅ FIX: TradingBotService'e kaydetme
       _onParameterChanged();
     }
   }
@@ -237,10 +255,14 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
         });
       }
 
-      // 3. Parametreleri hazırla (local controller'lardan)
+      // 3. ✅ FIX: Parametreleri hazırla (local controller'lardan ve local bool'lardan)
       final params = <String, dynamic>{};
       for (final param in botService.strategyParams) {
-        if (_localControllers.containsKey(param.name)) {
+        if (param.type == 'bool') {
+          // Boolean parametreler için local state'den al
+          params[param.name] =
+              _localBoolValues[param.name] ?? param.defaultValue;
+        } else if (_localControllers.containsKey(param.name)) {
           final text = _localControllers[param.name]!.text;
 
           // Tip dönüşümü yap
@@ -248,17 +270,12 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
             params[param.name] = int.tryParse(text) ?? param.defaultValue;
           } else if (param.type == 'double') {
             params[param.name] = double.tryParse(text) ?? param.defaultValue;
-          } else if (param.type == 'bool') {
-            // Bool için botService'den al (controller yok)
-            params[param.name] =
-                botService.currentParamValues[param.name] ?? param.defaultValue;
           } else {
             params[param.name] = text;
           }
-        } else if (param.type == 'bool') {
-          // Bool parametreler için botService'den al
-          params[param.name] =
-              botService.currentParamValues[param.name] ?? param.defaultValue;
+        } else {
+          // Fallback: default değer
+          params[param.name] = param.defaultValue;
         }
       }
 
@@ -307,46 +324,42 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
         });
       }
     } catch (e, stackTrace) {
-      // Backtest hatası - logla
-      final botService = Provider.of<TradingBotService>(context, listen: false);
+      // Backtest hatası - logla (context kullanmadan)
       ErrorHandler.logError(
-        'Backtest hatası: ${botService.selectedDartStrategy}',
+        'Backtest hatası: $_selectedTimeRange',
         source: 'StrategySettingsSheet',
         error: e,
         stackTrace: stackTrace,
-        context: {
-          'strategyId': botService.selectedDartStrategy,
-          'symbol': botService.currentSymbol,
-          'interval': botService.currentInterval,
-          'timeRange': _selectedTimeRange.label,
-        },
+        context: {'timeRange': _selectedTimeRange.label},
       );
-      
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Backtest hatası: $e'),
-            backgroundColor: Colors.red,
-            action: SnackBarAction(
-              label: 'Detaylar',
-              textColor: Colors.white,
-              onPressed: () {
-                // Hata logları ekranına yönlendir
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const ErrorLogsScreen(),
-                  ),
-                );
-              },
-            ),
-          ),
-        );
 
-        setState(() {
-          _isRunningBacktest = false;
-        });
-      }
+      if (!mounted) return;
+
+      final scaffoldMessenger = ScaffoldMessenger.of(context);
+      final navigator = Navigator.of(context);
+
+      scaffoldMessenger.showSnackBar(
+        SnackBar(
+          content: Text('Backtest hatası: $e'),
+          backgroundColor: Colors.red,
+          action: SnackBarAction(
+            label: 'Detaylar',
+            textColor: Colors.white,
+            onPressed: () {
+              if (!mounted) return;
+              navigator.push(
+                MaterialPageRoute(
+                  builder: (context) => const ErrorLogsScreen(),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+
+      setState(() {
+        _isRunningBacktest = false;
+      });
     }
   }
 
@@ -432,7 +445,7 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
     );
   }
 
-  /// Header (Başlık ve Kapat butonu)
+  /// Header (Başlık, Status, Uygula ve Kapat butonları)
   Widget _buildHeader(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -443,16 +456,71 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
         children: [
           const Icon(Icons.tune, color: Colors.blue, size: 24),
           const SizedBox(width: 12),
-          const Expanded(
-            child: Text(
-              'Strateji Ayarları ve Backtest',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: Colors.white,
-              ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Strateji Ayarları ve Backtest',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+                ),
+                // ✅ YENİ: Status indicator
+                if (_isWaitingForDebounce || _isRunningBacktest)
+                  Row(
+                    children: [
+                      SizedBox(
+                        width: 12,
+                        height: 12,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            _isWaitingForDebounce ? Colors.orange : Colors.blue,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        _isWaitingForDebounce
+                            ? 'Değişiklikler bekleniyor...'
+                            : 'Test çalışıyor...',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: _isWaitingForDebounce
+                              ? Colors.orange
+                              : Colors.blue,
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
             ),
           ),
+          // ✅ YENİ: Uygula butonu - Parametreleri kaydet
+          Consumer<TradingBotService>(
+            builder: (context, botService, _) {
+              return ElevatedButton.icon(
+                onPressed: () {
+                  _applyParameters(botService);
+                  Navigator.pop(context);
+                },
+                icon: const Icon(Icons.check, size: 18),
+                label: const Text('Uygula'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.green,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
+                ),
+              );
+            },
+          ),
+          const SizedBox(width: 8),
           IconButton(
             icon: const Icon(Icons.close, color: Colors.white70),
             onPressed: () => Navigator.pop(context),
@@ -460,6 +528,45 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
         ],
       ),
     );
+  }
+
+  /// ✅ YENİ: Parametreleri TradingBotService'e kaydet
+  void _applyParameters(TradingBotService botService) {
+    // Text parametreleri kaydet
+    for (final entry in _localControllers.entries) {
+      final paramName = entry.key;
+      final controller = entry.value;
+
+      // Strateji parametrelerinden tip bilgisini al
+      final param = botService.strategyParams.firstWhere(
+        (p) => p.name == paramName,
+        orElse: () => StrategyParam(
+          name: paramName,
+          type: 'string',
+          defaultValue: '',
+          label: paramName,
+          displayName: paramName,
+        ),
+      );
+
+      dynamic value;
+      if (param.type == 'int') {
+        value = int.tryParse(controller.text) ?? param.defaultValue;
+      } else if (param.type == 'double') {
+        value = double.tryParse(controller.text) ?? param.defaultValue;
+      } else {
+        value = controller.text;
+      }
+
+      botService.updateParamValue(paramName, value);
+    }
+
+    // Boolean parametreleri kaydet
+    for (final entry in _localBoolValues.entries) {
+      botService.updateParamValue(entry.key, entry.value);
+    }
+
+    print('✅ Parametreler kaydedildi ve arkaplandaki stratejiye uygulandı');
   }
 
   /// Progress Bar (Backtest çalışırken)
@@ -762,23 +869,30 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
             ),
             const Spacer(),
             TextButton.icon(
-              onPressed: () async {
-                await botService.resetParametersToDefaults();
+              onPressed: _isRunningBacktest
+                  ? null
+                  : () async {
+                      // ✅ FIX: Sadece local state'i sıfırla (TradingBotService'e kaydetme)
+                      setState(() {
+                        // Local controller'ları güncelle
+                        for (final param in botService.strategyParams) {
+                          if (param.type == 'bool') {
+                            _localBoolValues[param.name] = param.defaultValue;
+                          } else if (_localControllers.containsKey(param.name)) {
+                            _localControllers[param.name]!.text =
+                                param.defaultValue.toString();
+                          }
+                        }
+                      });
 
-                // Local controller'ları güncelle
-                for (final param in botService.strategyParams) {
-                  if (_localControllers.containsKey(param.name)) {
-                    _localControllers[param.name]!.text = param.defaultValue
-                        .toString();
-                  }
-                }
-
-                _onParameterChanged();
-              },
+                      _onParameterChanged();
+                    },
               icon: const Icon(Icons.restart_alt, size: 16),
               label: const Text('Sıfırla'),
               style: TextButton.styleFrom(
-                foregroundColor: Colors.orange,
+                foregroundColor: _isRunningBacktest
+                    ? Colors.white24
+                    : Colors.orange,
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               ),
             ),
@@ -909,15 +1023,23 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
     StrategyParam param,
     TradingBotService botService,
   ) {
+    // ✅ SADECE test çalışırken parametreleri disable et (bekleme sırasında değil)
+    final isDisabled = _isRunningBacktest;
+
     if (param.type == 'bool') {
-      // Boolean parametreler için Switch
-      final value =
-          botService.currentParamValues[param.name] ?? param.defaultValue;
+      // ✅ FIX: Boolean parametreler için local state kullan
+      // İlk değer: Önce local'den, yoksa botService'den, yoksa default
+      if (!_localBoolValues.containsKey(param.name)) {
+        _localBoolValues[param.name] =
+            botService.currentParamValues[param.name] ?? param.defaultValue;
+      }
+
+      final value = _localBoolValues[param.name]!;
 
       return Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.05),
+          color: Colors.white.withOpacity(isDisabled ? 0.03 : 0.05),
           borderRadius: BorderRadius.circular(8),
           border: Border.all(color: Colors.white12),
         ),
@@ -926,15 +1048,23 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
             Expanded(
               child: Text(
                 param.label,
-                style: const TextStyle(fontSize: 13, color: Colors.white),
+                style: TextStyle(
+                  fontSize: 13,
+                  color: isDisabled ? Colors.white38 : Colors.white,
+                ),
               ),
             ),
             Switch(
               value: value,
-              onChanged: (newValue) {
-                botService.updateParamValue(param.name, newValue);
-                _onParameterChanged();
-              },
+              onChanged: isDisabled
+                  ? null
+                  : (newValue) {
+                      setState(() {
+                        _localBoolValues[param.name] = newValue;
+                      });
+                      // ✅ FIX: TradingBotService'e kaydetme - sadece backtest tetikle
+                      _onParameterChanged();
+                    },
               activeThumbColor: Colors.blue,
             ),
           ],
@@ -950,7 +1080,10 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
         children: [
           Text(
             param.label,
-            style: const TextStyle(fontSize: 13, color: Colors.white70),
+            style: TextStyle(
+              fontSize: 13,
+              color: isDisabled ? Colors.white38 : Colors.white70,
+            ),
           ),
           const SizedBox(height: 6),
           // Numeric parametreler için +/- butonlu Row
@@ -959,9 +1092,11 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
               children: [
                 // Azaltma butonu
                 IconButton(
-                  onPressed: () => _decrementValue(param, botService),
+                  onPressed: isDisabled
+                      ? null
+                      : () => _decrementValue(param, botService),
                   icon: const Icon(Icons.remove_circle_outline, size: 20),
-                  color: Colors.white70,
+                  color: isDisabled ? Colors.white24 : Colors.white70,
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(
                     minWidth: 32,
@@ -973,6 +1108,7 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
                 Expanded(
                   child: TextField(
                     controller: controller,
+                    enabled: !isDisabled,
                     keyboardType: TextInputType.numberWithOptions(
                       decimal: param.type == 'double',
                     ),
@@ -990,7 +1126,8 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
                         _saveValue(param, controller.text, botService),
                     decoration: InputDecoration(
                       filled: true,
-                      fillColor: Colors.white.withOpacity(0.05),
+                      fillColor: Colors.white
+                          .withOpacity(isDisabled ? 0.02 : 0.05),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
                         borderSide: const BorderSide(color: Colors.white24),
@@ -998,6 +1135,10 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
                         borderSide: const BorderSide(color: Colors.white24),
+                      ),
+                      disabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: const BorderSide(color: Colors.white12),
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
@@ -1016,15 +1157,20 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
                         fontSize: 13,
                       ),
                     ),
-                    style: const TextStyle(color: Colors.white, fontSize: 14),
+                    style: TextStyle(
+                      color: isDisabled ? Colors.white38 : Colors.white,
+                      fontSize: 14,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
                 // Artırma butonu
                 IconButton(
-                  onPressed: () => _incrementValue(param, botService),
+                  onPressed: isDisabled
+                      ? null
+                      : () => _incrementValue(param, botService),
                   icon: const Icon(Icons.add_circle_outline, size: 20),
-                  color: Colors.white70,
+                  color: isDisabled ? Colors.white24 : Colors.white70,
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(
                     minWidth: 32,
@@ -1037,6 +1183,7 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
             // String parametreler için sadece TextField
             TextField(
               controller: controller,
+              enabled: !isDisabled,
               keyboardType: TextInputType.text,
               textInputAction: TextInputAction.done,
               onSubmitted: (value) => _saveValue(param, value, botService),
@@ -1044,7 +1191,7 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
                   _saveValue(param, controller.text, botService),
               decoration: InputDecoration(
                 filled: true,
-                fillColor: Colors.white.withOpacity(0.05),
+                fillColor: Colors.white.withOpacity(isDisabled ? 0.02 : 0.05),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
                   borderSide: const BorderSide(color: Colors.white24),
@@ -1052,6 +1199,10 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
                   borderSide: const BorderSide(color: Colors.white24),
+                ),
+                disabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: const BorderSide(color: Colors.white12),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
@@ -1064,7 +1215,10 @@ class _StrategySettingsSheetState extends State<StrategySettingsSheet> {
                 hintText: param.defaultValue.toString(),
                 hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
               ),
-              style: const TextStyle(color: Colors.white, fontSize: 14),
+              style: TextStyle(
+                color: isDisabled ? Colors.white38 : Colors.white,
+                fontSize: 14,
+              ),
             ),
         ],
       );

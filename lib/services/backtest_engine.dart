@@ -70,7 +70,8 @@ class BacktestEngine {
 
       // ✅ Dinamik stratejileri (user-defined DSL) tespit et
       // DSL kontrolü kod içeriğine göre yapılmalı, ID'ye göre değil
-      final isDynamic = strategy.code.contains(' IF ') || strategy.code.startsWith('IF ');
+      final isDynamic =
+          strategy.code.contains(' IF ') || strategy.code.startsWith('IF ');
 
       List<StrategySignal> signals;
       if (isDynamic) {
@@ -83,7 +84,9 @@ class BacktestEngine {
           final dslCode = DSLInterpreter.injectParameters(rawDslCode, params);
 
           print('🔍 Parametreler: $params');
-          print('🔍 Injected DSL: ${dslCode.split('\n').take(2).join(' | ')}...');
+          print(
+            '🔍 Injected DSL: ${dslCode.split('\n').take(2).join(' | ')}...',
+          );
 
           // 2. Gerekli İndikatörleri Tespit Et ve Hesapla
           final requiredIndicators = DSLInterpreter.getRequiredIndicators(
@@ -126,7 +129,9 @@ class BacktestEngine {
           final minRsi = rsiValues.reduce((a, b) => a < b ? a : b);
           final maxRsi = rsiValues.reduce((a, b) => a > b ? a : b);
           final avgRsi = rsiValues.reduce((a, b) => a + b) / rsiValues.length;
-          print('🔍 RSI Stats: min=${minRsi.toStringAsFixed(2)}, max=${maxRsi.toStringAsFixed(2)}, avg=${avgRsi.toStringAsFixed(2)}');
+          print(
+            '🔍 RSI Stats: min=${minRsi.toStringAsFixed(2)}, max=${maxRsi.toStringAsFixed(2)}, avg=${avgRsi.toStringAsFixed(2)}',
+          );
         }
 
         ErrorHandler.logInfo(
@@ -247,7 +252,9 @@ class BacktestEngine {
       final buyCount = signals.where((s) => s.type == 'buy').length;
       final sellCount = signals.where((s) => s.type == 'sell').length;
       print('   BUY signals: $buyCount, SELL signals: $sellCount');
-      print('   First 5 signals: ${signals.take(5).map((s) => '${s.type}@${s.timestamp}').join(", ")}');
+      print(
+        '   First 5 signals: ${signals.take(5).map((s) => '${s.type}@${s.timestamp}').join(", ")}',
+      );
     }
 
     final trades = <PaperTrade>[];
@@ -353,26 +360,49 @@ class BacktestEngine {
         final prevCandle = candles[i - 1];
 
         // 🔍 DEBUG: Check ALL signals for this timestamp
-        final matchingSignals = signals.where(
-          (s) => s.timestamp == prevCandle.timestamp.millisecondsSinceEpoch,
-        ).toList();
+        final matchingSignals = signals
+            .where(
+              (s) => s.timestamp == prevCandle.timestamp.millisecondsSinceEpoch,
+            )
+            .toList();
 
         if (matchingSignals.length > 1) {
-          print('⚠️ Multiple signals on same candle (index ${i-1}): ${matchingSignals.map((s) => s.type).join(", ")}');
+          print(
+            'ℹ️ Multiple signals on same candle (index ${i - 1}): ${matchingSignals.map((s) => s.type).join(", ")}, using LAST signal',
+          );
         }
 
-        final signal = signals.firstWhere(
-          (s) => s.timestamp == prevCandle.timestamp.millisecondsSinceEpoch,
-          orElse: () => StrategySignal(timestamp: 0, type: ''),
-        );
+        // ✅ FIX: Arka plan servisi ile tutarlılık için son sinyali kullan
+        final signal = matchingSignals.isNotEmpty
+            ? matchingSignals.last
+            : StrategySignal(timestamp: 0, type: '');
 
         if (signal.type.isNotEmpty) {
+          // ✅ VALIDATION: Candle fiyatlarının geçerliliğini kontrol et
+          if (candle.open <= 0 ||
+              candle.high <= 0 ||
+              candle.low <= 0 ||
+              candle.close <= 0) {
+            print(
+              '⚠️ INVALID CANDLE DATA at index $i: O=${candle.open}, H=${candle.high}, L=${candle.low}, C=${candle.close}',
+            );
+            continue; // Bu mumu atla
+          }
+
           // Bu mumun OPEN fiyatından giriş yap (gerçekçi senaryo)
           final positionSize = _calculatePositionSize(
             currentCapital,
             candle.open,
           );
           if (positionSize > 0) {
+            // ✅ DEBUG: Candle ve sinyal bilgilerini logla
+            print(
+              '🔍 DEBUG: candle[$i] OHLC: O=${candle.open}, H=${candle.high}, L=${candle.low}, C=${candle.close}',
+            );
+            print(
+              '🔍 DEBUG: signal.stopLoss=${signal.stopLoss}, signal.takeProfit=${signal.takeProfit}',
+            );
+
             final entryPrice = _calculateEntryPrice(candle.open, signal.type);
             final entryCommission = _calculateCommission(
               entryPrice,
@@ -383,14 +413,22 @@ class BacktestEngine {
             final isLong = signal.type == 'buy';
             final stopLossPrice = signal.stopLoss != null
                 ? (isLong
-                    ? entryPrice * (1 - signal.stopLoss! / 100)
-                    : entryPrice * (1 + signal.stopLoss! / 100))
+                      ? entryPrice * (1 - signal.stopLoss! / 100)
+                      : entryPrice * (1 + signal.stopLoss! / 100))
                 : null;
             final takeProfitPrice = signal.takeProfit != null
                 ? (isLong
-                    ? entryPrice * (1 + signal.takeProfit! / 100)
-                    : entryPrice * (1 - signal.takeProfit! / 100))
+                      ? entryPrice * (1 + signal.takeProfit! / 100)
+                      : entryPrice * (1 - signal.takeProfit! / 100))
                 : null;
+
+            // ✅ DEBUG: SL/TP hesaplama sonuçlarını logla
+            print(
+              '🔍 DEBUG: Calculated SL=${stopLossPrice?.toStringAsFixed(8)}, TP=${takeProfitPrice?.toStringAsFixed(8)}',
+            );
+            print(
+              '🔍 DEBUG: Formula: entryPrice=${entryPrice.toStringAsFixed(8)}, slPercent=${signal.stopLoss}, tpPercent=${signal.takeProfit}, isLong=$isLong',
+            );
 
             position = PaperPosition(
               id: 'pos_$i',
@@ -406,7 +444,7 @@ class BacktestEngine {
             );
 
             print(
-              '📊 Entry: ${signal.type.toUpperCase()} @ ${entryPrice.toStringAsFixed(2)} | SL: ${stopLossPrice?.toStringAsFixed(2)}, TP: ${takeProfitPrice?.toStringAsFixed(2)} (from ${signal.stopLoss}%, ${signal.takeProfit}%)',
+              '📊 Entry: ${signal.type.toUpperCase()} @ ${entryPrice.toStringAsFixed(8)} | SL: ${stopLossPrice?.toStringAsFixed(8)}, TP: ${takeProfitPrice?.toStringAsFixed(8)} (from ${signal.stopLoss}%, ${signal.takeProfit}%)',
             );
           } else {
             print('⚠️ Position size = 0, no entry created');
@@ -716,9 +754,10 @@ class BacktestEngine {
             : SignalType.sell;
 
         // Alım sinyalleri mumun altında, satım sinyalleri mumun üstünde göster
+        // 0.3% uzaklık - sinyaller mumlara daha yakın
         final price = signal.type == 'buy'
-            ? candle.low * 0.99
-            : candle.high * 1.01;
+            ? candle.low * 0.997
+            : candle.high * 1.003;
 
         signalData.add(SignalData(candle.timestamp, price, signalType));
       }
@@ -770,6 +809,45 @@ class BacktestEngine {
     Set<String> indicators,
   ) {
     final closePrices = candles.map((c) => c.close).toList();
+
+    // Check if MACD is needed (special case without period)
+    if (indicators.contains('macd')) {
+      try {
+        print('[BacktestEngine] 🔧 Calculating MACD indicators...');
+        final macdData = TechnicalIndicators.calculateMACD(
+          closePrices,
+          fastPeriod: 12,
+          slowPeriod: 26,
+          signalPeriod: 9,
+        );
+
+        // Attach MACD components (using correct keys from calculateMACD return)
+        final macdLine = macdData['macd'];
+        final macdSignal = macdData['signal'];
+        final macdHistogram = macdData['histogram'];
+
+        if (macdLine != null) {
+          _attachIndicatorToCandles(candles, 'macd_line', macdLine);
+        }
+        if (macdSignal != null) {
+          _attachIndicatorToCandles(candles, 'macd_signal', macdSignal);
+        }
+        if (macdHistogram != null) {
+          _attachIndicatorToCandles(candles, 'macd_histogram', macdHistogram);
+        }
+
+        print(
+          '[BacktestEngine] ✅ MACD attached: ${candles.where((c) => c.indicators['macd_line'] != null).length} candles with values',
+        );
+      } catch (e) {
+        print('[BacktestEngine] ❌ MACD calculation error: $e');
+        ErrorHandler.logError(
+          'MACD hesaplama hatasi',
+          source: 'BacktestEngine',
+          error: e,
+        );
+      }
+    }
 
     for (var indicator in indicators) {
       final parts = indicator.split('_');

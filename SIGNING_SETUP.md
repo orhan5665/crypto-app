@@ -182,3 +182,4 @@ Release build oluşturduktan sonra kontrol edin:
 ---
 
 **Son Güncelleme:** 2025-12-15
+

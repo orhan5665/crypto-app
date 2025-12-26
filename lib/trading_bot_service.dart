@@ -8,6 +8,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'models.dart';
+import 'services/api_service_factory.dart';
 import 'error_handler.dart';
 import 'performance_analyzer.dart';
 import 'risk_manager.dart';
@@ -20,8 +21,7 @@ import 'package:crypto_app/services/binance_futures_service.dart';
 import 'package:crypto_app/services/dsl_interpreter.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'background_task_handler.dart';
-import 'package:flutter_foreground_task/flutter_foreground_task.dart';
-import 'background_task_handler.dart';
+import 'package:crypto_app/services/background_restart_service.dart';
 
 /// Strateji test sonucu - Backtest sonucu ile birlikte metadata içerir
 class StrategyTestResult {
@@ -69,7 +69,8 @@ class TradingBotService with ChangeNotifier {
 
   // --- STATE ---
   bool _isTesting = false;
-  bool _isLoadingData = false; // ✅ Başlangıçta false, veri yükleme başlatılınca true olacak
+  bool _isLoadingData =
+      false; // ✅ Başlangıçta false, veri yükleme başlatılınca true olacak
   String _currentSymbol = 'BTCUSDT';
   String _currentInterval = '5m';
 
@@ -227,6 +228,13 @@ class TradingBotService with ChangeNotifier {
         await startBackgroundServiceIfNeeded();
       }
 
+      // 🆕 İlk strateji eklendiğinde WorkManager watchdog'u başlat
+      if (strategies.length == 1) {
+        // 🧪 TEST MODE: 15 saniyede bir kontrol (production'da testMode: false olmalı)
+        await BackgroundRestartService.startWatchdog(testMode: true);
+        debugPrint('🐕 WorkManager watchdog started (TEST MODE: 15s interval)');
+      }
+
       notifyListeners();
     } catch (e) {
       ErrorHandler.logError(
@@ -263,6 +271,12 @@ class TradingBotService with ChangeNotifier {
 
       // ✅ YENİ: Arka plan servisini yeniden başlat (değişiklikleri uygula)
       await _restartBackgroundServiceIfRunning();
+
+      // 🆕 Son strateji kaldırıldığında WorkManager watchdog'u durdur
+      if (strategies.isEmpty) {
+        await BackgroundRestartService.stopWatchdog();
+        debugPrint('🛑 WorkManager watchdog stopped (no active strategies)');
+      }
 
       notifyListeners();
     } catch (e) {
@@ -365,7 +379,8 @@ class TradingBotService with ChangeNotifier {
 
       await FlutterForegroundTask.startService(
         notificationTitle: 'Trading Bot Aktif',
-        notificationText: '${activeStrategies.length} strateji arka planda çalışıyor...',
+        notificationText:
+            '${activeStrategies.length} strateji arka planda çalışıyor...',
         callback: startCallback,
       );
 
@@ -468,7 +483,7 @@ class TradingBotService with ChangeNotifier {
       // ✅ Veri yükleme işlemini başlat (await etmeden, UI bloklanmasın)
       // Not: fetchChartData() UI tarafından da çağrılabilir, burada sadece ilk yükleme başlatılır
       // UI tarafından çağrılması daha güvenli olabilir (mounted kontrolü için)
-      
+
       ErrorHandler.logInfo('Service başarıyla başlatıldı', source: 'Service');
     } catch (e, stackTrace) {
       ErrorHandler.logError(
@@ -540,7 +555,8 @@ class TradingBotService with ChangeNotifier {
         if (strategy.source == StrategySource.user &&
             strategy is DartStrategy) {
           // DSL Stratejisi mi kontrol et
-          if (strategy.code.contains(' IF ') || strategy.code.startsWith('IF ')) {
+          if (strategy.code.contains(' IF ') ||
+              strategy.code.startsWith('IF ')) {
             // ✅ YENİ: StrategyInterface'deki parameters field'ını kullan (eğer varsa)
             // Bu zaten StrategyInterface.fromJson'da parse edilmiş olmalı
             if (strategy.parameters.isNotEmpty) {
@@ -549,7 +565,7 @@ class TradingBotService with ChangeNotifier {
               for (final param in strategy.parameters) {
                 params[param.name] = param.defaultValue;
               }
-              
+
               // StrategyParam'ları doğrudan _strategyParams'a ekle
               _strategyParams.addAll(strategy.parameters);
               for (final param in strategy.parameters) {
@@ -560,12 +576,12 @@ class TradingBotService with ChangeNotifier {
                   );
                 }
               }
-              
+
               ErrorHandler.logInfo(
                 '✅ DSL stratejisinden ${strategy.parameters.length} parametre StrategyInterface\'den yüklendi: ${params.keys.join(", ")}',
                 source: 'Service',
               );
-              
+
               // params = null yap ki aşağıdaki genel parse kısmına girmesin
               params = null;
             } else {
@@ -573,9 +589,11 @@ class TradingBotService with ChangeNotifier {
               final dslParams = DSLInterpreter.extractParameters(strategy.code);
               if (dslParams.isNotEmpty) {
                 // DSL parametrelerini StrategyParam'a çevir (StrategyInterface mantığını kullan)
-                final dslStrategyParams = _parseDslParamsToStrategyParams(dslParams);
+                final dslStrategyParams = _parseDslParamsToStrategyParams(
+                  dslParams,
+                );
                 _strategyParams.addAll(dslStrategyParams);
-                
+
                 params = dslParams;
                 for (final param in dslStrategyParams) {
                   _currentParamValues[param.name] = param.defaultValue;
@@ -585,12 +603,12 @@ class TradingBotService with ChangeNotifier {
                     );
                   }
                 }
-                
+
                 ErrorHandler.logInfo(
                   '✅ DSL stratejisinden ${dslParams.keys.length} parametre extract ve parse edildi: ${dslParams.keys.join(", ")}',
                   source: 'Service',
                 );
-                
+
                 // params = null yap ki aşağıdaki genel parse kısmına girmesin
                 params = null;
               }
@@ -643,17 +661,19 @@ class TradingBotService with ChangeNotifier {
     // Bu kontrolü daha önce yapmalıyız çünkü params null yapıldığında DSL olup olmadığını bilmemiz gerekiyor
     bool isDslStrategy = false;
     if (_strategyManager != null) {
-      final strategy = _strategyManager!.getStrategyById(strategyType) ?? 
-                      _strategyManager!.getStrategyById(cleanStrategyType);
+      final strategy =
+          _strategyManager!.getStrategyById(strategyType) ??
+          _strategyManager!.getStrategyById(cleanStrategyType);
       if (strategy != null && strategy is DartStrategy) {
-        isDslStrategy = strategy.code.contains(' IF ') || strategy.code.startsWith('IF ');
+        isDslStrategy =
+            strategy.code.contains(' IF ') || strategy.code.startsWith('IF ');
       }
     }
     // Parametreler yüklendiyse ve params null ise DSL olabilir (fallback kontrol)
     if (!isDslStrategy && _strategyParams.isNotEmpty && params == null) {
       isDslStrategy = true;
     }
-    
+
     // StrategyManager'da bulunamazsa, StrategyEngine'den al (built-in için)
     // DSL stratejileri için params null olabilir ama _strategyParams dolu olmalı
     // Eğer DSL stratejisi ise, StrategyEngine'den parametre aramaya gerek yok
@@ -680,7 +700,7 @@ class TradingBotService with ChangeNotifier {
         );
       }
     }
-    
+
     // ✅ DSL stratejisi tespit edildiyse ve parametreler yüklendiyse başarılı say
     if (isDslStrategy && _strategyParams.isNotEmpty) {
       ErrorHandler.logInfo(
@@ -705,31 +725,33 @@ class TradingBotService with ChangeNotifier {
     // Eğer DSL stratejisi değilse ve _strategyParams boşsa, params'tan parametre oluştur
     if (params != null && !isDslStrategy) {
       params.forEach((key, value) {
-      String type;
-      if (value is int) {
-        type = 'int';
-      } else if (value is double) {
-        type = 'double';
-      } else if (value is bool) {
-        type = 'bool';
-      } else {
-        type = 'string';
-      }
+        String type;
+        if (value is int) {
+          type = 'int';
+        } else if (value is double) {
+          type = 'double';
+        } else if (value is bool) {
+          type = 'bool';
+        } else {
+          type = 'string';
+        }
 
-      final param = StrategyParam(
-        name: key,
-        type: type,
-        defaultValue: value,
-        label: _formatParamLabel(key),
-        displayName: 'Null',
-      );
+        final param = StrategyParam(
+          name: key,
+          type: type,
+          defaultValue: value,
+          label: _formatParamLabel(key),
+          displayName: 'Null',
+        );
 
-      _strategyParams.add(param);
-      _currentParamValues[key] = value;
+        _strategyParams.add(param);
+        _currentParamValues[key] = value;
 
-      if (type != 'bool') {
-        _paramControllers[key] = TextEditingController(text: value.toString());
-      }
+        if (type != 'bool') {
+          _paramControllers[key] = TextEditingController(
+            text: value.toString(),
+          );
+        }
       });
     }
 
@@ -816,7 +838,9 @@ class TradingBotService with ChangeNotifier {
 
   /// DSL parametrelerini StrategyParam listesine çevir
   /// StrategyInterface'deki mantıkla uyumlu
-  List<StrategyParam> _parseDslParamsToStrategyParams(Map<String, dynamic> dslParams) {
+  List<StrategyParam> _parseDslParamsToStrategyParams(
+    Map<String, dynamic> dslParams,
+  ) {
     return dslParams.entries.map((entry) {
       final paramName = entry.key;
       final defaultValue = entry.value;
@@ -833,7 +857,8 @@ class TradingBotService with ChangeNotifier {
         min = 2;
         max = 200;
         step = 1;
-        category = ParamCategory.entry; // Period parametreleri genelde giriş koşulları
+        category =
+            ParamCategory.entry; // Period parametreleri genelde giriş koşulları
       } else if (lowerName.contains('threshold') ||
           lowerName.contains('level') ||
           lowerName.contains('oversold') ||
@@ -842,16 +867,15 @@ class TradingBotService with ChangeNotifier {
         min = 0;
         max = 100;
         step = 1;
-        category = ParamCategory.entry; // Threshold parametreleri genelde giriş koşulları
-      } else if (lowerName.contains('tp') ||
-          lowerName.contains('takeprofit')) {
+        category = ParamCategory
+            .entry; // Threshold parametreleri genelde giriş koşulları
+      } else if (lowerName.contains('tp') || lowerName.contains('takeprofit')) {
         type = 'double';
         min = 0.5;
         max = 20;
         step = 0.5;
         category = ParamCategory.exit; // TP parametreleri çıkış koşulları
-      } else if (lowerName.contains('sl') ||
-          lowerName.contains('stoploss')) {
+      } else if (lowerName.contains('sl') || lowerName.contains('stoploss')) {
         type = 'double';
         min = 0.5;
         max = 10;
@@ -867,13 +891,11 @@ class TradingBotService with ChangeNotifier {
 
       // Format parameter name for display
       final displayName = paramName
-          .replaceAllMapped(
-            RegExp(r'([A-Z])'),
-            (match) => ' ${match.group(1)}',
-          )
+          .replaceAllMapped(RegExp(r'([A-Z])'), (match) => ' ${match.group(1)}')
           .trim();
-      final formattedDisplayName =
-          displayName.isEmpty ? paramName : displayName[0].toUpperCase() + displayName.substring(1);
+      final formattedDisplayName = displayName.isEmpty
+          ? paramName
+          : displayName[0].toUpperCase() + displayName.substring(1);
 
       return StrategyParam(
         name: paramName,
@@ -1164,12 +1186,12 @@ class TradingBotService with ChangeNotifier {
       _recreateBacktestEngine();
 
       ErrorHandler.logInfo('Kayıtlı ayarlar yüklendi', source: 'Settings');
-      
+
       // ✅ YENİ: Aktif stratejiler varsa arka plan servisini başlat (kısa bir gecikme ile)
       Future.delayed(const Duration(seconds: 2), () {
         startBackgroundServiceIfNeeded();
       });
-      
+
       // ✅ YENİ: Ayarlar yüklendikten sonra veri yükleme başlat (eğer veri yoksa)
       // Not: Bu sadece ilk başlatmada çağrılır, UI tarafından da çağrılabilir
     } catch (e) {
@@ -1184,10 +1206,13 @@ class TradingBotService with ChangeNotifier {
   Future<void> fetchChartData() async {
     // ✅ Eğer zaten yükleniyorsa, tekrar başlatma
     if (_isLoadingData) {
-      ErrorHandler.logInfo('Veri zaten yükleniyor, yeni istek göz ardı edildi', source: 'API');
+      ErrorHandler.logInfo(
+        'Veri zaten yükleniyor, yeni istek göz ardı edildi',
+        source: 'API',
+      );
       return;
     }
-    
+
     _disconnectWebSocket();
     _isLoadingData = true;
     _lastError = null;
@@ -1199,42 +1224,29 @@ class TradingBotService with ChangeNotifier {
       source: 'API',
     );
 
-    const limit = '1500';
-    // ✅ Futures API kullan (daha fazla coin mevcut)
-    final uri = Uri.parse(
-      'https://fapi.binance.com/fapi/v1/klines?symbol=$_currentSymbol&interval=$_currentInterval&limit=$limit',
-    );
-
     try {
-      final response = await http.get(uri).timeout(
-        const Duration(seconds: 15),
-        onTimeout: () {
-          throw TimeoutException('Mum verisi yüklenirken zaman aşımı');
-        },
+      // ✅ API Service Factory kullan
+      final apiService = await ApiServiceFactory.getService();
+      _chartData = await apiService.fetchCandles(
+        _currentSymbol,
+        _currentInterval,
+        1500,
       );
-      if (response.statusCode == 200) {
-        final List<dynamic> data = jsonDecode(response.body);
-        _chartData = data
-            .map(
-              (item) => CandleData(
-                DateTime.fromMillisecondsSinceEpoch(item[0]),
-                double.parse(item[1]),
-                double.parse(item[2]),
-                double.parse(item[3]),
-                double.parse(item[4]),
-              ),
-            )
-            .toList();
-        ErrorHandler.logInfo(
-          '${_chartData.length} mum verisi alındı',
-          source: 'API',
-        );
-        
-        // ✅ WebSocket bağlantısını sadece veri başarıyla yüklendiyse başlat
-        // Not: Hata durumunda WebSocket bağlantısı kurulmaz
-        _connectWebSocket();
 
-        // ✅ 24 saatlik ticker verisini de çek (await etmeden, UI bloklanmasın)
+      ErrorHandler.logInfo(
+        '${_chartData.length} mum verisi alındı',
+        source: 'API',
+      );
+
+      // ✅ WebSocket bağlantısını sadece gerçek API kullanılıyorsa başlat
+      final isTestMode = await ApiServiceFactory.isTestMode();
+      if (!isTestMode) {
+        _connectWebSocket();
+      }
+
+      // ✅ 24 saatlik ticker verisini de çek (await etmeden, UI bloklanmasın)
+      // Sadece gerçek API kullanılıyorsa
+      if (!isTestMode) {
         _fetch24hTickerData().catchError((error) {
           // Hata durumunda sadece logla
           ErrorHandler.logWarning(
@@ -1243,8 +1255,6 @@ class TradingBotService with ChangeNotifier {
             error: error,
           );
         });
-      } else {
-        throw HttpException('API hatası: ${response.statusCode}');
       }
     } catch (e) {
       ErrorHandler.handleNetworkError(e, source: 'fetchChartData');
@@ -1263,12 +1273,16 @@ class TradingBotService with ChangeNotifier {
         'https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=$_currentSymbol',
       );
 
-      final response = await http.get(uri).timeout(
-        const Duration(seconds: 10),
-        onTimeout: () {
-          throw TimeoutException('24h ticker verisi yüklenirken zaman aşımı');
-        },
-      );
+      final response = await http
+          .get(uri)
+          .timeout(
+            const Duration(seconds: 10),
+            onTimeout: () {
+              throw TimeoutException(
+                '24h ticker verisi yüklenirken zaman aşımı',
+              );
+            },
+          );
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -1289,54 +1303,71 @@ class TradingBotService with ChangeNotifier {
   }
 
   Future<void> fetchLatestCandles() async {
-    const limit = '5';
-    // ✅ Futures API kullan
-    final uri = Uri.parse(
-      'https://fapi.binance.com/fapi/v1/klines?symbol=$_currentSymbol&interval=$_currentInterval&limit=$limit',
-    );
-
     try {
-      final response = await http.get(uri).timeout(
-        const Duration(seconds: 10),
-        onTimeout: () {
-          throw TimeoutException('Güncel mum verileri yüklenirken zaman aşımı');
-        },
+      // ✅ API Service Factory kullan
+      final apiService = await ApiServiceFactory.getService();
+      final latestCandles = await apiService.fetchLatestCandles(
+        _currentSymbol,
+        _currentInterval,
+        5,
       );
-      if (response.statusCode == 200) {
-        final List<dynamic> data = jsonDecode(response.body);
-        final latestCandles = data
-            .map(
-              (item) => CandleData(
-                DateTime.fromMillisecondsSinceEpoch(item[0]),
-                double.parse(item[1]),
-                double.parse(item[2]),
-                double.parse(item[3]),
-                double.parse(item[4]),
-              ),
-            )
-            .toList();
 
-        for (var newCandle in latestCandles) {
-          final index = _chartData.indexWhere(
-            (c) => c.timestamp == newCandle.timestamp,
+      // ✅ Duplicate kontrolü için Set kullan (timestamp milisaniye bazında)
+      final seenTimestamps = <int>{};
+
+      for (var newCandle in latestCandles) {
+        final timestampMs = newCandle.timestamp.millisecondsSinceEpoch;
+
+        // Duplicate kontrolü
+        if (seenTimestamps.contains(timestampMs)) {
+          ErrorHandler.logWarning(
+            'Duplicate mum filtrelendi: ${newCandle.timestamp}',
+            source: 'API',
           );
-          if (index != -1) {
-            _chartData[index] = newCandle;
-          } else {
-            _chartData.add(newCandle);
-          }
+          continue;
         }
+        seenTimestamps.add(timestampMs);
 
-        _chartData.sort((a, b) => a.timestamp.compareTo(b.timestamp));
-        if (_chartData.length > 1500) {
-          _chartData = _chartData.sublist(_chartData.length - 1500);
-        }
-
-        ErrorHandler.logInfo(
-          'Latest candles updated: ${_chartData.length} total',
-          source: 'API',
+        final index = _chartData.indexWhere(
+          (c) => c.timestamp.millisecondsSinceEpoch == timestampMs,
         );
+        if (index != -1) {
+          _chartData[index] = newCandle;
+        } else {
+          _chartData.add(newCandle);
+        }
       }
+
+      _chartData.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+
+      // ✅ Son iki mumu kontrol et - duplicate varsa sonuncuyu kaldır
+      if (_chartData.length >= 2) {
+        final lastTimestamp =
+            _chartData[_chartData.length - 1].timestamp.millisecondsSinceEpoch;
+        final secondLastTimestamp =
+            _chartData[_chartData.length - 2].timestamp.millisecondsSinceEpoch;
+
+        // Eğer son iki mum aynı dakika içindeyse (interval'e göre), sonuncuyu kaldır
+        final intervalMs = BacktestTimeRange.parseIntervalToMilliseconds(
+          _currentInterval,
+        );
+        if ((lastTimestamp - secondLastTimestamp).abs() < intervalMs) {
+          ErrorHandler.logWarning(
+            'Son iki mum aynı interval içinde, sonuncu kaldırılıyor: ${_chartData.last.timestamp}',
+            source: 'API',
+          );
+          _chartData.removeLast();
+        }
+      }
+
+      if (_chartData.length > 1500) {
+        _chartData = _chartData.sublist(_chartData.length - 1500);
+      }
+
+      ErrorHandler.logInfo(
+        'Latest candles updated: ${_chartData.length} total',
+        source: 'API',
+      );
     } catch (e) {
       ErrorHandler.handleNetworkError(e, source: 'fetchLatestCandles');
     }
@@ -1358,9 +1389,18 @@ class TradingBotService with ChangeNotifier {
     );
 
     final allCandles = <CandleData>[];
-    const maxCandlesPerRequest = 1500;
+    // ✅ Binance API limiti: max 1000 mum per request
+    const maxCandlesPerRequest = 1000;
+
+    // ✅ Interval süresini milisaniyeye çevir (gap kontrolü için)
+    final intervalMs = BacktestTimeRange.parseIntervalToMilliseconds(
+      _currentInterval,
+    );
 
     try {
+      // ✅ Duplicate kontrolü için Set kullan
+      final seenTimestamps = <int>{};
+
       for (int i = 0; i < requiredChunks; i++) {
         // Her parça için end time hesapla (geriye doğru git)
         final candlesInThisChunk = i == requiredChunks - 1
@@ -1369,65 +1409,88 @@ class TradingBotService with ChangeNotifier {
                   : totalCandles % maxCandlesPerRequest)
             : maxCandlesPerRequest;
 
-        // End time hesapla (önceki parçanın başlangıcı)
+        // ✅ FIX: End time hesapla - interval süresini kullan
+        // allCandles.first en eski mumu temsil ediyor (geriye doğru gidiyoruz)
+        // Bir önceki parçanın en eski mumundan bir interval öncesine git
         final endTime = allCandles.isEmpty
             ? DateTime.now().millisecondsSinceEpoch
-            : allCandles.first.timestamp.millisecondsSinceEpoch - 1;
+            : allCandles.first.timestamp.millisecondsSinceEpoch - intervalMs;
 
-        // API isteği (Futures API)
-        final uri = Uri.parse(
-          'https://fapi.binance.com/fapi/v1/klines?symbol=$_currentSymbol&interval=$_currentInterval&endTime=$endTime&limit=$candlesInThisChunk',
+        // ✅ API Service Factory kullan
+        final apiService = await ApiServiceFactory.getService();
+        final candles = await apiService.fetchCandles(
+          _currentSymbol,
+          _currentInterval,
+          candlesInThisChunk,
+          endTime: endTime,
         );
 
-        final response = await http
-            .get(uri)
-            .timeout(
-              const Duration(seconds: 15),
-              onTimeout: () {
-                throw TimeoutException('Backtest verisi çekilirken zaman aşımı (parça ${i + 1}/$requiredChunks)');
-              },
+        // ✅ Duplicate kontrolü: Aynı timestamp'e sahip mumları filtrele
+        final newCandles = candles.where((candle) {
+          final timestamp = candle.timestamp.millisecondsSinceEpoch;
+          if (seenTimestamps.contains(timestamp)) {
+            ErrorHandler.logWarning(
+              'Duplicate mum filtrelendi: ${candle.timestamp}',
+              source: 'API',
             );
-
-        if (response.statusCode == 200) {
-          final List<dynamic> data = jsonDecode(response.body);
-          final candles = data
-              .map(
-                (item) => CandleData(
-                  DateTime.fromMillisecondsSinceEpoch(item[0]),
-                  double.parse(item[1]),
-                  double.parse(item[2]),
-                  double.parse(item[3]),
-                  double.parse(item[4]),
-                ),
-              )
-              .toList();
-
-          // Başa ekle (geriye doğru gittiğimiz için)
-          allCandles.insertAll(0, candles);
-
-          // İlerleme bildir
-          final progress = (i + 1) / requiredChunks;
-          onProgress?.call(progress);
-
-          ErrorHandler.logInfo(
-            'Parça ${i + 1}/$requiredChunks çekildi (${candles.length} mum)',
-            source: 'API',
-          );
-
-          // Rate limit için kısa bir bekleme (API abuse'i önlemek için)
-          if (i < requiredChunks - 1) {
-            await Future.delayed(const Duration(milliseconds: 200));
+            return false;
           }
-        } else {
-          throw HttpException('API hatası: ${response.statusCode}');
+          seenTimestamps.add(timestamp);
+          return true;
+        }).toList();
+
+        // Başa ekle (geriye doğru gittiğimiz için)
+        allCandles.insertAll(0, newCandles);
+
+        // İlerleme bildir
+        final progress = (i + 1) / requiredChunks;
+        onProgress?.call(progress);
+
+        ErrorHandler.logInfo(
+          'Parça ${i + 1}/$requiredChunks çekildi (${newCandles.length} mum, ${candles.length - newCandles.length} duplicate filtrelendi)',
+          source: 'API',
+        );
+
+        // Rate limit için kısa bir bekleme (API abuse'i önlemek için)
+        if (i < requiredChunks - 1) {
+          await Future.delayed(const Duration(milliseconds: 200));
         }
       }
 
       // Zaman sırasına göre sırala
       allCandles.sort((a, b) => a.timestamp.compareTo(b.timestamp));
 
+      // ✅ Gap kontrolü: Eksik mumları tespit et
+      int gapCount = 0;
+      for (int i = 1; i < allCandles.length; i++) {
+        final prevTimestamp =
+            allCandles[i - 1].timestamp.millisecondsSinceEpoch;
+        final currentTimestamp = allCandles[i].timestamp.millisecondsSinceEpoch;
+        final expectedTimestamp = prevTimestamp + intervalMs;
+
+        // Gap varsa (tolerans: interval'in %10'u)
+        final tolerance = intervalMs * 0.1;
+        if ((currentTimestamp - expectedTimestamp).abs() > tolerance) {
+          gapCount++;
+          if (gapCount <= 5) {
+            // İlk 5 gap'i logla
+            ErrorHandler.logWarning(
+              'Gap tespit edildi: ${DateTime.fromMillisecondsSinceEpoch(prevTimestamp)} -> ${DateTime.fromMillisecondsSinceEpoch(currentTimestamp)} (beklenen: ${DateTime.fromMillisecondsSinceEpoch(expectedTimestamp)})',
+              source: 'API',
+            );
+          }
+        }
+      }
+
+      if (gapCount > 0) {
+        ErrorHandler.logWarning(
+          'Toplam $gapCount gap tespit edildi (interval: $_currentInterval, intervalMs: ${intervalMs}ms)',
+          source: 'API',
+        );
+      }
+
       ErrorHandler.logInfo(
-        'Toplam ${allCandles.length} mum verisi çekildi',
+        'Toplam ${allCandles.length} mum verisi çekildi (${gapCount} gap tespit edildi)',
         source: 'API',
       );
 
@@ -1541,22 +1604,52 @@ class TradingBotService with ChangeNotifier {
         _isLoadingData = false;
       }
 
-      // ✅ PERFORMANS İYİLEŞTİRMESİ: Backtest için tüm veriyi kullan
+      // ✅ FIX: Backtest verisini sırala ve duplicate kontrolü yap
+      // Zaman sırasına göre sırala (zaten sıralı olmalı ama emin olmak için)
+      backtestCandles.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+      
+      // ✅ Duplicate kontrolü: Aynı timestamp'e sahip mumları filtrele
+      final uniqueCandles = <CandleData>[];
+      final seenTimestamps = <int>{};
+      for (var candle in backtestCandles) {
+        final timestampMs = candle.timestamp.millisecondsSinceEpoch;
+        if (!seenTimestamps.contains(timestampMs)) {
+          seenTimestamps.add(timestampMs);
+          uniqueCandles.add(candle);
+        } else {
+          ErrorHandler.logWarning(
+            'Backtest verisinde duplicate mum filtrelendi: ${candle.timestamp}',
+            source: 'Backtest',
+          );
+        }
+      }
+      
+      if (uniqueCandles.length != backtestCandles.length) {
+        ErrorHandler.logWarning(
+          'Backtest verisinde ${backtestCandles.length - uniqueCandles.length} duplicate mum filtrelendi',
+          source: 'Backtest',
+        );
+      }
+
+      // ✅ PERFORMANS İYİLEŞTİRMESİ: Backtest için tüm veriyi kullan (unique ve sıralı)
       // ama grafik için sadece son maxChartCandles kadar mumu göster
-      _fullBacktestData = backtestCandles;
+      _fullBacktestData = uniqueCandles;
 
       // Grafik için sadece son 500 mumu göster
-      if (backtestCandles.length > maxChartCandles) {
-        _chartData = backtestCandles.sublist(
-          backtestCandles.length - maxChartCandles,
+      if (uniqueCandles.length > maxChartCandles) {
+        _chartData = uniqueCandles.sublist(
+          uniqueCandles.length - maxChartCandles,
         );
         ErrorHandler.logInfo(
-          'Grafik için ${_chartData.length} mum gösteriliyor (toplam: ${backtestCandles.length})',
+          'Grafik için ${_chartData.length} mum gösteriliyor (toplam: ${uniqueCandles.length}, filtrelenmiş: ${backtestCandles.length - uniqueCandles.length})',
           source: 'Backtest',
         );
       } else {
-        _chartData = backtestCandles;
+        _chartData = uniqueCandles;
       }
+      
+      // ✅ Son kontrol: _chartData'nın sıralı olduğundan emin ol
+      _chartData.sort((a, b) => a.timestamp.compareTo(b.timestamp));
 
       notifyListeners();
 
@@ -1915,7 +2008,7 @@ class TradingBotService with ChangeNotifier {
       final uri = Uri.parse(
         'wss://fstream.binance.com/ws/$symbol@kline_$_currentInterval',
       );
-      
+
       // ✅ WebSocket bağlantısı async olduğu için hata yakalama önemli
       _channel = WebSocketChannel.connect(uri);
 
@@ -1923,7 +2016,7 @@ class TradingBotService with ChangeNotifier {
         (message) {
           // ✅ Timeout timer'ı iptal et (bağlantı kuruldu)
           timeoutTimer?.cancel();
-          
+
           if (!_isLive) {
             _isLive = true;
             _isConnecting = false;
@@ -2004,7 +2097,7 @@ class TradingBotService with ChangeNotifier {
 
         // Sonra çıkış sinyallerini kontrol et (mevcut pozisyonu kapat)
         _checkAndHandleExitSignals();
-        
+
         shouldNotify = true; // Yeni mum eklendi, UI'ı güncelle
       }
 
@@ -2193,14 +2286,17 @@ class TradingBotService with ChangeNotifier {
     if (_reconnectAttempts < maxReconnectAttempts) {
       _reconnectAttempts++;
       // ✅ Exponential backoff: 2, 4, 8, 16, 32 saniye (max 32 saniye)
-      final delaySeconds = math.min(math.pow(2, _reconnectAttempts).toInt(), 32);
+      final delaySeconds = math.min(
+        math.pow(2, _reconnectAttempts).toInt(),
+        32,
+      );
       final delay = Duration(seconds: delaySeconds);
-      
+
       ErrorHandler.logWarning(
         'WebSocket bağlantısı koptu, ${delaySeconds}s sonra yeniden deneniyor... ($_reconnectAttempts/$maxReconnectAttempts)',
         source: 'WebSocket',
       );
-      
+
       // ✅ Timer'ı async olarak ayarla, UI thread'i bloklamasın
       _reconnectTimer = Timer(delay, () {
         // Sadece bağlantı yoksa yeniden dene (internet yoksa bir sonraki denemede zaten durur)
@@ -2208,7 +2304,7 @@ class TradingBotService with ChangeNotifier {
           _connectWebSocket();
         }
       });
-      
+
       // ✅ notifyListeners'ı debounce ile çağır - çok sık çağrılmasını önle
       // (Her connection loss'ta değil, sadece durum değiştiğinde)
     } else {
@@ -2303,30 +2399,36 @@ class TradingBotService with ChangeNotifier {
   void updateParamValue(String key, dynamic value) {
     _currentParamValues[key] = value;
     saveAllSettings();
-    
+
     // ✅ YENİ: Eğer bu strateji aktif stratejiler arasındaysa, parametresini güncelle
     _updateActiveStrategyParamsIfExists(key, value);
-    
+
     notifyListeners();
   }
-  
+
   /// Aktif stratejilerden biri şu an seçili strateji ile aynıysa, parametresini güncelle
-  Future<void> _updateActiveStrategyParamsIfExists(String paramKey, dynamic paramValue) async {
+  Future<void> _updateActiveStrategyParamsIfExists(
+    String paramKey,
+    dynamic paramValue,
+  ) async {
     try {
       final activeStrategies = await getActiveStrategies();
       // Sadece şu an seçili strateji ile aynı tip ve sembol/interval'a sahip olanları güncelle
-      final matchingStrategies = activeStrategies.where((s) => 
-        s.strategyType == _selectedDartStrategy &&
-        s.symbol == _currentSymbol &&
-        s.interval == _currentInterval
-      ).toList();
-      
+      final matchingStrategies = activeStrategies
+          .where(
+            (s) =>
+                s.strategyType == _selectedDartStrategy &&
+                s.symbol == _currentSymbol &&
+                s.interval == _currentInterval,
+          )
+          .toList();
+
       if (matchingStrategies.isNotEmpty) {
         for (final strategy in matchingStrategies) {
           // Parametreyi güncelle
           final updatedParams = Map<String, dynamic>.from(strategy.params);
           updatedParams[paramKey] = paramValue;
-          
+
           final updatedStrategy = ActiveStrategyConfig(
             id: strategy.id,
             strategyType: strategy.strategyType,
@@ -2338,10 +2440,10 @@ class TradingBotService with ChangeNotifier {
             userStrategyCode: strategy.userStrategyCode,
             tradingSettings: strategy.tradingSettings,
           );
-          
+
           await addActiveStrategy(updatedStrategy);
         }
-        
+
         ErrorHandler.logInfo(
           '✅ ${matchingStrategies.length} aktif strateji parametresi güncellendi: $paramKey = $paramValue',
           source: 'Service',
@@ -2408,9 +2510,15 @@ class TradingBotService with ChangeNotifier {
     print('🔍 [TradingBotService] Starting strategy in background:');
     print('🔍 [TradingBotService] Strategy ID: ${selectedStrategy.id}');
     print('🔍 [TradingBotService] Strategy Name: ${selectedStrategy.name}');
-    print('🔍 [TradingBotService] Strategy Type: ${selectedStrategy.runtimeType}');
-    print('🔍 [TradingBotService] Strategy Code Length: ${selectedStrategy.code.length}');
-    print('🔍 [TradingBotService] Strategy Code Preview: ${selectedStrategy.code.length > 100 ? selectedStrategy.code.substring(0, 100) : selectedStrategy.code}');
+    print(
+      '🔍 [TradingBotService] Strategy Type: ${selectedStrategy.runtimeType}',
+    );
+    print(
+      '🔍 [TradingBotService] Strategy Code Length: ${selectedStrategy.code.length}',
+    );
+    print(
+      '🔍 [TradingBotService] Strategy Code Preview: ${selectedStrategy.code.length > 100 ? selectedStrategy.code.substring(0, 100) : selectedStrategy.code}',
+    );
     print('🔍 [TradingBotService] Current Params: $_currentParamValues');
 
     try {
@@ -2432,7 +2540,9 @@ class TradingBotService with ChangeNotifier {
 
       print('🔍 [TradingBotService] Config created:');
       print('🔍 [TradingBotService] Config params: ${config.params}');
-      print('🔍 [TradingBotService] Config userStrategyCode length: ${config.userStrategyCode?.length ?? 0}');
+      print(
+        '🔍 [TradingBotService] Config userStrategyCode length: ${config.userStrategyCode?.length ?? 0}',
+      );
 
       await addActiveStrategy(config);
 
@@ -2511,7 +2621,8 @@ class TradingBotService with ChangeNotifier {
         );
         // Önemli: Recursive call yapmadan önce mevcut _activeStrategyId'yi temizle
         // Aksi takdirde, varsayılan strateji aktif edilirken de aynı ID ile çağrı yapılabilir.
-        _activeStrategyId = 'aggressive_rsi'; // Geçici olarak varsayılana ayarla
+        _activeStrategyId =
+            'aggressive_rsi'; // Geçici olarak varsayılana ayarla
         await _strategyManager!.setActiveStrategy('aggressive_rsi');
         await setActiveStrategy('aggressive_rsi'); // Recursive call
         return;

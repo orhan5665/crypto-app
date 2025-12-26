@@ -60,6 +60,40 @@ class AdvancedNotificationService {
     }
   }
 
+  // Initialize without requesting permissions (for app startup)
+  Future<void> initWithoutPermission() async {
+    try {
+      const AndroidInitializationSettings initializationSettingsAndroid =
+      AndroidInitializationSettings('@mipmap/ic_launcher');
+
+      const LinuxInitializationSettings initializationSettingsLinux =
+      LinuxInitializationSettings(defaultActionName: 'Aç');
+
+      const InitializationSettings initializationSettings = InitializationSettings(
+        android: initializationSettingsAndroid,
+        linux: initializationSettingsLinux,
+      );
+
+      await _flutterLocalNotificationsPlugin.initialize(
+        initializationSettings,
+        onDidReceiveNotificationResponse: _onNotificationTap,
+      );
+
+      if (Platform.isAndroid) {
+        await _createNotificationChannels();
+        // Skip permission request
+      }
+
+      await _loadSettings();
+      _isInitialized = true;
+      print('[AdvancedNotification] ✅ Initialized without permission request');
+    } catch (e, stackTrace) {
+      print('[AdvancedNotification] ❌ Initialization error: $e');
+      print(stackTrace);
+      _isInitialized = true;
+    }
+  }
+
   /// Bildirim kanallarını oluştur
   Future<void> _createNotificationChannels() async {
     if (!Platform.isAndroid) return;

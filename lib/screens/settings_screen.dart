@@ -24,6 +24,8 @@ import 'package:crypto_app/screens/strategy_guide_screen.dart';
 import 'package:crypto_app/services/risk_agreement_service.dart';
 import 'package:crypto_app/main.dart' as main_app;
 import 'package:crypto_app/utils/permission_helper.dart';
+import 'package:crypto_app/services/api_service_factory.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Settings Screen - Application Settings
 ///
@@ -62,16 +64,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child,
           ) {
             // ✅ FIX: Banner height hesapla (yüklenme kontrolü ile)
-            final double adHeight = (!adService.adsRemoved &&
-                                     adService.settingsBanner != null &&
-                                     adService.isSettingsBannerLoaded) ? 60.0 : 0.0;
+            final double adHeight =
+                (!adService.adsRemoved &&
+                    adService.settingsBanner != null &&
+                    adService.isSettingsBannerLoaded)
+                ? 60.0
+                : 0.0;
 
             return SingleChildScrollView(
               padding: EdgeInsets.only(
                 left: ResponsiveSpacing.horizontalPadding(context),
                 right: ResponsiveSpacing.horizontalPadding(context),
                 top: ResponsiveSpacing.verticalPadding(context),
-                bottom: ResponsiveSpacing.verticalPadding(context) + adHeight, // ✅ FIX: Banner için bottom padding
+                bottom:
+                    ResponsiveSpacing.verticalPadding(context) +
+                    adHeight, // ✅ FIX: Banner için bottom padding
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -117,6 +124,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
                   // 4. Binance Futures API Section
                   _buildBinanceApiSection(context),
+
+                  SizedBox(height: ResponsiveSpacing.sectionSpacing(context)),
+
+                  // 4.5. Test Mode Section
+                  _buildTestModeSection(context),
 
                   SizedBox(height: ResponsiveSpacing.sectionSpacing(context)),
 
@@ -1008,6 +1020,133 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.blue,
                     minimumSize: const Size.fromHeight(44),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  // ============================================
+  // TEST MODE SECTION
+  // ============================================
+
+  Widget _buildTestModeSection(BuildContext context) {
+    return FutureBuilder<bool>(
+      future: ApiServiceFactory.isTestMode(),
+      builder: (context, snapshot) {
+        final isTestMode = snapshot.data ?? false;
+
+        return Card(
+          color: Colors.orange.withValues(alpha: 0.1),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.science, color: Colors.orange),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Text(
+                        'Test Modu (Yapay API)',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    Switch(
+                      value: isTestMode,
+                      onChanged: (value) async {
+                        await ApiServiceFactory.setTestMode(value);
+                        if (context.mounted) {
+                          setState(() {});
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                value
+                                    ? '🧪 Test modu aktif - Yapay API kullanılıyor'
+                                    : '✅ Gerçek API kullanılıyor',
+                              ),
+                              backgroundColor: value
+                                  ? Colors.orange
+                                  : Colors.green,
+                              duration: const Duration(seconds: 2),
+                            ),
+                          );
+                        }
+                      },
+                      activeTrackColor: Colors.orange,
+                      activeColor: Colors.orangeAccent,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.orange.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Test modu açıkken:',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        '• Yapay mum verileri üretilir',
+                        style: TextStyle(color: Colors.white70, fontSize: 12),
+                      ),
+                      const Text(
+                        '• Hızlı sinyal testi yapılabilir',
+                        style: TextStyle(color: Colors.white70, fontSize: 12),
+                      ),
+                      const Text(
+                        '• Farklı piyasa senaryoları simüle edilir',
+                        style: TextStyle(color: Colors.white70, fontSize: 12),
+                      ),
+                      const SizedBox(height: 8),
+                      if (isTestMode)
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: Colors.orange.withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: const Row(
+                            children: [
+                              Icon(
+                                Icons.warning,
+                                color: Colors.orange,
+                                size: 16,
+                              ),
+                              SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Test modu aktif! Gerçek piyasa verileri kullanılmıyor.',
+                                  style: TextStyle(
+                                    color: Colors.orange,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ],

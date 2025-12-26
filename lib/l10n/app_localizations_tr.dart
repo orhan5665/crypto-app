@@ -542,4 +542,150 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get signalsFollowing => 'Sinyaller arka planda takip ediliyor...';
+
+  @override
+  String get advancedCryptoAutomation => 'Gelişmiş Kripto Otomasyonu';
+
+  @override
+  String get loginFailed => 'Giriş başarısız veya iptal edildi';
+
+  @override
+  String get loginWithGoogle => 'Google ile Giriş Yap';
+
+  @override
+  String get logout => 'Çıkış Yap';
+
+  @override
+  String get backtestHistory => 'Backtest Geçmişi';
+
+  @override
+  String get backtestHistoryDescription =>
+      'İşlem analizi ve performans raporları';
+
+  @override
+  String get errorLogs => 'Hata Logları';
+
+  @override
+  String get showTutorialAgain => 'Tutorial\'ı Tekrar Göster';
+
+  @override
+  String get showTutorialAgainDescription =>
+      'Uygulama özelliklerini tekrar öğren';
+
+  @override
+  String get resetTutorial => 'Tutorial\'ı Sıfırla';
+
+  @override
+  String get resetTutorialConfirmation =>
+      'Tutorial\'ı sıfırlamak ve bir sonraki açılışta tekrar görmek ister misiniz?';
+
+  @override
+  String get languageSelection => 'Dil Seçimi';
+
+  @override
+  String get turkish => 'Türkçe';
+
+  @override
+  String get english => 'İngilizce';
+
+  @override
+  String get removeAds => 'Reklamları Kaldır';
+
+  @override
+  String get removeAdsDescription =>
+      'Tüm reklamları kalıcı olarak kaldırmak için tek seferlik ödeme';
+
+  @override
+  String get removeAdsFeature1 => '✅ Tüm banner reklamları kaldırılır';
+
+  @override
+  String get removeAdsFeature2 => '✅ Tüm interstitial reklamlar kaldırılır';
+
+  @override
+  String get removeAdsFeature3 => '✅ Tek seferlik ödeme, ömür boyu geçerli';
+
+  @override
+  String get removeAdsFeature4 => '✅ Geliştirmeyi desteklersiniz';
+
+  @override
+  String get purchase => 'Satın Al';
+
+  @override
+  String get adsRemoved => '✅ Reklamlar kaldırıldı! Teşekkür ederiz!';
+
+  @override
+  String get stopService => 'Servisi Durdur';
+
+  @override
+  String get startService => 'Servisi Başlat';
+
+  @override
+  String get manageActiveStrategies => 'Aktif Stratejileri Yönet';
+
+  @override
+  String get backgroundServiceStarted => '✅ Arkaplan servisi başlatıldı';
+
+  @override
+  String get notificationPermission => '🔔 Bildirim İzni';
+
+  @override
+  String get notificationPermissionDescription =>
+      'Strateji sinyallerini ve uyarıları alabilmek için bildirim izni gereklidir.';
+
+  @override
+  String get notificationUsedFor => 'Bildirimler şunlar için kullanılır:';
+
+  @override
+  String get notificationFeatureBuySell => '📊 Al/Sat sinyalleri';
+
+  @override
+  String get notificationFeatureRisk => '⚠️ Risk uyarıları';
+
+  @override
+  String get notificationFeaturePerformance => '💰 Performans bildirimleri';
+
+  @override
+  String get notificationFeatureBackground => '🔄 Arkaplan servis durumu';
+
+  @override
+  String get allow => 'İzin Ver';
+
+  @override
+  String get batteryOptimization => '🔋 Pil Optimizasyonu';
+
+  @override
+  String get batteryOptimizationDescription =>
+      'Arkaplan servisinin kesintisiz çalışması için pil optimizasyon muafiyeti gereklidir.';
+
+  @override
+  String get batteryOptimizationProvides => 'Bu muafiyet şunları sağlar:';
+
+  @override
+  String get batteryFeatureContinuous => '⏰ Kesintisiz arkaplan çalışma';
+
+  @override
+  String get batteryFeatureMinimized =>
+      '📱 Uygulama minimizeyken sinyal takibi';
+
+  @override
+  String get batteryFeatureTimely => '🔔 Zamanında bildirim gönderimi';
+
+  @override
+  String get batteryOptimizationInstructions =>
+      'Sonraki adımda sistem bir dialog gösterecek. \"İzin Ver\" veya \"Allow\" seçeneğini seçin.';
+
+  @override
+  String get batteryOptimizationWarning =>
+      '⚠️ Not: Pil kullanımı artabilir ancak strateji takibi için gereklidir.';
+
+  @override
+  String get continueButton => 'Devam Et';
+
+  @override
+  String get notificationPermissionDenied =>
+      'Bildirim izni reddedildi. Sinyaller için bildirim almak istiyorsanız ayarlardan izin verebilirsiniz.';
+
+  @override
+  String get batteryOptimizationDenied =>
+      'Pil optimizasyon muafiyeti reddedildi. Arkaplan servisi düzgün çalışmayabilir.';
 }
