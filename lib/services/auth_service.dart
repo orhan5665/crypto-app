@@ -12,6 +12,9 @@ class AuthService extends ChangeNotifier {
   User? _user;
   bool _isLoading = false;
 
+  // ✅ FIX: Callback for when user signs out (to reset purchase & ad status)
+  Function()? onSignOut;
+
   User? get user => _user;
   bool get isLoading => _isLoading;
   bool get isAuthenticated => _user != null;
@@ -118,6 +121,13 @@ class AuthService extends ChangeNotifier {
       if (_googleSignIn != null) await _googleSignIn!.signOut();
       if (_auth != null) await _auth!.signOut();
       _user = null;
+
+      // ✅ FIX: Trigger callback to reset purchase & ad status
+      if (onSignOut != null) {
+        await onSignOut!();
+        debugPrint('✅ Sign out callback completed');
+      }
+
       debugPrint('👋 User Signed Out');
     } catch (e) {
       debugPrint('Error signing out: $e');

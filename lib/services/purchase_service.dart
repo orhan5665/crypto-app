@@ -187,6 +187,20 @@ class PurchaseService extends ChangeNotifier {
     }
   }
 
+  /// ✅ FIX: Reset purchase status when user signs out
+  /// This ensures that when a different user logs in, they don't inherit
+  /// the previous user's purchase status (device-based storage issue)
+  Future<void> resetPurchaseStatus() async {
+    _isPurchased = false;
+
+    // Remove from SharedPreferences
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_purchaseKey);
+
+    notifyListeners();
+    debugPrint('🧹 Purchase status reset (user signed out)');
+  }
+
   @override
   void dispose() {
     _subscription?.cancel();

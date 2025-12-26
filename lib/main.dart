@@ -10,6 +10,7 @@ import 'package:crypto_app/services/auth_service.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:crypto_app/utils/permission_helper.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 // import 'package:crypto_app/l10n/app_localizations.dart'; // TODO: Generate with flutter gen-l10n
 import 'trading_bot_service.dart';
 import 'models.dart';
@@ -28,7 +29,6 @@ import 'package:crypto_app/services/purchase_service.dart';
 import 'package:crypto_app/services/error_log_service.dart';
 import 'package:crypto_app/error_handler.dart';
 import 'package:crypto_app/widgets/strategy_settings_sheet.dart';
-import 'package:crypto_app/screens/strategy_guide_screen.dart';
 import 'package:crypto_app/services/guide_service.dart';
 import 'package:crypto_app/theme/app_theme.dart';
 import 'package:crypto_app/screens/trading_screen.dart';
@@ -39,6 +39,9 @@ import 'package:crypto_app/services/tutorial_service.dart';
 import 'package:crypto_app/services/tutorial_content.dart';
 import 'package:crypto_app/widgets/tutorial_dialog.dart';
 import 'package:crypto_app/services/risk_agreement_service.dart';
+import 'package:crypto_app/services/background_restart_service.dart';
+import 'package:crypto_app/widgets/gradient_app_title.dart';
+import 'package:crypto_app/widgets/modern_pill_tab_bar.dart';
 
 final NotificationService notificationService = NotificationService();
 final WatchlistService watchlistService = WatchlistService();
@@ -124,6 +127,11 @@ void main() async {
 
   // Ad Service
   try {
+    // ✅ FIX: Check if ads are already purchased before initializing
+    if (purchaseService.isPurchased) {
+      await adService.setAdsRemoved(true);
+      debugPrint('✅ Ads already removed (from purchase history)');
+    }
     await adService.initialize();
   } catch (e) {
     debugPrint('⚠️ AdService initialization error: $e');
@@ -152,6 +160,53 @@ void main() async {
     debugPrint('⚠️ ErrorLogService initialization error: $e');
   }
 
+  // 🆕 BackgroundRestartService - WorkManager ile uygulama kapalıyken restart
+  try {
+    await BackgroundRestartService.initialize();
+    debugPrint('✅ BackgroundRestartService (WorkManager) initialized');
+  } catch (e) {
+    debugPrint('⚠️ BackgroundRestartService initialization error: $e');
+  }
+
+  // 🆕 Arkaplan servisi otomatik restart kontrolü
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final autoRestartPending =
+        prefs.getBool('background_service_auto_restart_pending') ?? false;
+
+    if (autoRestartPending) {
+      final lastRestartReason =
+          prefs.getString('background_service_last_restart_reason') ??
+          'unknown';
+      final lastRestartTime =
+          prefs.getInt('background_service_last_restart_time') ?? 0;
+      final timeSinceRestart =
+          DateTime.now().millisecondsSinceEpoch - lastRestartTime;
+
+      debugPrint(
+        '🔄 Auto-restart pending detected (reason: $lastRestartReason, ${timeSinceRestart}ms ago)',
+      );
+
+      // 15 saniye bekle ve servisi yeniden başlat
+      if (timeSinceRestart < 15000) {
+        final waitTime = 15000 - timeSinceRestart;
+        debugPrint(
+          '⏳ Waiting ${waitTime}ms before restarting background service...',
+        );
+        await Future.delayed(Duration(milliseconds: waitTime));
+      }
+
+      // Restart flag'i temizle
+      await prefs.setBool('background_service_auto_restart_pending', false);
+
+      // Servisi başlat - bu kod app başlangıcında çalışıyor,
+      // actual restart ActiveStrategiesScreen'de yapılacak
+      debugPrint('✅ Background service ready for restart');
+    }
+  } catch (e) {
+    debugPrint('⚠️ Auto-restart check error: $e');
+  }
+
   // ✅ FIX: TradingBotService oluştur ve backtest callback'ini bağla
   final tradingBotService = TradingBotService(strategyManager: strategyManager);
   tradingBotService.onBacktestCompleted = () async {
@@ -174,7 +229,24 @@ void main() async {
         ChangeNotifierProvider.value(value: adService),
         ChangeNotifierProvider.value(value: purchaseService),
         ChangeNotifierProvider.value(value: errorLogService),
-        ChangeNotifierProvider(create: (_) => AuthService()),
+        // ✅ FIX: AuthService'i create kullanarak oluştur ve callback'i bağla
+        ChangeNotifierProvider(
+          create: (_) {
+            final authService = AuthService();
+
+            // Kullanıcı çıkış yaptığında satın alma ve reklam durumunu sıfırla
+            authService.onSignOut = () async {
+              debugPrint(
+                '🔔 User sign out detected, resetting purchase & ad status...',
+              );
+              await purchaseService.resetPurchaseStatus();
+              await adService.resetAdStatus();
+              debugPrint('✅ Purchase & ad status reset completed');
+            };
+
+            return authService;
+          },
+        ),
         Provider.value(value: orderBookService),
         Provider.value(value: aiOptimizerService),
       ],
@@ -242,6 +314,8 @@ class _StrategyHomePageState extends State<StrategyHomePage>
   late TabController _tabController;
   Timer? _chartUpdateTimer;
   Timer? _initialLoadTimer;
+  Timer?
+  _backgroundServiceWatchdogTimer; // ✅ YENİ: Arka plan servisi watchdog timer
   bool _hasLoadedChartData = false;
   DateTime? _lastBackPressTime; // Çift tıklama kontrolü için
 
@@ -267,6 +341,7 @@ class _StrategyHomePageState extends State<StrategyHomePage>
     _initForegroundTask();
     _startChartUpdateTimer();
     _startBackgroundServiceIfNeeded(); // Arkaplan servisi otomatik başlat
+    _startBackgroundServiceWatchdog(); // ✅ YENİ: Arka plan servisi watchdog başlat
   }
 
   void _onTabChanged() {
@@ -503,11 +578,112 @@ class _StrategyHomePageState extends State<StrategyHomePage>
           context,
           listen: false,
         );
+
+        // ✅ YENİ: Otomatik restart pending kontrolü
+        final prefs = await SharedPreferences.getInstance();
+        final autoRestartPending =
+            prefs.getBool('background_service_auto_restart_pending') ?? false;
+
+        if (autoRestartPending) {
+          debugPrint(
+            '🔄 Otomatik restart pending, arka plan servisi yeniden başlatılıyor...',
+          );
+          await prefs.setBool('background_service_auto_restart_pending', false);
+          await prefs.setInt(
+            'background_service_restart_attempts',
+            0,
+          ); // Reset attempts
+        }
+
         await botService.startBackgroundServiceIfNeeded();
       } catch (e) {
         debugPrint('Arkaplan servisi başlatılamadı: $e');
       }
     });
+  }
+
+  // ✅ YENİ: Arka plan servisi watchdog - periyodik olarak servis durumunu kontrol et
+  void _startBackgroundServiceWatchdog() {
+    if (!Platform.isAndroid && !Platform.isIOS) {
+      return;
+    }
+
+    _backgroundServiceWatchdogTimer?.cancel();
+    _backgroundServiceWatchdogTimer = Timer.periodic(
+      const Duration(minutes: 2), // Her 2 dakikada bir kontrol et
+      (timer) async {
+        if (!mounted) {
+          timer.cancel();
+          return;
+        }
+
+        try {
+          await _checkAndRestartBackgroundService();
+        } catch (e) {
+          debugPrint('Watchdog hatası: $e');
+        }
+      },
+    );
+  }
+
+  // ✅ YENİ: Arka plan servisi durumunu kontrol et ve gerekirse yeniden başlat
+  Future<void> _checkAndRestartBackgroundService() async {
+    if (!Platform.isAndroid && !Platform.isIOS) {
+      return;
+    }
+
+    try {
+      final isRunning = await FlutterForegroundTask.isRunningService;
+      final prefs = await SharedPreferences.getInstance();
+      final autoRestartPending =
+          prefs.getBool('background_service_auto_restart_pending') ?? false;
+
+      // Eğer servis çalışmıyorsa ve otomatik restart pending ise
+      if (!isRunning && autoRestartPending) {
+        debugPrint(
+          '🔄 Arka plan servisi durmuş, otomatik restart yapılıyor...',
+        );
+
+        final botService = Provider.of<TradingBotService>(
+          context,
+          listen: false,
+        );
+
+        // Restart attempts kontrolü
+        final restartAttempts =
+            prefs.getInt('background_service_restart_attempts') ?? 0;
+        final lastRestartTime =
+            prefs.getInt('background_service_last_restart_time') ?? 0;
+        final now = DateTime.now().millisecondsSinceEpoch;
+
+        // Rate limiting: Son 5 dakikada 3'ten fazla restart denemesi yapılmadıysa
+        if (restartAttempts < 3 || (now - lastRestartTime) > 300000) {
+          await prefs.setInt(
+            'background_service_restart_attempts',
+            restartAttempts + 1,
+          );
+          await prefs.setInt('background_service_last_restart_time', now);
+
+          await botService.startBackgroundServiceIfNeeded();
+
+          debugPrint(
+            '✅ Arka plan servisi otomatik restart edildi (attempt ${restartAttempts + 1})',
+          );
+        } else {
+          debugPrint('⚠️ Çok fazla restart denemesi, otomatik restart atlandı');
+          await prefs.setBool('background_service_auto_restart_pending', false);
+        }
+      } else if (isRunning && autoRestartPending) {
+        // Servis çalışıyor, pending flag'i temizle
+        await prefs.setBool('background_service_auto_restart_pending', false);
+        await prefs.setInt('background_service_restart_attempts', 0);
+        debugPrint(
+          '✅ Arka plan servisi çalışıyor, auto-restart pending flag temizlendi',
+        );
+      }
+    } catch (e) {
+      debugPrint('Arka plan servisi kontrol hatası: $e');
+    }
   }
 
   // ============================================
@@ -662,6 +838,9 @@ class _StrategyHomePageState extends State<StrategyHomePage>
     _chartUpdateTimer = null;
     _initialLoadTimer?.cancel();
     _initialLoadTimer = null;
+    _backgroundServiceWatchdogTimer
+        ?.cancel(); // ✅ YENİ: Watchdog timer'ı durdur
+    _backgroundServiceWatchdogTimer = null;
     orderBookService.dispose();
     super.dispose();
   }
@@ -680,6 +859,8 @@ class _StrategyHomePageState extends State<StrategyHomePage>
     if (state == AppLifecycleState.resumed) {
       _startChartUpdateTimer();
       setState(() {});
+      // ✅ YENİ: Uygulama açıldığında servis durumunu kontrol et ve gerekirse yeniden başlat
+      _checkAndRestartBackgroundService();
     } else if (state == AppLifecycleState.paused) {
       _chartUpdateTimer?.cancel();
     }
@@ -752,45 +933,18 @@ class _StrategyHomePageState extends State<StrategyHomePage>
       child: Scaffold(
         resizeToAvoidBottomInset: false,
         appBar: AppBar(
-          title: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              FutureBuilder<bool>(
-                future: (Platform.isAndroid || Platform.isIOS)
-                    ? FlutterForegroundTask.isRunningService
-                    : Future.value(false),
-                builder: (context, snapshot) {
-                  final isRunning = snapshot.data ?? false;
-                  return Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      /*
-                      Container(
-                        width: 6,
-                        height: 6,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: isRunning ? Colors.greenAccent : Colors.grey,
-                        ),
-                      ),
-                      */
-                    ],
-                  );
-                },
-              ),
-            ],
+          title: const GradientAppTitle(
+            title: 'CryptoStrategy',
+            icon: Icons.trending_up,
           ),
           centerTitle: true,
           automaticallyImplyLeading: false,
-          actions: const [SizedBox.shrink()],
-          bottom: TabBar(
+          bottom: ModernPillTabBar(
             controller: _tabController,
-            isScrollable: true,
             tabs: const [
-              Tab(icon: Icon(Icons.show_chart), text: 'Trading'),
-              Tab(icon: Icon(Icons.code), text: 'Stratejiler'),
-              Tab(icon: Icon(Icons.settings), text: 'Ayarlar'),
+              Tab(icon: Icon(Icons.show_chart), text: 'Trade'),
+              Tab(icon: Icon(Icons.code), text: 'Strategies'),
+              Tab(icon: Icon(Icons.settings), text: 'Settings'),
             ],
           ),
         ),

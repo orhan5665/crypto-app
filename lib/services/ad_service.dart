@@ -24,7 +24,7 @@ class AdService extends ChangeNotifier {
   BannerAd? _settingsBanner;
   BannerAd? _strategyListBanner;
   BannerAd? _tradingBanner;
-  
+
   // Banner ad loaded flags
   bool _isSettingsBannerLoaded = false;
   bool _isStrategyListBannerLoaded = false;
@@ -42,20 +42,23 @@ class AdService extends ChangeNotifier {
   static final String _testInterstitialAdUnitId = Platform.isAndroid
       ? 'ca-app-pub-3940256099942544/1033173712' // Android test interstitial (AdMob official test ID)
       : 'ca-app-pub-3940256099942544/4411468910'; // iOS test interstitial (AdMob official test ID)
-  
+
   // Production ad unit IDs (used in release mode)
   static final String _productionBannerAdUnitId = Platform.isAndroid
       ? 'ca-app-pub-3734965938539290/6969222627' // Android production banner ID
       : 'ca-app-pub-3734965938539290/6969222627'; // iOS production banner ID (TODO: Replace with real iOS ID)
-  
+
   static final String _productionInterstitialAdUnitId = Platform.isAndroid
       ? 'ca-app-pub-3734965938539290/6255918513' // Android production interstitial ID
       : 'ca-app-pub-3734965938539290/6255918513'; // iOS production interstitial ID (TODO: Replace with real iOS ID)
 
   // Select ad unit IDs based on build mode
   // kReleaseMode is true ONLY in release builds
-  static String get bannerAdUnitId => kReleaseMode ? _productionBannerAdUnitId : _testBannerAdUnitId;
-  static String get interstitialAdUnitId => kReleaseMode ? _productionInterstitialAdUnitId : _testInterstitialAdUnitId;
+  static String get bannerAdUnitId =>
+      kReleaseMode ? _productionBannerAdUnitId : _testBannerAdUnitId;
+  static String get interstitialAdUnitId => kReleaseMode
+      ? _productionInterstitialAdUnitId
+      : _testInterstitialAdUnitId;
 
   // Getters
   bool get adsRemoved => _adsRemoved;
@@ -73,6 +76,9 @@ class AdService extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     _adsRemoved = prefs.getBool(_adsRemovedKey) ?? false;
 
+    // ✅ DEBUG: Log ads status
+    debugPrint('📢 AdService Initialize - Ads Removed: $_adsRemoved');
+
     // ✅ FIX: Load frequency counters
     _backtestCount = prefs.getInt(_backtestCountKey) ?? 0;
     _strategySaveCount = prefs.getInt(_strategySaveCountKey) ?? 0;
@@ -85,6 +91,8 @@ class AdService extends ChangeNotifier {
       return;
     }
 
+    debugPrint('📢 AdService: Ads NOT removed, initializing AdMob...');
+
     // Configure test devices for AdMob (to safely test with production IDs)
     // Add your test device IDs here (get from logcat: "Use RequestConfiguration.Builder().setTestDeviceIds...")
     // Example: ['3ED242D40DBCACFF6F918F755FE1C1E6']
@@ -92,7 +100,7 @@ class AdService extends ChangeNotifier {
     final testDeviceIds = <String>[];
     // Uncomment and add your test device ID:
     // testDeviceIds.add('YOUR_TEST_DEVICE_ID_HERE');
-    
+
     if (testDeviceIds.isNotEmpty) {
       final requestConfiguration = RequestConfiguration(
         testDeviceIds: testDeviceIds,
@@ -102,12 +110,54 @@ class AdService extends ChangeNotifier {
     }
 
     // Initialize Mobile Ads SDK
-    await MobileAds.instance.initialize();
+    try {
+      final initStatus = await MobileAds.instance.initialize();
+      debugPrint('📢 AdMob SDK Initialization Status:');
+      debugPrint(
+        '  - Adapter Statuses: ${initStatus.adapterStatuses.length} adapters',
+      );
+
+      // Log adapter statuses
+      initStatus.adapterStatuses.forEach((key, value) {
+        debugPrint('  - Adapter: $key, Description: ${value.description}');
+      });
+    } catch (e, stackTrace) {
+      debugPrint('❌ AdMob SDK initialization error: $e');
+      debugPrint('Stack trace: $stackTrace');
+      // Continue anyway - ads might still work
+    }
 
     // Log which ad IDs are being used
-    debugPrint('🔧 kReleaseMode: $kReleaseMode');
-    debugPrint('🔧 Banner Ad ID: $bannerAdUnitId');
-    debugPrint('🔧 Interstitial Ad ID: $interstitialAdUnitId');
+    debugPrint('🔧 Build Mode Check:');
+    debugPrint('  - kReleaseMode: $kReleaseMode');
+    debugPrint('  - kDebugMode: ${kDebugMode}');
+    debugPrint('  - kProfileMode: ${kProfileMode}');
+    debugPrint('🔧 Ad Unit IDs:');
+    debugPrint('  - Banner Ad ID: $bannerAdUnitId');
+    debugPrint('  - Interstitial Ad ID: $interstitialAdUnitId');
+
+    // ⚠️ RELEASE CHECK: Warn if test IDs are being used in release mode
+    if (kReleaseMode && bannerAdUnitId.contains('3940256099942544')) {
+      debugPrint('⚠️ WARNING: Using TEST ad IDs in RELEASE mode!');
+    }
+
+    // ✅ FIX: Production ID kontrolü
+    if (kReleaseMode) {
+      if (bannerAdUnitId.contains('3734965938539290')) {
+        debugPrint('✅ Using PRODUCTION Banner Ad ID');
+      } else {
+        debugPrint(
+          '⚠️ WARNING: Production mode but Banner ID does not match expected pattern!',
+        );
+      }
+      if (interstitialAdUnitId.contains('3734965938539290')) {
+        debugPrint('✅ Using PRODUCTION Interstitial Ad ID');
+      } else {
+        debugPrint(
+          '⚠️ WARNING: Production mode but Interstitial ID does not match expected pattern!',
+        );
+      }
+    }
 
     // Load initial ads
     _loadBannerAds();
@@ -121,7 +171,12 @@ class AdService extends ChangeNotifier {
 
   /// Load banner ads
   void _loadBannerAds() {
-    if (_adsRemoved) return;
+    if (_adsRemoved) {
+      debugPrint('⏭️ Skipping banner ad load: Ads removed');
+      return;
+    }
+
+    debugPrint('📢 Loading banner ads with ID: $bannerAdUnitId');
 
     // Settings banner
     _settingsBanner = BannerAd(
@@ -132,14 +187,34 @@ class AdService extends ChangeNotifier {
         onAdLoaded: (ad) {
           _isSettingsBannerLoaded = true;
           notifyListeners();
-          debugPrint('Settings banner loaded');
+          debugPrint('✅ Settings banner loaded successfully');
         },
         onAdFailedToLoad: (ad, error) {
           _isSettingsBannerLoaded = false;
           notifyListeners();
-          debugPrint('Settings banner failed to load: $error');
+          debugPrint('❌ Settings banner failed to load:');
+          debugPrint('   - Error Code: ${error.code}');
+          debugPrint('   - Error Message: ${error.message}');
+          debugPrint('   - Error Domain: ${error.domain}');
+          debugPrint('   - Response Info: ${error.responseInfo}');
           ad.dispose();
           _settingsBanner = null;
+
+          // ✅ Retry after delay if it's a network error
+          if (error.code == 0 || error.code == 2) {
+            debugPrint('🔄 Retrying Settings banner load in 5 seconds...');
+            Future.delayed(const Duration(seconds: 5), () {
+              if (!_adsRemoved && _settingsBanner == null) {
+                _loadBannerAds();
+              }
+            });
+          }
+        },
+        onAdOpened: (ad) {
+          debugPrint('📱 Settings banner opened');
+        },
+        onAdClosed: (ad) {
+          debugPrint('📱 Settings banner closed');
         },
       ),
     )..load();
@@ -153,14 +228,34 @@ class AdService extends ChangeNotifier {
         onAdLoaded: (ad) {
           _isStrategyListBannerLoaded = true;
           notifyListeners();
-          debugPrint('Strategy list banner loaded');
+          debugPrint('✅ Strategy list banner loaded successfully');
         },
         onAdFailedToLoad: (ad, error) {
           _isStrategyListBannerLoaded = false;
           notifyListeners();
-          debugPrint('Strategy list banner failed to load: $error');
+          debugPrint('❌ Strategy list banner failed to load:');
+          debugPrint('   - Error Code: ${error.code}');
+          debugPrint('   - Error Message: ${error.message}');
+          debugPrint('   - Error Domain: ${error.domain}');
+          debugPrint('   - Response Info: ${error.responseInfo}');
           ad.dispose();
           _strategyListBanner = null;
+
+          // ✅ Retry after delay if it's a network error
+          if (error.code == 0 || error.code == 2) {
+            debugPrint('🔄 Retrying Strategy list banner load in 5 seconds...');
+            Future.delayed(const Duration(seconds: 5), () {
+              if (!_adsRemoved && _strategyListBanner == null) {
+                _loadBannerAds();
+              }
+            });
+          }
+        },
+        onAdOpened: (ad) {
+          debugPrint('📱 Strategy list banner opened');
+        },
+        onAdClosed: (ad) {
+          debugPrint('📱 Strategy list banner closed');
         },
       ),
     )..load();
@@ -174,14 +269,34 @@ class AdService extends ChangeNotifier {
         onAdLoaded: (ad) {
           _isTradingBannerLoaded = true;
           notifyListeners();
-          debugPrint('Trading banner loaded');
+          debugPrint('✅ Trading banner loaded successfully');
         },
         onAdFailedToLoad: (ad, error) {
           _isTradingBannerLoaded = false;
           notifyListeners();
-          debugPrint('Trading banner failed to load: $error');
+          debugPrint('❌ Trading banner failed to load:');
+          debugPrint('   - Error Code: ${error.code}');
+          debugPrint('   - Error Message: ${error.message}');
+          debugPrint('   - Error Domain: ${error.domain}');
+          debugPrint('   - Response Info: ${error.responseInfo}');
           ad.dispose();
           _tradingBanner = null;
+
+          // ✅ Retry after delay if it's a network error
+          if (error.code == 0 || error.code == 2) {
+            debugPrint('🔄 Retrying Trading banner load in 5 seconds...');
+            Future.delayed(const Duration(seconds: 5), () {
+              if (!_adsRemoved && _tradingBanner == null) {
+                _loadBannerAds();
+              }
+            });
+          }
+        },
+        onAdOpened: (ad) {
+          debugPrint('📱 Trading banner opened');
+        },
+        onAdClosed: (ad) {
+          debugPrint('📱 Trading banner closed');
         },
       ),
     )..load();
@@ -189,7 +304,12 @@ class AdService extends ChangeNotifier {
 
   /// Load interstitial ad
   void _loadInterstitialAd() {
-    if (_adsRemoved) return;
+    if (_adsRemoved) {
+      debugPrint('⏭️ Skipping interstitial ad load: Ads removed');
+      return;
+    }
+
+    debugPrint('📢 Loading interstitial ad with ID: $interstitialAdUnitId');
 
     InterstitialAd.load(
       adUnitId: interstitialAdUnitId,
@@ -198,24 +318,45 @@ class AdService extends ChangeNotifier {
         onAdLoaded: (ad) {
           _interstitialAd = ad;
           _isInterstitialReady = true;
-          debugPrint('✅ Interstitial ad loaded');
+          debugPrint('✅ Interstitial ad loaded successfully');
 
           // Set callbacks
           ad.fullScreenContentCallback = FullScreenContentCallback(
             onAdDismissedFullScreenContent: (ad) {
+              debugPrint('📱 Interstitial ad dismissed');
               ad.dispose();
               _loadInterstitialAd(); // Load next ad
             },
             onAdFailedToShowFullScreenContent: (ad, error) {
-              debugPrint('Interstitial failed to show: $error');
+              debugPrint('❌ Interstitial failed to show:');
+              debugPrint('   - Error Code: ${error.code}');
+              debugPrint('   - Error Message: ${error.message}');
+              debugPrint('   - Error Domain: ${error.domain}');
               ad.dispose();
               _loadInterstitialAd();
+            },
+            onAdShowedFullScreenContent: (ad) {
+              debugPrint('📱 Interstitial ad showed');
             },
           );
         },
         onAdFailedToLoad: (error) {
-          debugPrint('Interstitial failed to load: $error');
+          debugPrint('❌ Interstitial failed to load:');
+          debugPrint('   - Error Code: ${error.code}');
+          debugPrint('   - Error Message: ${error.message}');
+          debugPrint('   - Error Domain: ${error.domain}');
+          debugPrint('   - Response Info: ${error.responseInfo}');
           _isInterstitialReady = false;
+
+          // ✅ Retry after delay if it's a network error
+          if (error.code == 0 || error.code == 2) {
+            debugPrint('🔄 Retrying Interstitial ad load in 5 seconds...');
+            Future.delayed(const Duration(seconds: 5), () {
+              if (!_adsRemoved) {
+                _loadInterstitialAd();
+              }
+            });
+          }
         },
       ),
     );
@@ -315,6 +456,42 @@ class AdService extends ChangeNotifier {
     }
 
     notifyListeners();
+  }
+
+  /// ✅ FIX: Reset ad status when user signs out
+  /// This ensures that when a different user logs in, they see ads
+  /// (unless they have also purchased ad removal)
+  Future<void> resetAdStatus() async {
+    _adsRemoved = false;
+
+    // Remove from SharedPreferences
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_adsRemovedKey);
+
+    // Re-enable ads if initialized
+    if (_isInitialized) {
+      debugPrint('🔄 Re-initializing ads after user sign out...');
+
+      // Dispose existing ads first
+      _settingsBanner?.dispose();
+      _strategyListBanner?.dispose();
+      _tradingBanner?.dispose();
+      _interstitialAd?.dispose();
+
+      _settingsBanner = null;
+      _strategyListBanner = null;
+      _tradingBanner = null;
+      _interstitialAd = null;
+
+      // Reload ads
+      _loadBannerAds();
+      _loadInterstitialAd();
+
+      debugPrint('✅ Ads re-enabled after user sign out');
+    }
+
+    notifyListeners();
+    debugPrint('🧹 Ad status reset (user signed out)');
   }
 
   @override
